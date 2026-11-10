@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "Asset": {
+      "title": "Asset",
+      "description": "An IT asset like a laptop, monitor, or server.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["Purchased", "Deployed", "Archived", "In Repair"] },
+        "location": { "type": "string" },
+        "purchaseDate": { "type": "string", "format": "date-time" },
+        "purchaseCost": { "type": "number" },
+        "vendor": { "type": "string" },
+        "category": { "type": "string" },
+        "warrantyExpiry": { "type": "string", "format": "date-time" },
+        "depreciationLife": { "type": "integer" },
+        "employeeId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "serialNumber", "status", "location", "purchaseDate", "purchaseCost", "vendor", "category", "warrantyExpiry"]
+    },
+    "SupportLog": {
+      "title": "SupportLog",
+      "description": "A log of support issues related to an asset.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "issue": { "type": "string" },
+        "solution": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "employeeName", "issue", "status"]
+    },
+    "Maintenance": {
+      "title": "Maintenance",
+      "description": "Maintenance records for an asset.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "maintenanceType": { "type": "string" },
+        "status": { "type": "string", "enum": ["Scheduled", "In Progress", "Completed", "Cancelled"] },
+        "scheduledDate": { "type": "string", "format": "date-time" },
+        "completedDate": { "type": "string", "format": "date-time" },
+        "cost": { "type": "number" },
+        "notes": { "type": "string" },
+        "performedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "maintenanceType", "status", "scheduledDate"]
+    },
+    "SoftwareLicense": {
+      "title": "SoftwareLicense",
+      "description": "A software license record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "licenseKey": { "type": "string" },
+        "expiryDate": { "type": "string", "format": "date-time" },
+        "complianceStatus": { "type": "string", "enum": ["Compliant", "Non-Compliant", "Expiring Soon"] },
+        "cost": { "type": "number" },
+        "installations": { "type": "integer" },
+        "maxInstallations": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "licenseKey", "expiryDate", "complianceStatus", "cost", "maxInstallations"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "An employee record.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "On Leave"] },
+        "joiningDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "department", "status"]
+    },
+    "AssetHistory": {
+      "title": "AssetHistory",
+      "description": "History of asset check-ins and check-outs.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "action": { "type": "string", "enum": ["Check-in", "Check-out"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "employeeId", "action", "timestamp"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global application settings.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "currency": { "type": "string" },
+        "dateFormat": { "type": "string" },
+        "timezone": { "type": "string" },
+        "emailNotifications": { "type": "boolean" },
+        "lowStockAlerts": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "autoBackup": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "currency", "dateFormat", "timezone"]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "A physical location.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "An organizational department.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "A third-party vendor.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "contactName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "website": { "type": "string" },
+        "address": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name"]
+    },
+    "User": {
+      "title": "User",
+      "description": "An application user.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "User", "Manager"] },
+        "permissions": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "status"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "A support ticket in the ticketing system.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["Hardware", "Software", "Network", "Access", "Maintenance", "General"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "On Hold", "Resolved", "Closed"] },
+        "requesterName": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "assignedTo": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetName": { "type": "string" },
+        "resolutionNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "priority", "status", "requesterName"]
+    },
+    "TicketComment": {
+      "title": "TicketComment",
+      "description": "A comment or activity note on a ticket.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string" },
+        "authorEmail": { "type": "string" },
+        "message": { "type": "string" },
+        "isInternal": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "message"]
+    }
+  },
+  "firestore": {
+    "/assets/{assetId}": { "schema": "Asset", "description": "Collection of IT assets." },
+    "/support_logs/{logId}": { "schema": "SupportLog", "description": "Collection of support logs." },
+    "/maintenance/{maintenanceId}": { "schema": "Maintenance", "description": "Collection of maintenance records." },
+    "/licenses/{licenseId}": { "schema": "SoftwareLicense", "description": "Collection of software licenses." },
+    "/employees/{employeeId}": { "schema": "Employee", "description": "Collection of employees." },
+    "/asset_history/{historyId}": { "schema": "AssetHistory", "description": "Collection of asset history records." },
+    "/settings/{settingId}": { "schema": "SystemSettings", "description": "Global settings document." },
+    "/locations/{locationId}": { "schema": "Location", "description": "Collection of locations." },
+    "/departments/{departmentId}": { "schema": "Department", "description": "Collection of departments." },
+    "/vendors/{vendorId}": { "schema": "Vendor", "description": "Collection of vendors." },
+    "/users/{userId}": { "schema": "User", "description": "Collection of application users." },
+    "/tickets/{ticketId}": { "schema": "Ticket", "description": "Collection of support tickets." },
+    "/tickets/{ticketId}/comments/{commentId}": { "schema": "TicketComment", "description": "Comments on a support ticket." }
+  }
+}

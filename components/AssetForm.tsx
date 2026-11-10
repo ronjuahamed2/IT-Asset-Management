@@ -1,0 +1,324 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Package, Hash, MapPin, Banknote, Calendar, Building2, Tag, Loader2, AlertCircle } from "lucide-react";
+
+import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
+import { useAuth } from "@/context/AuthContext";
+import { DEFAULT_LOCATIONS } from "./LocationManagement";
+
+interface AssetFormProps {
+  onSuccess: () => void;
+  onCancel: () => void;
+  initialData?: any;
+  assetId?: string;
+}
+
+const ASSET_CATEGORIES = [
+  "Laptop",
+  "Desktop",
+  "Monitor",
+  "Mobile",
+  "Tablet",
+  "Printer",
+  "Scanner",
+  "Server",
+  "Network Equipment",
+  "Peripheral",
+  "Other"
+];
+
+export default function AssetForm({ onSuccess, onCancel, initialData, assetId }: AssetFormProps) {
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    const fetchLocations = async () => {
+      try {
+        const snapshot = await getDocs(collection(db, "locations"));
+        const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
+        setLocations(data);
+      } catch (err) {
+        try {
+          handleFirestoreError(err, OperationType.GET, "locations");
+        } catch {
+          // Graceful fallback
+        }
+      }
+    };
+    fetchLocations();
+  }, []);
+
+  // Compute available locations, falling back to default Mainetti locations if none in DB
+  const availableLocations = locations.length > 0 
+    ? Array.from(new Set([...locations.map(l => l.name), ...(initialData?.location ? [initialData.location] : [])]))
+    : DEFAULT_LOCATIONS;
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    const formData = new FormData(e.currentTarget);
+    const data = Object.fromEntries(formData.entries());
+
+    try {
+      const assetData = {
+        name: (data.name as string)?.trim() || "",
+        serialNumber: (data.serialNumber as string)?.trim() || "",
+        category: (data.category as string) || "Laptop",
+        status: (data.status as string) || "Purchased",
+        location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
+        purchaseCost: parseFloat(data.purchaseCost as string) || 0,
+        purchaseDate: (data.purchaseDate as string) || new Date().toISOString().split('T')[0],
+        warrantyExpiry: (data.warrantyExpiry as string) || new Date(Date.now() + 365*24*3600*1000).toISOString().split('T')[0],
+        vendor: (data.vendor as string)?.trim() || "Mainetti IT Sourcing",
+        depreciationLife: parseInt(data.depreciationLife as string) || 5,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (assetId) {
+        const assetRef = doc(db, "assets", assetId);
+        const assetSnap = await getDoc(assetRef);
+        const oldData = assetSnap.data() as any;
+
+        await updateDoc(assetRef, assetData);
+
+        // Log history if status changed
+        if (oldData && oldData.status !== (assetData as any).status) {
+          try {
+            await addDoc(collection(db, "asset_history"), {
+              assetId,
+              asset: {
+                name: (assetData as any).name,
+                serialNumber: (assetData as any).serialNumber
+              },
+              action: `Status changed: ${oldData.status} -> ${(assetData as any).status}`,
+              timestamp: serverTimestamp()
+            });
+          } catch {
+            // Non-blocking
+          }
+        }
+      } else {
+        const docRef = await addDoc(collection(db, "assets"), {
+          ...assetData,
+          createdAt: serverTimestamp(),
+        });
+
+        // Log initial history
+        try {
+          await addDoc(collection(db, "asset_history"), {
+            assetId: docRef.id,
+            asset: {
+              name: (assetData as any).name,
+              serialNumber: (assetData as any).serialNumber
+            },
+            action: "Asset Created",
+            timestamp: serverTimestamp()
+          });
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      onSuccess();
+    } catch (err: any) {
+      try {
+        handleFirestoreError(err, assetId ? OperationType.UPDATE : OperationType.CREATE, assetId ? `assets/${assetId}` : "assets");
+      } catch {
+        // Continue
+      }
+      setError(err?.message || "Failed to save asset. Please check required fields and network connection.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6 max-h-[75vh] overflow-y-auto pr-1">
+      {!user && (
+        <div className="p-4 bg-amber-50 text-amber-800 rounded-xl text-xs font-semibold border border-amber-200">
+          You are currently signed out. Please sign in to create or update assets.
+        </div>
+      )}
+      {error && (
+        <div className="p-4 bg-red-50 text-red-700 rounded-xl text-xs font-bold border border-red-200 flex items-center gap-2">
+          <AlertCircle size={16} className="text-red-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Asset Name *</label>
+          <div className="relative">
+            <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              required
+              name="name"
+              defaultValue={initialData?.name}
+              placeholder="e.g. Dell Latitude 5420 / MacBook Pro 16"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Serial Number / Tag *</label>
+          <div className="relative">
+            <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              required
+              name="serialNumber"
+              defaultValue={initialData?.serialNumber}
+              placeholder="e.g. MIT-2025-0481"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Category *</label>
+          <div className="relative">
+            <Tag className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <select
+              required
+              name="category"
+              defaultValue={initialData?.category || "Laptop"}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+            >
+              {ASSET_CATEGORIES.map(cat => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Status *</label>
+          <div className="relative">
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <select
+              required
+              name="status"
+              defaultValue={initialData?.status || "Purchased"}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+            >
+              <option value="Purchased">Purchased / In Stock</option>
+              <option value="Deployed">Deployed / Assigned</option>
+              <option value="In Repair">In Repair / Maintenance</option>
+              <option value="Archived">Archived / Retired</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Location *</label>
+          <div className="relative">
+            <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <select
+              required
+              name="location"
+              defaultValue={initialData?.location || availableLocations[0]}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+            >
+              {availableLocations.map((loc) => (
+                <option key={loc} value={loc}>{loc}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Purchase Cost</label>
+          <div className="relative">
+            <Banknote className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="purchaseCost"
+              type="number"
+              step="0.01"
+              defaultValue={initialData?.purchaseCost ?? 0}
+              placeholder="0.00"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Purchase Date</label>
+          <div className="relative">
+            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="purchaseDate"
+              type="date"
+              defaultValue={initialData?.purchaseDate ? new Date(initialData.purchaseDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Warranty Expiry</label>
+          <div className="relative">
+            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="warrantyExpiry"
+              type="date"
+              defaultValue={initialData?.warrantyExpiry ? new Date(initialData.warrantyExpiry).toISOString().split('T')[0] : ""}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Vendor / Supplier</label>
+          <div className="relative">
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="vendor"
+              defaultValue={initialData?.vendor || "Mainetti IT Approved"}
+              placeholder="e.g. Dell Technologies / Star Tech"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Depreciation Life (Years)</label>
+          <div className="relative">
+            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="depreciationLife"
+              type="number"
+              defaultValue={initialData?.depreciationLife || "5"}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 pt-3 border-t border-gray-100">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="flex-1 px-5 py-3 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-all text-sm cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex-1 px-5 py-3 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer"
+        >
+          {loading && <Loader2 size={16} className="animate-spin" />}
+          <span>{loading ? (assetId ? "Updating..." : "Adding...") : (assetId ? "Update Asset" : "Add Asset")}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
