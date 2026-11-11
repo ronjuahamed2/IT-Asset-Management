@@ -20,7 +20,8 @@ import {
   Ticket,
   X,
   MapPin,
-  Layers
+  Layers,
+  FileSpreadsheet
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -41,6 +42,7 @@ const items = [
   { icon: Building2, label: "Vendors", href: "/vendors" },
   { icon: CreditCard, label: "Financials", href: "/financials" },
   { icon: BarChart3, label: "Reporting", href: "/reporting" },
+  { icon: FileSpreadsheet, label: "Google Sheets", href: "/sheets" },
   { icon: Settings, label: "Settings", href: "/settings" },
 ];
 

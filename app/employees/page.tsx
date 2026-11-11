@@ -9,8 +9,10 @@ import {
   Building2,
   MoreVertical,
   Edit,
-  Trash2
+  Trash2,
+  FileSpreadsheet
 } from "lucide-react";
+import Link from "next/link";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import EmployeeForm from "@/components/EmployeeForm";
@@ -92,21 +94,31 @@ export default function EmployeeList() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Employees</h2>
-          <p className="text-gray-500">Manage staff and asset assignments.</p>
+          <h2 className="text-2xl font-bold text-gray-900">Employees Directory</h2>
+          <p className="text-gray-500">Manage staff, departments, and hardware assignments.</p>
         </div>
-        <button 
-          onClick={() => {
-            setEditingEmployee(null);
-            setIsModalOpen(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-mainetti-800 text-white rounded-xl font-semibold hover:bg-mainetti-900 transition-all shadow-sm active:scale-95 cursor-pointer"
-        >
-          <Plus size={20} />
-          Add Employee
-        </button>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/sheets"
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-semibold hover:bg-emerald-100 transition-all shadow-xs"
+            title="Export or sync staff list with Google Sheets"
+          >
+            <FileSpreadsheet size={18} />
+            <span>Google Sheets</span>
+          </Link>
+          <button 
+            onClick={() => {
+              setEditingEmployee(null);
+              setIsModalOpen(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-mainetti-800 text-white rounded-xl font-semibold hover:bg-mainetti-900 transition-all shadow-sm active:scale-95 cursor-pointer"
+          >
+            <Plus size={20} />
+            <span>Add Employee</span>
+          </button>
+        </div>
       </div>
 
       <Modal

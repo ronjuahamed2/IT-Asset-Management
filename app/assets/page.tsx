@@ -16,8 +16,10 @@ import {
   Pencil,
   Trash2,
   UserPlus,
-  Package
+  Package,
+  FileSpreadsheet
 } from "lucide-react";
+import Link from "next/link";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
@@ -118,19 +120,29 @@ export default function AssetList() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black text-gray-900 tracking-tight">Assets Inventory</h1>
-          <p className="text-gray-500 font-medium mt-1">Manage and track your hardware resources</p>
+          <p className="text-gray-500 font-medium mt-1">Manage, sync, and track your hardware resources</p>
         </div>
-        <button 
-          onClick={() => {
-            setModalType("add");
-            setSelectedAsset(null);
-            setIsModalOpen(true);
-          }}
-          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-95 cursor-pointer"
-        >
-          <Plus size={20} />
-          <span>Add Asset</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/sheets"
+            className="flex items-center justify-center gap-2 px-5 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl font-bold hover:bg-emerald-100 transition-all shadow-xs"
+            title="Export or sync assets with Google Sheets"
+          >
+            <FileSpreadsheet size={18} />
+            <span>Google Sheets</span>
+          </Link>
+          <button 
+            onClick={() => {
+              setModalType("add");
+              setSelectedAsset(null);
+              setIsModalOpen(true);
+            }}
+            className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+          >
+            <Plus size={20} />
+            <span>Add Asset</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters & Search */}

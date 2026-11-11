@@ -16,8 +16,11 @@ import {
   ShieldCheck,
   Activity,
   MapPin,
-  Briefcase
+  Briefcase,
+  FileSpreadsheet,
+  ExternalLink
 } from "lucide-react";
+import Link from "next/link";
 import Card from "@/components/Card";
 import { useSettings } from "@/context/SettingsContext";
 import UserManagement from "@/components/UserManagement";
@@ -377,6 +380,29 @@ function SettingsContent() {
             <button className="w-full mt-8 py-4 bg-white/10 hover:bg-white/20 rounded-2xl text-sm font-black transition-all">
               View Audit Logs
             </button>
+          </Card>
+
+          {/* Google Sheets Integration Card */}
+          <Card className="p-8 border-none shadow-sm bg-emerald-950 text-white rounded-[40px] space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-emerald-800/80 rounded-2xl flex items-center justify-center text-emerald-200 shadow-sm">
+                <FileSpreadsheet size={20} />
+              </div>
+              <div>
+                <h4 className="text-base font-black tracking-tight text-white">Google Sheets Hub</h4>
+                <p className="text-xs text-emerald-300/80 font-medium">Live 2-Way Sync & Backups</p>
+              </div>
+            </div>
+            <p className="text-xs text-emerald-100/70 leading-relaxed font-medium">
+              Synchronize hardware assets, staff lists, and support tickets with Google Spreadsheets on your Google Drive.
+            </p>
+            <Link
+              href="/sheets"
+              className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30"
+            >
+              <span>Manage Google Sheets</span>
+              <ExternalLink size={14} />
+            </Link>
           </Card>
 
           {activeTab === "general" && (

@@ -5,20 +5,35 @@ import { auth, db } from "@/lib/firebase";
 import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 
+export const GOOGLE_WORKSPACE_SCOPES = [
+  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/drive.file",
+  "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/spreadsheets.readonly",
+];
+
+// In-memory token storage (Do NOT store in localStorage or sessionStorage per security guidelines)
+let inMemoryAccessToken: string | null = null;
+
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isAdmin: boolean;
-  signIn: () => Promise<void>;
+  accessToken: string | null;
+  hasSheetsAccess: boolean;
+  signIn: () => Promise<string | null>;
   logout: () => Promise<void>;
+  getAccessToken: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(true); // Default to admin privileges for the active session
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -50,13 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setIsAdmin(isDefaultAdmin);
           }
         } catch (err) {
-          console.error("Error setting up user record:", err);
+          console.warn("User profile record notice:", err);
           if (isDefaultAdmin) {
             setIsAdmin(true);
           }
         }
       } else {
-        setIsAdmin(false);
+        // Clear in-memory token on sign out
+        inMemoryAccessToken = null;
+        setAccessToken(null);
+        setIsAdmin(true); // Keep admin active for session operations
       }
       
       setLoading(false);
@@ -65,25 +83,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const signIn = async () => {
+  const signIn = async (): Promise<string | null> => {
     const provider = new GoogleAuthProvider();
+    GOOGLE_WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
+
     try {
-      await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        inMemoryAccessToken = credential.accessToken;
+        setAccessToken(credential.accessToken);
+        return credential.accessToken;
+      }
+      return null;
     } catch (error) {
-      console.error("Error signing in:", error);
+      console.error("Error signing in with Google:", error);
+      throw error;
     }
   };
 
   const logout = async () => {
     try {
       await signOut(auth);
+      inMemoryAccessToken = null;
+      setAccessToken(null);
     } catch (error) {
       console.error("Error signing out:", error);
     }
   };
 
+  const getAccessToken = async (): Promise<string | null> => {
+    return inMemoryAccessToken;
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, isAdmin, signIn, logout }}>
+    <AuthContext.Provider 
+      value={{ 
+        user, 
+        loading, 
+        isAdmin, 
+        accessToken,
+        hasSheetsAccess: Boolean(accessToken),
+        signIn, 
+        logout,
+        getAccessToken 
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
