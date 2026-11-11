@@ -21,7 +21,8 @@ import {
   X,
   MapPin,
   Layers,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Database
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -202,13 +203,20 @@ export default function Sidebar({
         {/* Footer Area: Storage & Logout */}
         <div className="mt-auto pt-4 border-t border-gray-100 space-y-2">
           {!isCollapsed && (
-            <div className="bg-gray-50 rounded-2xl p-3 mb-2">
+            <div className="bg-gray-50/80 rounded-2xl p-3 mb-2 border border-gray-100">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Storage</span>
-                <span className="text-[10px] font-bold text-gray-600">65%</span>
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                  <Database size={12} className="text-mainetti-800" />
+                  Cloud Storage
+                </span>
+                <span className="text-[10px] font-black text-emerald-600 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Online
+                </span>
               </div>
-              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <div className="h-full bg-mainetti-800 w-[65%] rounded-full transition-all"></div>
+              <div className="flex items-center justify-between text-[10px] text-gray-500 font-medium">
+                <span>Firestore DB</span>
+                <span className="font-semibold text-gray-700">Healthy</span>
               </div>
             </div>
           )}
