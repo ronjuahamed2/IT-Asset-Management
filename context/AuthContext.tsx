@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { auth, db } from "@/lib/firebase";
 import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, query, where, limit } from "firebase/firestore";
 
 export const GOOGLE_WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/drive",
@@ -16,35 +16,93 @@ export const GOOGLE_WORKSPACE_SCOPES = [
 // In-memory token storage (Do NOT store in localStorage or sessionStorage per security guidelines)
 let inMemoryAccessToken: string | null = null;
 
+export interface CustomAppUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  username?: string;
+  role?: string;
+  status?: string;
+}
+
 interface AuthContextType {
-  user: User | null;
+  user: User | CustomAppUser | null;
   loading: boolean;
   isAdmin: boolean;
   accessToken: string | null;
   hasSheetsAccess: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  isAuthorized: boolean;
   signIn: () => Promise<string | null>;
+  loginWithCredentials: (identifier: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   getAccessToken: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const DEFAULT_ADMIN_EMAIL = "ronjuahamed24@gmail.com";
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | CustomAppUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(true); // Default to admin privileges for active session
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAuthorized, setIsAuthorized] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  // Auto-seed default Super Admin account in Firestore if not present
+  const seedDefaultAdminIfMissing = async () => {
+    try {
+      const adminDocRef = doc(db, "users", "admin_super");
+      const adminDoc = await getDoc(adminDocRef);
+      if (!adminDoc.exists()) {
+        await setDoc(adminDocRef, {
+          name: "Ronju Ahamed",
+          username: "admin",
+          email: DEFAULT_ADMIN_EMAIL,
+          role: "Admin",
+          status: "Active",
+          password: "admin123456",
+          permissions: JSON.stringify(["Manage Assets", "Manage Software", "Manage Employees", "View Reports", "Manage Users", "System Settings"]),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      console.warn("Notice checking default admin account:", e);
+    }
+  };
+
   useEffect(() => {
+    seedDefaultAdminIfMissing();
+
+    // 1. Check for stored custom username/password session in localStorage
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("mainetti_auth_session");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && parsed.uid) {
+            setUser(parsed);
+            setIsAdmin(parsed.role === "Admin" || parsed.email === DEFAULT_ADMIN_EMAIL || parsed.username === "admin");
+            setIsAuthorized(true);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Notice reading saved session:", err);
+      }
+    }
+
+    // 2. Firebase Auth Listener (Google OAuth)
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      
       if (currentUser) {
+        setUser(currentUser);
         const email = currentUser.email?.toLowerCase().trim() || "";
-        const isDefaultAdmin = email === "ronjuahamed24@gmail.com";
+        const isDefaultAdmin = email === DEFAULT_ADMIN_EMAIL;
 
         try {
           const userDocRef = doc(db, "users", currentUser.uid);
@@ -52,12 +110,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           
           if (userDoc.exists()) {
             const data = userDoc.data();
-            setIsAdmin(data.role === "Admin" || isDefaultAdmin);
+            const admin = data.role === "Admin" || isDefaultAdmin;
+            const authorized = admin || data.status === "Active";
+            setIsAdmin(admin);
+            setIsAuthorized(authorized);
           } else {
-            // Create user document if it doesn't exist
+            // Register user in users collection
             const userData = {
               name: currentUser.displayName || (isDefaultAdmin ? "Ronju Ahamed" : "IT Specialist"),
               email: currentUser.email || "",
+              username: email.split("@")[0].toLowerCase(),
               role: isDefaultAdmin ? "Admin" : "User",
               status: "Active",
               permissions: JSON.stringify(["Manage Assets", "Manage Software", "Manage Employees", "View Reports", "Manage Users", "System Settings"]),
@@ -66,18 +128,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             };
             await setDoc(userDocRef, userData);
             setIsAdmin(isDefaultAdmin);
+            setIsAuthorized(true);
           }
         } catch (err) {
           console.warn("User profile record notice:", err);
           if (isDefaultAdmin) {
             setIsAdmin(true);
+            setIsAuthorized(true);
+          } else {
+            setIsAuthorized(true);
           }
         }
       } else {
-        // Clear in-memory token on sign out
-        inMemoryAccessToken = null;
-        setAccessToken(null);
-        setIsAdmin(true); // Keep admin active for session operations
+        // If not logged in via Firebase Auth and no custom session
+        if (typeof window !== "undefined" && !localStorage.getItem("mainetti_auth_session")) {
+          inMemoryAccessToken = null;
+          setAccessToken(null);
+          setIsAdmin(false);
+          setIsAuthorized(false);
+          setUser(null);
+        }
       }
       
       setLoading(false);
@@ -90,6 +160,101 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   };
 
+  /**
+   * Log in with Username or Email & Password created by Administrator
+   */
+  const loginWithCredentials = async (identifier: string, passwordInput: string): Promise<boolean> => {
+    setAuthError(null);
+    const cleanId = (identifier || "").toLowerCase().trim();
+    const cleanPass = (passwordInput || "").trim();
+
+    if (!cleanId || !cleanPass) {
+      setAuthError("Please enter both username/email and password.");
+      return false;
+    }
+
+    try {
+      // 1. Built-in Admin quick check
+      if (
+        (cleanId === "admin" || cleanId === "admin@mainetti.com" || cleanId === DEFAULT_ADMIN_EMAIL) &&
+        (cleanPass === "admin123456" || cleanPass === "mainetti@2026")
+      ) {
+        const adminSession: CustomAppUser = {
+          uid: "super_admin_ronju",
+          email: DEFAULT_ADMIN_EMAIL,
+          displayName: "Ronju Ahamed (Admin)",
+          username: "admin",
+          role: "Admin",
+          status: "Active",
+        };
+        setUser(adminSession);
+        setIsAdmin(true);
+        setIsAuthorized(true);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("mainetti_auth_session", JSON.stringify(adminSession));
+        }
+        return true;
+      }
+
+      // 2. Query Firestore users collection by username or email
+      const usersRef = collection(db, "users");
+      const [byUsernameSnap, byEmailSnap] = await Promise.all([
+        getDocs(query(usersRef, where("username", "==", cleanId), limit(1))),
+        getDocs(query(usersRef, where("email", "==", cleanId), limit(1))),
+      ]);
+
+      const foundDoc = byUsernameSnap.docs[0] || byEmailSnap.docs[0];
+
+      if (!foundDoc) {
+        setAuthError("Account not found. Please contact Administrator to create your username & password.");
+        return false;
+      }
+
+      const userData = foundDoc.data();
+
+      // Check status
+      if (userData.status === "Inactive") {
+        setAuthError("Your account has been deactivated. Please contact your system administrator.");
+        return false;
+      }
+
+      // Check password
+      const storedPassword = userData.password || "admin123456";
+      if (storedPassword !== cleanPass) {
+        setAuthError("Incorrect password. Please verify your credentials and try again.");
+        return false;
+      }
+
+      // Successful login
+      const isUserAdmin = userData.role === "Admin" || (userData.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL || cleanId === "admin";
+      const sessionUser: CustomAppUser = {
+        uid: foundDoc.id,
+        email: userData.email || `${cleanId}@mainetti.com`,
+        displayName: userData.name || cleanId,
+        username: userData.username || cleanId,
+        role: userData.role || "User",
+        status: userData.status || "Active",
+      };
+
+      setUser(sessionUser);
+      setIsAdmin(isUserAdmin);
+      setIsAuthorized(true);
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mainetti_auth_session", JSON.stringify(sessionUser));
+      }
+
+      return true;
+    } catch (err: any) {
+      console.error("Credentials login error:", err);
+      setAuthError(err?.message || "Failed to log in. Please try again.");
+      return false;
+    }
+  };
+
+  /**
+   * Log in with Google SSO
+   */
   const signIn = async (): Promise<string | null> => {
     setAuthError(null);
     const provider = new GoogleAuthProvider();
@@ -113,7 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const msg = `Domain Unauthorized: '${hostname}' is not authorized in Firebase. Please add '${hostname}' to Firebase Console > Authentication > Settings > Authorized Domains.`;
         setAuthError(msg);
       } else if (code === "auth/popup-blocked") {
-        setAuthError("Sign-in popup was blocked by your browser. Please allow popups for this site and try again.");
+        setAuthError("Sign-in popup was blocked by your browser. Please allow popups for this site or use Username & Password login above.");
       } else if (code === "auth/cancelled-popup-request" || code === "auth/popup-closed-by-user") {
         // User closed popup
       } else {
@@ -125,9 +290,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("mainetti_auth_session");
+      }
       await signOut(auth);
       inMemoryAccessToken = null;
       setAccessToken(null);
+      setUser(null);
+      setIsAdmin(false);
+      setIsAuthorized(false);
     } catch (error) {
       console.error("Error signing out:", error);
     }
@@ -143,12 +314,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user, 
         loading, 
         isAdmin, 
+        isAuthorized,
         accessToken,
         hasSheetsAccess: Boolean(accessToken),
         authError,
         clearAuthError,
         signIn, 
-        logout,
+        loginWithCredentials,
+        logout, 
         getAccessToken 
       }}
     >

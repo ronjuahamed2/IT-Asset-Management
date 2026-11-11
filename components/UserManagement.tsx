@@ -6,26 +6,32 @@ import {
   Search, 
   Shield, 
   Mail, 
-  MoreVertical, 
   Pencil, 
   Trash2,
-  CheckCircle2,
-  XCircle,
-  ShieldCheck,
-  User as UserIcon
+  CheckCircle2, 
+  XCircle, 
+  ShieldCheck, 
+  User as UserIcon,
+  Key,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  Sparkles,
+  Lock
 } from "lucide-react";
-import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import { useAuth } from "@/context/AuthContext";
-
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
-interface User {
+interface UserItem {
   id: string;
   name: string;
+  username?: string;
   email: string;
+  password?: string;
   role: string;
   permissions: string;
   status: string;
@@ -34,14 +40,17 @@ interface User {
 
 export default function UserManagement() {
   const { user } = useAuth();
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editingUser, setEditingUser] = useState<UserItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showPasswordMap, setShowPasswordMap] = useState<Record<string, boolean>>({});
   
   const [formData, setFormData] = useState({
     name: "",
+    username: "",
     email: "",
     password: "",
     role: "User",
@@ -69,10 +78,10 @@ export default function UserManagement() {
     }
     const q = query(collection(db, "users"), orderBy("name", "asc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ 
-        id: doc.id, 
-        ...doc.data(),
-        permissions: JSON.stringify(parsePermissions(doc.data().permissions))
+      const data = snapshot.docs.map(d => ({ 
+        id: d.id, 
+        ...d.data(),
+        permissions: JSON.stringify(parsePermissions(d.data().permissions))
       } as any));
       setUsers(data);
       setLoading(false);
@@ -88,18 +97,36 @@ export default function UserManagement() {
     return () => unsubscribe();
   }, [user]);
 
+  const generateRandomPassword = () => {
+    const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+    let rand = "";
+    for (let i = 0; i < 4; i++) {
+      rand += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const generated = `Mainetti@${rand}`;
+    setFormData(prev => ({ ...prev, password: generated }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     try {
-      const userData = {
-        name: formData.name,
-        email: formData.email,
+      const cleanUsername = (formData.username || formData.email.split("@")[0] || "user").toLowerCase().trim();
+      const userData: Record<string, any> = {
+        name: formData.name.trim(),
+        username: cleanUsername,
+        email: formData.email.toLowerCase().trim(),
         role: formData.role,
         status: formData.status,
         permissions: JSON.stringify(formData.permissions),
         updatedAt: serverTimestamp(),
       };
+
+      if (formData.password.trim()) {
+        userData.password = formData.password.trim();
+      } else if (!editingUser) {
+        userData.password = "admin123456";
+      }
 
       if (editingUser) {
         await updateDoc(doc(db, "users", editingUser.id), userData);
@@ -112,7 +139,7 @@ export default function UserManagement() {
 
       setIsModalOpen(false);
       setEditingUser(null);
-      setFormData({ name: "", email: "", password: "", role: "User", status: "Active", permissions: [] });
+      setFormData({ name: "", username: "", email: "", password: "", role: "User", status: "Active", permissions: [] });
     } catch (error: any) {
       try {
         handleFirestoreError(error, editingUser ? OperationType.UPDATE : OperationType.CREATE, editingUser ? `users/${editingUser.id}` : "users");
@@ -122,7 +149,13 @@ export default function UserManagement() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, userItem: UserItem) => {
+    if (userItem.username === "admin" || userItem.email === "ronjuahamed24@gmail.com") {
+      alert("Super Admin account cannot be deleted.");
+      return;
+    }
+    if (!confirm(`Are you sure you want to delete user ${userItem.name}?`)) return;
+
     try {
       await deleteDoc(doc(db, "users", id));
     } catch (error) {
@@ -134,22 +167,35 @@ export default function UserManagement() {
     }
   };
 
-  const handleEdit = (user: User) => {
-    setEditingUser(user);
+  const handleEdit = (userItem: UserItem) => {
+    setEditingUser(userItem);
     setFormData({
-      name: user.name,
-      email: user.email,
-      password: "", // Don't pre-fill password for security
-      role: user.role,
-      status: user.status,
-      permissions: parsePermissions(user.permissions),
+      name: userItem.name,
+      username: userItem.username || userItem.email?.split("@")[0] || "",
+      email: userItem.email,
+      password: userItem.password || "",
+      role: userItem.role,
+      status: userItem.status,
+      permissions: parsePermissions(userItem.permissions),
     });
     setIsModalOpen(true);
   };
 
-  const filteredUsers = users.filter(user => 
-    user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchQuery.toLowerCase())
+  const copyCredentials = (userItem: UserItem) => {
+    const text = `Mainetti IT Portal Login:\nUsername: ${userItem.username || userItem.email}\nPassword: ${userItem.password || "admin123456"}\nURL: ${window.location.origin}`;
+    navigator.clipboard.writeText(text);
+    setCopiedId(userItem.id);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
+
+  const togglePasswordVisibility = (userId: string) => {
+    setShowPasswordMap(prev => ({ ...prev, [userId]: !prev[userId] }));
+  };
+
+  const filteredUsers = users.filter(u => 
+    u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.username?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const permissionOptions = [
@@ -165,192 +211,268 @@ export default function UserManagement() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
           <input 
             type="text"
-            placeholder="Search users..."
+            placeholder="Search by name, username, or email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl text-sm font-medium focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all shadow-sm"
+            className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-xs font-semibold focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all shadow-xs"
           />
         </div>
         <button 
           onClick={() => {
             setEditingUser(null);
-            setFormData({ name: "", email: "", password: "", role: "User", status: "Active", permissions: [] });
+            setFormData({ name: "", username: "", email: "", password: "", role: "User", status: "Active", permissions: ["Manage Assets", "View Reports"] });
+            generateRandomPassword();
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer"
         >
-          <UserPlus size={20} />
-          <span>Add User</span>
+          <UserPlus size={16} />
+          <span>Add User Account</span>
         </button>
       </div>
 
       {/* User List Table */}
       {loading ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {[1, 2, 3].map(i => <div key={i} className="h-16 bg-gray-100 rounded-2xl animate-pulse" />)}
         </div>
       ) : (
         <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-gray-50/50 border-b border-gray-100">
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">User Details</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Role</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Permissions</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
+                <tr className="bg-gray-50/70 border-b border-gray-100">
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">User Details</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Username</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Password</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Role</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filteredUsers.map((user) => (
-                  <tr key={user.id} className="hover:bg-gray-50/50 transition-colors group">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-xl flex items-center justify-center font-bold text-sm group-hover:bg-mainetti-100 transition-colors">
-                          {user.name.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-bold text-gray-900 text-sm">{user.name}</p>
-                          <div className="flex items-center gap-1 text-[10px] text-gray-400 font-medium">
-                            <Mail size={10} />
-                            <span>{user.email}</span>
+              <tbody className="divide-y divide-gray-100">
+                {filteredUsers.map((item) => {
+                  const isVisible = showPasswordMap[item.id];
+                  const isCopied = copiedId === item.id;
+                  const isSuperAdmin = item.username === "admin" || item.email === "ronjuahamed24@gmail.com";
+
+                  return (
+                    <tr key={item.id} className="hover:bg-gray-50/60 transition-colors group">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 bg-mainetti-50 text-mainetti-800 rounded-xl flex items-center justify-center font-black text-xs shrink-0">
+                            {item.name ? item.name.charAt(0).toUpperCase() : "U"}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-gray-900 truncate flex items-center gap-1.5">
+                              <span>{item.name}</span>
+                              {isSuperAdmin && (
+                                <span className="text-[9px] bg-rose-100 text-rose-800 font-black px-1.5 py-0.2 rounded uppercase">
+                                  Primary Admin
+                                </span>
+                              )}
+                            </p>
+                            <div className="flex items-center gap-1 text-[11px] text-gray-400">
+                              <Mail size={11} />
+                              <span className="truncate">{item.email}</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                        user.role === 'Admin' ? 'bg-purple-50 text-purple-600 border-purple-100' : 'bg-mainetti-50 text-mainetti-800 border-mainetti-200'
-                      }`}>
-                        {user.role}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                        user.status === 'Active' ? 'bg-green-50 text-green-600 border-green-100' : 'bg-red-50 text-red-600 border-red-100'
-                      }`}>
-                        {user.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap gap-1 max-w-[200px]">
-                        {parsePermissions(user.permissions).slice(0, 2).map((p: string) => (
-                          <span key={p} className="text-[9px] font-bold text-gray-400 bg-gray-50 px-1.5 py-0.5 rounded-md border border-gray-100">
-                            {p}
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <span className="font-mono text-gray-800 font-bold bg-gray-50 px-2 py-0.5 rounded-md border border-gray-200 text-[11px]">
+                          {item.username || item.email?.split("@")[0] || "user"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold text-gray-700 bg-gray-50 px-2 py-0.5 rounded-md border border-gray-200">
+                            {isVisible ? (item.password || "admin123456") : "••••••••"}
                           </span>
-                        ))}
-                        {parsePermissions(user.permissions).length > 2 && (
-                          <span className="text-[9px] font-bold text-gray-400 bg-gray-50 px-1.5 py-0.5 rounded-md border border-gray-100">
-                            +{parsePermissions(user.permissions).length - 2}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button 
-                          onClick={() => handleEdit(user)}
-                          className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                        >
-                          <Pencil size={18} />
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(user.id)}
-                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          <button
+                            type="button"
+                            onClick={() => togglePasswordVisibility(item.id)}
+                            className="p-1 text-gray-400 hover:text-gray-700 rounded-md transition-colors"
+                            title={isVisible ? "Hide Password" : "Show Password"}
+                          >
+                            {isVisible ? <EyeOff size={13} /> : <Eye size={13} />}
+                          </button>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          item.role === 'Admin' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
+                          item.role === 'Manager' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                          'bg-gray-100 text-gray-700'
+                        }`}>
+                          <Shield size={11} />
+                          {item.role}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          item.status === 'Active' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${item.status === 'Active' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          {item.status}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button 
+                            type="button"
+                            onClick={() => copyCredentials(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-gray-50 hover:bg-mainetti-50 border border-gray-200 hover:border-mainetti-200 text-gray-700 hover:text-mainetti-800 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                            title="Copy Login Credentials to Clipboard"
+                          >
+                            {isCopied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                            <span>{isCopied ? "Copied!" : "Share"}</span>
+                          </button>
+
+                          <button 
+                            type="button"
+                            onClick={() => handleEdit(item)}
+                            className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg transition-colors cursor-pointer"
+                            title="Edit User"
+                          >
+                            <Pencil size={15} />
+                          </button>
+
+                          {!isSuperAdmin && (
+                            <button 
+                              type="button"
+                              onClick={() => handleDelete(item.id, item)}
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                              title="Delete User"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-          {!loading && filteredUsers.length === 0 && (
-            <div className="py-20 text-center text-gray-400 font-medium">
-              No users found matching your search.
-            </div>
-          )}
         </div>
       )}
 
+      {/* Add / Edit User Modal */}
       <Modal 
         isOpen={isModalOpen} 
         onClose={() => setIsModalOpen(false)}
-        title={editingUser ? "Edit User" : "Add New User"}
+        title={editingUser ? "Edit User Account" : "Create New User Account"}
       >
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Full Name</label>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Full Name</label>
               <input 
                 type="text"
                 required
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all"
-                placeholder="John Doe"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+                placeholder="e.g. John Doe"
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Email Address</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Username (For Login)</label>
+              <input 
+                type="text"
+                required
+                value={formData.username}
+                onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/\s+/g, "_") })}
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+                placeholder="e.g. jdoe or it_support"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Corporate Email</label>
               <input 
                 type="email"
                 required
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all"
-                placeholder="john@example.com"
+                onChange={(e) => {
+                  const em = e.target.value;
+                  setFormData(prev => ({ 
+                    ...prev, 
+                    email: em,
+                    username: prev.username ? prev.username : em.split("@")[0].toLowerCase() 
+                  }));
+                }}
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+                placeholder="john@mainetti.com"
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-black text-gray-400 uppercase tracking-widest">
-                {editingUser ? "New Password (leave blank to keep current)" : "Password"}
-              </label>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={generateRandomPassword}
+                  className="text-[10px] font-bold text-mainetti-800 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles size={11} />
+                  <span>Generate</span>
+                </button>
+              </div>
               <input 
-                type="password"
+                type="text"
                 required={!editingUser}
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all"
-                placeholder="••••••••"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
+                placeholder={editingUser ? "Leave blank to keep existing password" : "Enter password"}
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Role</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Role</label>
               <select 
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
               >
-                <option value="Admin">Admin</option>
-                <option value="Manager">Manager</option>
-                <option value="User">User</option>
+                <option value="Admin">Admin (Full Control)</option>
+                <option value="Manager">Manager (Supervisory)</option>
+                <option value="User">User (Standard Access)</option>
               </select>
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Status</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Account Status</label>
               <select 
                 value={formData.status}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
               >
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
+                <option value="Active">Active (Can Log In)</option>
+                <option value="Inactive">Inactive (Login Blocked)</option>
               </select>
             </div>
           </div>
 
-          <div className="space-y-4">
-            <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Permissions</label>
-            <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2 pt-2 border-t border-gray-100">
+            <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Allowed Permissions</label>
+            <div className="grid grid-cols-2 gap-2">
               {permissionOptions.map(permission => (
-                <label key={permission} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
+                <label key={permission} className="flex items-center gap-2.5 p-2.5 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 text-xs font-bold text-gray-700 transition-colors">
                   <input 
                     type="checkbox"
                     checked={formData.permissions.includes(permission)}
@@ -361,27 +483,27 @@ export default function UserManagement() {
                         setFormData({ ...formData, permissions: formData.permissions.filter(p => p !== permission) });
                       }
                     }}
-                    className="w-4 h-4 text-mainetti-800 rounded border-gray-300 focus:ring-mainetti-700"
+                    className="w-4 h-4 text-mainetti-800 rounded focus:ring-mainetti-800"
                   />
-                  <span className="text-sm font-bold text-gray-700">{permission}</span>
+                  <span>{permission}</span>
                 </label>
               ))}
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <button 
+          <div className="pt-3 border-t border-gray-100 flex gap-3">
+            <button
               type="button"
               onClick={() => setIsModalOpen(false)}
-              className="px-6 py-3 bg-gray-100 text-gray-600 rounded-2xl font-bold hover:bg-gray-200 transition-all cursor-pointer"
+              className="flex-1 py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
             >
               Cancel
             </button>
-            <button 
+            <button
               type="submit"
-              className="px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 cursor-pointer"
+              className="flex-1 py-3 px-4 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 cursor-pointer"
             >
-              {editingUser ? "Update User" : "Create User"}
+              {editingUser ? "Save Changes" : "Create Account"}
             </button>
           </div>
         </form>

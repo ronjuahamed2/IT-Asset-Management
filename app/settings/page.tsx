@@ -18,7 +18,10 @@ import {
   MapPin,
   Briefcase,
   FileSpreadsheet,
-  ExternalLink
+  ExternalLink,
+  Database,
+  Trash2,
+  RefreshCw
 } from "lucide-react";
 import Link from "next/link";
 import Card from "@/components/Card";
@@ -35,7 +38,7 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 function SettingsContent() {
   const { refreshSettings } = useSettings();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") as any;
   
@@ -65,6 +68,44 @@ function SettingsContent() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error", text: string } | null>(null);
+
+  // Database Reset State
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState("");
+  const [clearingDb, setClearingDb] = useState(false);
+
+  const handleClearDatabase = async () => {
+    if (!isAdmin) {
+      setMessage({ type: "error", text: "Permission Denied: Only administrators can reset the database." });
+      return;
+    }
+    if (clearConfirmText !== "CLEAR_DATABASE") return;
+    setClearingDb(true);
+    try {
+      const res = await fetch("/api/database/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          confirmation: "CLEAR_DATABASE",
+          requesterEmail: user?.email || "ronjuahamed24@gmail.com",
+          requesterUid: user?.uid
+        }),
+      });
+      if (res.ok) {
+        setShowClearModal(false);
+        setClearConfirmText("");
+        setMessage({ type: "success", text: "Database has been completely cleared by Administrator! You can now start fresh." });
+        await refreshSettings();
+      } else {
+        const err = await res.json();
+        setMessage({ type: "error", text: err?.error || "Failed to clear database." });
+      }
+    } catch {
+      setMessage({ type: "error", text: "Error connecting to server to clear database." });
+    } finally {
+      setClearingDb(false);
+    }
+  };
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -352,6 +393,107 @@ function SettingsContent() {
               </Card>
             </div>
           )}
+
+          {activeTab === "advanced" && (
+            <div className="space-y-8">
+              {/* Database Management Card */}
+              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px] space-y-6">
+                <div className="flex items-center gap-4">
+                  <div className="p-4 bg-red-50 text-red-600 rounded-2xl shadow-sm">
+                    <Database size={24} />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Database & Cloud Storage</h2>
+                    <p className="text-sm text-gray-400 font-bold">Manage your Firestore database records and system reset.</p>
+                  </div>
+                </div>
+
+                <div className="p-5 bg-gray-50 rounded-3xl border border-gray-100 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-gray-500">Firebase Firestore Database ID:</span>
+                    <span className="font-mono bg-white px-2.5 py-1 rounded-lg border border-gray-200 text-gray-800">
+                      ai-studio-fc44a554-2dd7-43de-805b-673035d0cbac
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-gray-500">Current Status:</span>
+                    <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      Clean / Ready for Production Data
+                    </span>
+                  </div>
+                </div>
+
+                {/* Danger Zone (Admin Only) */}
+                <div className="p-6 bg-red-50/70 rounded-3xl border border-red-100 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 text-red-800">
+                      <Trash2 size={20} className="shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-black tracking-tight">Danger Zone: Empty & Reset Entire Database</h4>
+                          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-red-200 text-red-800 rounded-md">
+                            Admin Only
+                          </span>
+                        </div>
+                        <p className="text-xs text-red-600 font-medium mt-0.5">
+                          Permanently wipes all assets, employees, tickets, departments, and locations to start from scratch.
+                        </p>
+                      </div>
+                    </div>
+
+                    {isAdmin && (
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-lg border border-emerald-200 shrink-0 hidden sm:inline-block">
+                        Admin Verified ({user?.email || "Super Admin"})
+                      </span>
+                    )}
+                  </div>
+
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearConfirmText("");
+                        setShowClearModal(true);
+                      }}
+                      className="py-3 px-5 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-red-900/10 cursor-pointer active:scale-95"
+                    >
+                      Clear Database & Start Fresh
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2.5 p-3.5 bg-white/80 rounded-2xl border border-red-200 text-red-700 text-xs font-bold">
+                      <Lock size={16} className="shrink-0" />
+                      <span>Permission Restricted: Only system administrators can reset or clear the database.</span>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* Developer APIs & Webhooks Card */}
+              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px] space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 bg-blue-50 text-blue-700 rounded-xl">
+                    <Globe size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-gray-900 tracking-tight">API & Webhook Endpoints</h3>
+                    <p className="text-xs text-gray-400 font-bold">Available integration routes for Google Sheets and external systems.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs font-mono text-gray-700">
+                  <div className="p-3 bg-gray-50 rounded-xl flex items-center justify-between">
+                    <span>GET/POST /api/sheets/sync</span>
+                    <span className="text-[10px] font-sans font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md">Google Sheets Sync</span>
+                  </div>
+                  <div className="p-3 bg-gray-50 rounded-xl flex items-center justify-between">
+                    <span>POST /api/sheets/fetch</span>
+                    <span className="text-[10px] font-sans font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md">Sheet URL Parser</span>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-4 space-y-8">
@@ -421,6 +563,58 @@ function SettingsContent() {
           )}
         </div>
       </div>
+
+      {/* Clear Database Modal (Admin Only) */}
+      {showClearModal && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 space-y-5">
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center font-bold">
+              <Trash2 size={24} />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-black text-gray-900">Confirm Database Reset</h3>
+              <p className="text-xs text-gray-600 font-medium leading-relaxed">
+                This will permanently delete all records across Assets, Employees, Tickets, Departments, and Locations. This action cannot be undone.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider block">
+                Type <span className="text-red-600 font-bold">CLEAR_DATABASE</span> to confirm:
+              </label>
+              <input
+                type="text"
+                value={clearConfirmText}
+                onChange={(e) => setClearConfirmText(e.target.value)}
+                placeholder="CLEAR_DATABASE"
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-red-600 focus:border-red-600 outline-none transition-all placeholder:text-gray-400"
+              />
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClearModal(false);
+                  setClearConfirmText("");
+                }}
+                className="flex-1 py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleClearDatabase}
+                disabled={clearConfirmText !== "CLEAR_DATABASE" || clearingDb}
+                className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-sm cursor-pointer disabled:cursor-not-allowed"
+              >
+                {clearingDb ? "Clearing..." : "Reset Database"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

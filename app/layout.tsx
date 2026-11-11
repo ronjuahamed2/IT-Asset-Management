@@ -1,20 +1,20 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
+import Image from "next/image";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import LoadingBar from "@/components/LoadingBar";
+import LoginScreen from "@/components/LoginScreen";
 import { SettingsProvider } from "@/context/SettingsContext";
-import { AuthProvider } from "@/context/AuthContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import "./globals.css";
 import { usePathname } from "next/navigation";
+import { Loader2, Lock } from "lucide-react";
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function AppContent({ children }: { children: React.ReactNode }) {
+  const { user, loading, isAuthorized, logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -24,6 +24,90 @@ export default function RootLayout({
     setIsMobileOpen(false);
   }, [pathname]);
 
+  // 1. Initial Authentication Check State
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center p-4 space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-2xl flex items-center justify-center animate-pulse">
+          <Image 
+            src="/assets/aistudio/download_98cde22c.jpg" 
+            alt="Mainetti IT Logo" 
+            width={48} 
+            height={48} 
+            className="object-contain"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+        <div className="flex items-center gap-2 text-white/70 text-xs font-bold">
+          <Loader2 size={16} className="animate-spin text-mainetti-400" />
+          <span>Verifying security credentials...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Unauthenticated State -> Show Branded Login Page First
+  if (!user) {
+    return <LoginScreen />;
+  }
+
+  // 3. Authenticated but Unauthorized User
+  if (!isAuthorized) {
+    return (
+      <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center p-4">
+        <div className="bg-white rounded-[32px] p-8 max-w-md w-full shadow-2xl text-center space-y-5 animate-in fade-in">
+          <div className="w-14 h-14 bg-red-100 text-red-600 rounded-2xl mx-auto flex items-center justify-center font-bold">
+            <Lock size={26} />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-gray-900">Access Restricted</h2>
+            <p className="text-xs text-gray-500 font-medium mt-1">
+              Your account ({user.email}) is not authorized to access the Mainetti IT Portal.
+            </p>
+          </div>
+          <div className="p-4 bg-gray-50 rounded-2xl text-xs text-gray-600 font-medium text-left space-y-1">
+            <p className="font-bold text-gray-900">How to get access:</p>
+            <p>
+              Please contact the system administrator (Ronju Ahamed: <span className="font-bold text-mainetti-800">ronjuahamed24@gmail.com</span>) to approve your account.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+          >
+            Sign Out & Switch Account
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Authorized User -> Render Full Dashboard Application
+  return (
+    <>
+      <Sidebar 
+        isCollapsed={isCollapsed} 
+        onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
+        isMobileOpen={isMobileOpen}
+        onCloseMobile={() => setIsMobileOpen(false)}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        <Header onToggleSidebar={() => setIsMobileOpen((prev) => !prev)} />
+        <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+    </>
+  );
+}
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -38,20 +122,7 @@ export default function RootLayout({
               <Suspense fallback={null}>
                 <LoadingBar />
               </Suspense>
-              
-              <Sidebar 
-                isCollapsed={isCollapsed} 
-                onToggleCollapse={() => setIsCollapsed(prev => !prev)}
-                isMobileOpen={isMobileOpen}
-                onCloseMobile={() => setIsMobileOpen(false)}
-              />
-
-              <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-                <Header onToggleSidebar={() => setIsMobileOpen(prev => !prev)} />
-                <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8">
-                  {children}
-                </main>
-              </div>
+              <AppContent>{children}</AppContent>
             </ErrorBoundary>
           </SettingsProvider>
         </AuthProvider>

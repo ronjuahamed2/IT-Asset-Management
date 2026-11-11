@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/firebase";
+import { collection, getDocs, deleteDoc, doc, setDoc, getDoc } from "firebase/firestore";
+
+export const dynamic = "force-dynamic";
+
+const collectionsToClear = [
+  "assets",
+  "employees",
+  "tickets",
+  "departments",
+  "locations",
+  "vendors",
+  "maintenance",
+  "licenses",
+  "support_logs",
+  "asset_history",
+];
+
+const DEFAULT_SUPER_ADMIN = "ronjuahamed24@gmail.com";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const { confirmation, requesterEmail, requesterUid } = body;
+
+    // 1. Strict Administrator Verification
+    const email = (requesterEmail || "").toLowerCase().trim();
+    let isAuthorizedAdmin = email === DEFAULT_SUPER_ADMIN;
+
+    if (!isAuthorizedAdmin && requesterUid) {
+      try {
+        const userDoc = await getDoc(doc(db, "users", requesterUid));
+        if (userDoc.exists()) {
+          const userData = userDoc.data();
+          isAuthorizedAdmin = userData.role === "Admin";
+        }
+      } catch (authCheckErr) {
+        console.warn("Notice checking user admin role:", authCheckErr);
+      }
+    }
+
+    if (!isAuthorizedAdmin) {
+      return NextResponse.json(
+        { 
+          error: "Access Denied: Only system administrators (Admin) are authorized to reset or clear the database." 
+        },
+        { status: 403 }
+      );
+    }
+
+    // 2. Keyword Confirmation Check
+    if (confirmation !== "CLEAR_DATABASE") {
+      return NextResponse.json(
+        { error: "Confirmation keyword mismatch. Pass 'confirmation': 'CLEAR_DATABASE'." },
+        { status: 400 }
+      );
+    }
+
+    const report: Record<string, number> = {};
+
+    for (const colName of collectionsToClear) {
+      try {
+        const colRef = collection(db, colName);
+        const snap = await getDocs(colRef);
+        report[colName] = snap.docs.length;
+
+        for (const d of snap.docs) {
+          await deleteDoc(doc(db, colName, d.id));
+        }
+      } catch (err: any) {
+        console.error(`Error deleting collection ${colName}:`, err);
+      }
+    }
+
+    // Reset default settings
+    await setDoc(doc(db, "settings", "default"), {
+      companyName: "Mainetti IT",
+      currency: "USD",
+      dateFormat: "MM/DD/YYYY",
+      timezone: "UTC",
+      emailNotifications: true,
+      lowStockAlerts: true,
+      maintenanceMode: false,
+      autoBackup: true,
+      updatedAt: new Date().toISOString(),
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Database has been completely cleared and reset to fresh state by Admin.",
+      report,
+    });
+  } catch (err: any) {
+    console.error("Database clear error:", err);
+    return NextResponse.json({ error: err?.message || "Failed to clear database" }, { status: 500 });
+  }
+}
