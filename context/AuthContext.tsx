@@ -22,6 +22,8 @@ interface AuthContextType {
   isAdmin: boolean;
   accessToken: string | null;
   hasSheetsAccess: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   signIn: () => Promise<string | null>;
   logout: () => Promise<void>;
   getAccessToken: () => Promise<string | null>;
@@ -33,7 +35,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(true); // Default to admin privileges for the active session
+  const [isAdmin, setIsAdmin] = useState(true); // Default to admin privileges for active session
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -83,7 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
+  const clearAuthError = () => {
+    setAuthError(null);
+  };
+
   const signIn = async (): Promise<string | null> => {
+    setAuthError(null);
     const provider = new GoogleAuthProvider();
     GOOGLE_WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
 
@@ -96,8 +104,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return credential.accessToken;
       }
       return null;
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error signing in with Google:", error);
+      const code = error?.code;
+      const hostname = typeof window !== "undefined" ? window.location.hostname : "your Vercel domain";
+
+      if (code === "auth/unauthorized-domain") {
+        const msg = `Domain Unauthorized: '${hostname}' is not authorized in Firebase. Please add '${hostname}' to Firebase Console > Authentication > Settings > Authorized Domains.`;
+        setAuthError(msg);
+      } else if (code === "auth/popup-blocked") {
+        setAuthError("Sign-in popup was blocked by your browser. Please allow popups for this site and try again.");
+      } else if (code === "auth/cancelled-popup-request" || code === "auth/popup-closed-by-user") {
+        // User closed popup
+      } else {
+        setAuthError(error?.message || "Failed to sign in with Google.");
+      }
       throw error;
     }
   };
@@ -124,6 +145,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin, 
         accessToken,
         hasSheetsAccess: Boolean(accessToken),
+        authError,
+        clearAuthError,
         signIn, 
         logout,
         getAccessToken 

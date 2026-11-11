@@ -14,8 +14,20 @@ interface HeaderProps {
 export default function Header({ onToggleSidebar }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const { user, signIn, logout, isAdmin } = useAuth();
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
   const router = useRouter();
+
+  const handleSignIn = async () => {
+    setIsSigningIn(true);
+    try {
+      await signIn();
+    } catch {
+      // Error message is set in authError
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
 
   const handleSignOut = async () => {
     try {
@@ -224,15 +236,59 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             </>
           ) : (
             <button 
-              onClick={signIn}
-              className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/25 active:scale-95 cursor-pointer"
+              onClick={handleSignIn}
+              disabled={isSigningIn}
+              className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/25 active:scale-95 cursor-pointer disabled:opacity-60"
             >
-              <LogIn size={16} />
-              Sign In
+              <LogIn size={16} className={isSigningIn ? "animate-pulse" : ""} />
+              <span>{isSigningIn ? "Signing In..." : "Sign In"}</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Auth Error Guidance Dialog */}
+      {authError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center font-bold">
+                <AlertTriangle size={20} />
+              </div>
+              <button 
+                onClick={clearAuthError}
+                className="p-2 text-gray-400 hover:text-gray-700 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <h3 className="text-base font-black text-gray-900">Sign-In Notice</h3>
+              <p className="text-xs text-gray-600 font-medium mt-1.5 leading-relaxed">
+                {authError}
+              </p>
+            </div>
+
+            <div className="pt-2 flex flex-col gap-2">
+              <a 
+                href="https://console.firebase.google.com/project/ai-studio-applet-webapp-d8fad/authentication/settings" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="w-full py-3 px-4 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-bold text-xs uppercase tracking-wider text-center transition-all shadow-sm"
+              >
+                Open Firebase Console Settings
+              </a>
+              <button 
+                onClick={clearAuthError}
+                className="w-full py-2.5 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+              >
+                Got It
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
