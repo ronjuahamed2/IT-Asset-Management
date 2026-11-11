@@ -21,7 +21,8 @@ import {
   ExternalLink,
   Database,
   Trash2,
-  RefreshCw
+  RefreshCw,
+  Tag
 } from "lucide-react";
 import Link from "next/link";
 import Card from "@/components/Card";
@@ -29,6 +30,8 @@ import { useSettings } from "@/context/SettingsContext";
 import UserManagement from "@/components/UserManagement";
 import LocationManagement from "@/components/LocationManagement";
 import DepartmentManagement from "@/components/DepartmentManagement";
+import SisterConcernManagement from "@/components/SisterConcernManagement";
+import CategoryManagement from "@/components/CategoryManagement";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
@@ -42,15 +45,15 @@ function SettingsContent() {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") as any;
   
-  const [activeTab, setActiveTab] = useState<"general" | "users" | "security" | "notifications" | "advanced" | "locations" | "departments">(
-    initialTab && ["general", "users", "security", "notifications", "advanced", "locations", "departments"].includes(initialTab) 
+  const [activeTab, setActiveTab] = useState<"general" | "companies" | "categories" | "users" | "security" | "notifications" | "advanced" | "locations" | "departments">(
+    initialTab && ["general", "companies", "categories", "users", "security", "notifications", "advanced", "locations", "departments"].includes(initialTab) 
       ? initialTab 
       : "general"
   );
 
   useEffect(() => {
     const tab = searchParams.get("tab");
-    if (tab && ["general", "users", "security", "notifications", "advanced", "locations", "departments"].includes(tab)) {
+    if (tab && ["general", "companies", "categories", "users", "security", "notifications", "advanced", "locations", "departments"].includes(tab)) {
       setActiveTab(tab as any);
     }
   }, [searchParams]);
@@ -170,6 +173,8 @@ function SettingsContent() {
         <div className="flex items-center gap-2 p-1.5 bg-white border border-gray-100 rounded-[24px] shadow-sm overflow-x-auto no-scrollbar">
           {[
             { id: "general", icon: SettingsIcon, label: "General" },
+            { id: "companies", icon: Building2, label: "Sister Concerns" },
+            { id: "categories", icon: Tag, label: "Asset Categories" },
             { id: "users", icon: UsersIcon, label: "Users" },
             { id: "locations", icon: MapPin, label: "Locations" },
             { id: "departments", icon: Briefcase, label: "Departments" },
@@ -286,9 +291,20 @@ function SettingsContent() {
             </div>
           )}
 
+          {activeTab === "companies" && (
+            <div>
+              <SisterConcernManagement />
+            </div>
+          )}
+
+          {activeTab === "categories" && (
+            <div>
+              <CategoryManagement />
+            </div>
+          )}
+
           {activeTab === "users" && (
-            <div 
-            >
+            <div>
               <UserManagement />
             </div>
           )}

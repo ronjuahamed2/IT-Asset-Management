@@ -7,6 +7,7 @@ import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp, getDoc } 
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings, DEFAULT_CATEGORIES } from "@/context/SettingsContext";
 import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
 interface AssetFormProps {
@@ -16,22 +17,9 @@ interface AssetFormProps {
   assetId?: string;
 }
 
-const ASSET_CATEGORIES = [
-  "Laptop",
-  "Desktop",
-  "Monitor",
-  "Mobile",
-  "Tablet",
-  "Printer",
-  "Scanner",
-  "Server",
-  "Network Equipment",
-  "Peripheral",
-  "Other"
-];
-
 export default function AssetForm({ onSuccess, onCancel, initialData, assetId }: AssetFormProps) {
   const { user } = useAuth();
+  const { settings, activeSisterConcern } = useSettings();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
@@ -58,6 +46,16 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     ? Array.from(new Set([...locations.map(l => l.name), ...(initialData?.location ? [initialData.location] : [])]))
     : DEFAULT_LOCATIONS;
 
+  // Compute dynamic categories from settings
+  const availableCategories = (settings.categories && settings.categories.length > 0)
+    ? settings.categories.map(c => c.name)
+    : DEFAULT_CATEGORIES.map(c => c.name);
+
+  const categoryOptions = Array.from(new Set([
+    ...availableCategories, 
+    ...(initialData?.category ? [initialData.category] : [])
+  ]));
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
@@ -67,10 +65,12 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     const data = Object.fromEntries(formData.entries());
 
     try {
+      const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
       const assetData = {
         name: (data.name as string)?.trim() || "",
         serialNumber: (data.serialNumber as string)?.trim() || "",
-        category: (data.category as string) || "Laptop",
+        category: (data.category as string) || categoryOptions[0] || "Laptop",
+        sisterConcern: (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
         status: (data.status as string) || "Purchased",
         location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
         purchaseCost: parseFloat(data.purchaseCost as string) || 0,
@@ -154,6 +154,34 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Building2 size={13} className="text-mainetti-800" />
+              Sister Concern / Company *
+            </span>
+            <span className="text-[10px] text-gray-400 font-semibold lowercase">Select which unit owns this hardware</span>
+          </label>
+          <div className="relative">
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <select
+              required
+              name="sisterConcern"
+              defaultValue={initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName))}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+            >
+              {(settings.sisterConcerns && settings.sisterConcerns.length > 0
+                ? settings.sisterConcerns
+                : [{ id: "def", name: settings.companyName || "Mainetti IT", code: "DEF", location: "HQ" }]
+              ).map((sc) => (
+                <option key={sc.id} value={sc.name}>
+                  {sc.name} ({sc.code}) - {sc.location}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <div className="space-y-1.5">
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Asset Name *</label>
           <div className="relative">
@@ -189,10 +217,10 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
             <select
               required
               name="category"
-              defaultValue={initialData?.category || "Laptop"}
+              defaultValue={initialData?.category || categoryOptions[0]}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
             >
-              {ASSET_CATEGORIES.map(cat => (
+              {categoryOptions.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>

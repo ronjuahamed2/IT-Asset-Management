@@ -1,10 +1,11 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck } from "lucide-react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2 } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
 
 interface HeaderProps {
@@ -16,6 +17,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
+  const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const router = useRouter();
 
   const handleSignIn = async () => {
@@ -75,7 +77,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           <span className="text-sm font-black text-gray-900 tracking-tight">Mainetti IT</span>
         </div>
 
-        <div className="relative hidden md:block w-80 lg:w-96">
+        <div className="relative hidden md:block w-72 lg:w-80">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
           <input 
             type="text"
@@ -85,8 +87,28 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         </div>
       </div>
 
-      {/* Right Area: Notifications & User Profile */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      {/* Center/Right Area: Sister Concern Switcher, Notifications & User Profile */}
+      <div className="flex items-center gap-2.5 sm:gap-4">
+        {/* Sister Concern Switcher Dropdown */}
+        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-2xl transition-all shadow-2xs">
+          <Building2 size={16} className="text-mainetti-800 shrink-0" />
+          <div className="flex flex-col text-left">
+            <span className="text-[9px] font-black uppercase text-gray-400 tracking-wider hidden sm:block">Sister Concern</span>
+            <select
+              value={activeSisterConcern}
+              onChange={(e) => setActiveSisterConcern(e.target.value)}
+              className="bg-transparent text-xs font-bold text-gray-800 outline-none cursor-pointer pr-1 truncate max-w-[140px] sm:max-w-[200px]"
+              title="Filter by Company / Sister Concern"
+            >
+              <option value="All">All Sister Concerns</option>
+              {(settings.sisterConcerns || []).map((sc) => (
+                <option key={sc.id} value={sc.name}>
+                  {sc.name} ({sc.code})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         {/* Notifications Dropdown */}
         <div className="relative">
           <button 

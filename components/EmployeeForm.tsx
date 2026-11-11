@@ -7,6 +7,7 @@ import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp } from "fi
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import { DEFAULT_DEPARTMENTS } from "./DepartmentManagement";
 import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
@@ -19,6 +20,7 @@ interface EmployeeFormProps {
 
 export default function EmployeeForm({ onSuccess, onCancel, initialData, employeeId }: EmployeeFormProps) {
   const { user } = useAuth();
+  const { settings, activeSisterConcern } = useSettings();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
@@ -63,12 +65,14 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
     const data = Object.fromEntries(formData.entries());
     
     try {
+      const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
       const employeeData = {
         employeeId: (data.employeeId as string)?.trim() || "",
         name: (data.name as string)?.trim() || "",
         email: (data.email as string)?.trim() || "",
         phone: (data.phone as string)?.trim() || "",
         designation: (data.designation as string)?.trim() || "Staff Member",
+        sisterConcern: (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
         department: (data.department as string) || availableDepartments[0] || "Information Technology (IT)",
         location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
         status: (data.status as string) || "Active",
@@ -114,6 +118,34 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Building2 size={13} className="text-mainetti-800" />
+              Sister Concern / Company *
+            </span>
+            <span className="text-[10px] text-gray-400 font-semibold lowercase">Select employee&apos;s company / operating unit</span>
+          </label>
+          <div className="relative">
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <select
+              required
+              name="sisterConcern"
+              defaultValue={initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName))}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+            >
+              {(settings.sisterConcerns && settings.sisterConcerns.length > 0
+                ? settings.sisterConcerns
+                : [{ id: "def", name: settings.companyName || "Mainetti IT", code: "DEF", location: "HQ" }]
+              ).map((sc) => (
+                <option key={sc.id} value={sc.name}>
+                  {sc.name} ({sc.code}) - {sc.location}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <div className="space-y-1.5">
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Employee ID / Badge *</label>
           <div className="relative">

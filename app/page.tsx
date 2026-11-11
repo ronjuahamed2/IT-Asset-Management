@@ -58,7 +58,7 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 export default function Dashboard() {
   const router = useRouter();
-  const { settings, formatDate } = useSettings();
+  const { settings, formatDate, activeSisterConcern } = useSettings();
   const { user, signIn } = useAuth();
   const [stats, setStats] = useState({
     assetCount: 0,
@@ -187,12 +187,16 @@ export default function Dashboard() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tighter">Mainetti IT</h2>
-              <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-0.5 rounded-full">
-                Enterprise Portal
+              <h2 className="text-2xl sm:text-4xl font-black text-gray-900 tracking-tighter">
+                {activeSisterConcern !== "All" ? activeSisterConcern : (settings.companyName || "Mainetti IT")}
+              </h2>
+              <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-0.5 rounded-full shrink-0">
+                {activeSisterConcern !== "All" ? "Sister Concern" : "Enterprise Portal"}
               </span>
             </div>
-            <p className="text-gray-500 font-bold tracking-tight text-xs sm:text-sm">Real-time IT asset performance, inventory & distribution.</p>
+            <p className="text-gray-500 font-bold tracking-tight text-xs sm:text-sm">
+              {settings.divisionName || "Real-time IT asset performance, inventory & distribution."}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-3">

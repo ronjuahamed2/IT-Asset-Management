@@ -25,12 +25,14 @@ import AssetForm from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
+import { Building2 } from "lucide-react";
 
 interface Asset {
   id: string;
   name: string;
   serialNumber: string;
   category: string;
+  sisterConcern?: string;
   status: string;
   location: string;
   employeeId: string | null;
@@ -47,7 +49,7 @@ import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 export default function AssetList() {
-  const { formatCurrency, formatDate } = useSettings();
+  const { formatCurrency, formatDate, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,11 +110,23 @@ export default function AssetList() {
     }
   };
 
-  const filteredAssets = assets.filter(asset => 
-    asset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    asset.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    asset.employee?.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredAssets = assets.filter(asset => {
+    const query = searchQuery.toLowerCase();
+    const matchesSearch = 
+      asset.name?.toLowerCase().includes(query) ||
+      asset.serialNumber?.toLowerCase().includes(query) ||
+      asset.employee?.name?.toLowerCase().includes(query) ||
+      asset.sisterConcern?.toLowerCase().includes(query) ||
+      asset.location?.toLowerCase().includes(query);
+
+    const matchesSisterConcern = 
+      activeSisterConcern === "All" ||
+      !asset.sisterConcern ||
+      asset.sisterConcern === activeSisterConcern ||
+      asset.location?.toLowerCase().includes(activeSisterConcern.toLowerCase());
+
+    return matchesSearch && matchesSisterConcern;
+  });
 
   return (
     <div className="space-y-8">
@@ -144,6 +158,22 @@ export default function AssetList() {
           </button>
         </div>
       </div>
+
+      {/* Active Sister Concern Filter Banner */}
+      {activeSisterConcern !== "All" && (
+        <div className="flex items-center justify-between px-4 py-3 bg-mainetti-50 border border-mainetti-200 rounded-2xl text-xs font-bold text-mainetti-900 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <Building2 size={16} className="text-mainetti-800 shrink-0" />
+            <span>Filtered for sister concern: <span className="text-mainetti-800 underline decoration-2">{activeSisterConcern}</span></span>
+          </div>
+          <button
+            onClick={() => setActiveSisterConcern("All")}
+            className="text-xs text-mainetti-800 hover:text-mainetti-950 font-bold underline cursor-pointer"
+          >
+            Show All
+          </button>
+        </div>
+      )}
 
       {/* Filters & Search */}
       <div className="flex flex-col md:flex-row gap-4">
@@ -195,7 +225,14 @@ export default function AssetList() {
                         </div>
                         <div>
                           <p className="font-bold text-gray-900 text-sm">{asset.name}</p>
-                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{asset.serialNumber}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{asset.serialNumber}</p>
+                            {asset.sisterConcern && (
+                              <span className="px-1.5 py-0.5 bg-gray-100 text-mainetti-900 text-[9px] font-bold rounded-md border border-gray-200">
+                                {asset.sisterConcern}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

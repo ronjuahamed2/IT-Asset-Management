@@ -18,6 +18,7 @@ import Modal from "@/components/Modal";
 import EmployeeForm from "@/components/EmployeeForm";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 
 interface Employee {
   id: string;
@@ -26,6 +27,7 @@ interface Employee {
   email: string;
   phone?: string;
   designation?: string;
+  sisterConcern?: string;
   department: string;
   location?: string;
   status: string;
@@ -39,6 +41,7 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 export default function EmployeeList() {
   const { user } = useAuth();
+  const { activeSisterConcern, setActiveSisterConcern } = useSettings();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -85,12 +88,24 @@ export default function EmployeeList() {
     setIsModalOpen(true);
   };
 
-  const filteredEmployees = employees.filter(e => 
-    e.name.toLowerCase().includes(search.toLowerCase()) || 
-    e.email.toLowerCase().includes(search.toLowerCase()) ||
-    e.employeeId.toLowerCase().includes(search.toLowerCase()) ||
-    e.designation?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredEmployees = employees.filter(e => {
+    const q = search.toLowerCase();
+    const matchesSearch = 
+      e.name.toLowerCase().includes(q) || 
+      e.email.toLowerCase().includes(q) ||
+      e.employeeId.toLowerCase().includes(q) ||
+      e.designation?.toLowerCase().includes(q) ||
+      e.sisterConcern?.toLowerCase().includes(q) ||
+      e.department?.toLowerCase().includes(q);
+
+    const matchesSisterConcern = 
+      activeSisterConcern === "All" ||
+      !e.sisterConcern ||
+      e.sisterConcern === activeSisterConcern ||
+      e.location?.toLowerCase().includes(activeSisterConcern.toLowerCase());
+
+    return matchesSearch && matchesSisterConcern;
+  });
 
   return (
     <div className="space-y-8">
@@ -121,6 +136,22 @@ export default function EmployeeList() {
         </div>
       </div>
 
+      {/* Active Sister Concern Filter Banner */}
+      {activeSisterConcern !== "All" && (
+        <div className="flex items-center justify-between px-4 py-3 bg-mainetti-50 border border-mainetti-200 rounded-2xl text-xs font-bold text-mainetti-900 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <Building2 size={16} className="text-mainetti-800 shrink-0" />
+            <span>Filtered for sister concern: <span className="text-mainetti-800 underline decoration-2">{activeSisterConcern}</span></span>
+          </div>
+          <button
+            onClick={() => setActiveSisterConcern("All")}
+            className="text-xs text-mainetti-800 hover:text-mainetti-950 font-bold underline cursor-pointer"
+          >
+            Show All
+          </button>
+        </div>
+      )}
+
       <Modal
         isOpen={isModalOpen}
         onClose={() => {
@@ -147,7 +178,7 @@ export default function EmployeeList() {
         <Search className="text-gray-400" size={20} />
         <input
           type="text"
-          placeholder="Search by name, email, ID or designation..."
+          placeholder="Search by name, email, ID, company, or designation..."
           className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -194,7 +225,14 @@ export default function EmployeeList() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
-                        <span className="text-sm font-bold text-gray-900">{employee.employeeId}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-bold text-gray-900">{employee.employeeId}</span>
+                          {employee.sisterConcern && (
+                            <span className="px-1.5 py-0.5 bg-gray-100 text-mainetti-900 text-[9px] font-bold rounded-md border border-gray-200">
+                              {employee.sisterConcern}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-xs text-gray-400 font-medium">{employee.designation || "N/A"}</span>
                       </div>
                     </td>
