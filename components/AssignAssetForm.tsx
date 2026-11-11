@@ -1,19 +1,43 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { User, Building2, Mail, CheckCircle } from "lucide-react";
-
-import { collection, getDocs, updateDoc, doc, serverTimestamp, arrayUnion, arrayRemove, addDoc, getDoc } from "firebase/firestore";
+import { 
+  User, 
+  Building2, 
+  Mail, 
+  CheckCircle, 
+  Search, 
+  Package, 
+  AlertCircle, 
+  Loader2, 
+  RotateCcw,
+  Check,
+  Filter
+} from "lucide-react";
+import { 
+  collection, 
+  getDocs, 
+  updateDoc, 
+  doc, 
+  serverTimestamp, 
+  arrayUnion, 
+  arrayRemove, 
+  addDoc, 
+  getDoc 
+} from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 
 interface Employee {
   id: string;
   name: string;
   email: string;
   department: string;
+  employeeId?: string;
+  sisterConcern?: string;
+  designation?: string;
 }
 
 interface AssignAssetFormProps {
@@ -24,30 +48,69 @@ interface AssignAssetFormProps {
 
 export default function AssignAssetForm({ assetId, onSuccess, onCancel }: AssignAssetFormProps) {
   const { user } = useAuth();
+  const { settings } = useSettings();
+  const [asset, setAsset] = useState<any>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterByCompanyOnly, setFilterByCompanyOnly] = useState(true);
+
+  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !assetId) {
       setLoading(false);
       return;
     }
-    const fetchEmployees = async () => {
+
+    const fetchData = async () => {
       try {
-        const snapshot = await getDocs(collection(db, "employees"));
-        const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
-        setEmployees(data);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, "employees");
+        const [assetSnap, empSnap] = await Promise.all([
+          getDoc(doc(db, "assets", assetId)),
+          getDocs(collection(db, "employees"))
+        ]);
+
+        if (assetSnap.exists()) {
+          const aData = { id: assetSnap.id, ...assetSnap.data() } as any;
+          setAsset(aData);
+          if (aData.employeeId) {
+            setSelectedEmployeeId(aData.employeeId);
+          }
+        }
+
+        const empList = empSnap.docs.map(d => ({ id: d.id, ...d.data() } as Employee));
+        setEmployees(empList);
+      } catch (err: any) {
+        handleFirestoreError(err, OperationType.GET, `assets/${assetId}`);
       } finally {
         setLoading(false);
       }
     };
-    fetchEmployees();
-  }, [user]);
+
+    fetchData();
+  }, [user, assetId]);
+
+  const assetCompany = asset?.sisterConcern || defaultCompany;
+
+  // Filter employees according to company toggle and search
+  const filteredEmployees = employees.filter(emp => {
+    const empCompany = emp.sisterConcern || defaultCompany;
+    if (filterByCompanyOnly && empCompany !== assetCompany) {
+      return false;
+    }
+
+    const q = searchQuery.toLowerCase();
+    if (!q) return true;
+    return (
+      emp.name?.toLowerCase().includes(q) ||
+      emp.email?.toLowerCase().includes(q) ||
+      emp.department?.toLowerCase().includes(q) ||
+      emp.employeeId?.toLowerCase().includes(q)
+    );
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +118,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       setError("You must be signed in to perform this action.");
       return;
     }
-    if (!selectedEmployeeId) return;
+    if (!selectedEmployeeId) {
+      setError("Please select an employee to allocate this asset.");
+      return;
+    }
     
     setSubmitting(true);
     setError("");
@@ -68,15 +134,31 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       const employeeSnap = await getDoc(employeeRef);
       
       if (!assetSnap.exists() || !employeeSnap.exists()) {
-        throw new Error("Asset or Employee not found");
+        throw new Error("Asset or Employee not found in database.");
       }
 
       const assetData = assetSnap.data();
       const employeeData = employeeSnap.data();
 
-      // Update asset
+      // If previously assigned to another employee, remove asset from old employee
+      if (assetData.employeeId && assetData.employeeId !== selectedEmployeeId) {
+        try {
+          const oldEmpRef = doc(db, "employees", assetData.employeeId);
+          await updateDoc(oldEmpRef, {
+            assets: arrayRemove(assetId),
+            updatedAt: serverTimestamp()
+          });
+        } catch {}
+      }
+
+      // Update asset record
       await updateDoc(assetRef, {
         employeeId: selectedEmployeeId,
+        employee: {
+          name: employeeData.name,
+          email: employeeData.email,
+          department: employeeData.department
+        },
         status: "Deployed",
         updatedAt: serverTimestamp()
       });
@@ -87,25 +169,27 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         updatedAt: serverTimestamp()
       });
 
-      // Log history
+      // Log assignment history
       await addDoc(collection(db, "asset_history"), {
         assetId,
         asset: {
           name: assetData.name,
-          serialNumber: assetData.serialNumber
+          serialNumber: assetData.serialNumber,
+          sisterConcern: assetData.sisterConcern || defaultCompany
         },
         employeeId: selectedEmployeeId,
         employee: {
-          name: employeeData.name
+          name: employeeData.name,
+          sisterConcern: employeeData.sisterConcern || defaultCompany
         },
-        action: "Check-out",
+        action: `Checked out to ${employeeData.name} (${employeeData.sisterConcern || defaultCompany})`,
         timestamp: serverTimestamp()
       });
 
       onSuccess();
     } catch (err: any) {
       handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/assign`);
-      setError(err.message);
+      setError(err?.message || "Failed to complete asset assignment.");
     } finally {
       setSubmitting(false);
     }
@@ -120,7 +204,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       const assetSnap = await getDoc(assetRef);
       
       if (!assetSnap.exists()) {
-        throw new Error("Asset not found");
+        throw new Error("Asset record not found.");
       }
 
       const assetData = assetSnap.data();
@@ -133,7 +217,6 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         if (employeeSnap.exists()) {
           const employeeData = employeeSnap.data();
           
-          // Log history
           await addDoc(collection(db, "asset_history"), {
             assetId,
             asset: {
@@ -144,11 +227,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
             employee: {
               name: employeeData.name
             },
-            action: "Check-in",
+            action: `Returned to stock from ${employeeData.name}`,
             timestamp: serverTimestamp()
           });
 
-          // Update employee's assets array
           await updateDoc(employeeRef, {
             assets: arrayRemove(assetId),
             updatedAt: serverTimestamp()
@@ -158,6 +240,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       
       await updateDoc(assetRef, {
         employeeId: null,
+        employee: null,
         status: "Purchased",
         updatedAt: serverTimestamp()
       });
@@ -165,74 +248,174 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       onSuccess();
     } catch (err: any) {
       handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/unassign`);
-      setError(err.message);
+      setError(err?.message || "Failed to return asset to stock.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (loading) {
+    return (
+      <div className="py-12 flex flex-col items-center justify-center gap-3 text-gray-500">
+        <Loader2 size={28} className="animate-spin text-mainetti-800" />
+        <span className="text-xs font-bold">Loading asset and employee data...</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      {!user && (
-        <div className="p-4 bg-amber-50 text-amber-800 rounded-xl text-xs font-semibold border border-amber-200">
-          You are currently signed out. Please sign in to assign or check out equipment.
-        </div>
-      )}
-      {error && (
-        <div className="p-4 bg-red-50 text-red-600 rounded-xl text-sm font-medium border border-red-100">
-          {error}
+    <div className="space-y-5">
+      {/* Asset Info Card */}
+      {asset && (
+        <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-mainetti-50 text-mainetti-800 flex items-center justify-center shrink-0">
+              <Package size={20} />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-gray-900 leading-tight">{asset.name}</p>
+              <p className="text-[11px] font-mono font-bold text-gray-400 uppercase tracking-widest mt-0.5">
+                {asset.serialNumber}
+              </p>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
+              <Building2 size={12} className="text-mainetti-800" />
+              <span>{assetCompany}</span>
+            </span>
+            <p className="text-[10px] text-gray-400 mt-1 font-semibold">
+              Status: <span className="text-gray-700">{asset.status}</span>
+            </p>
+          </div>
         </div>
       )}
 
-      {loading ? (
-        <div className="text-center py-8 text-gray-500">Loading employees...</div>
-      ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 max-h-[300px] overflow-y-auto p-1">
-            {employees.map((employee) => (
+      {error && (
+        <div className="p-3.5 bg-red-50 text-red-700 rounded-xl text-xs font-bold border border-red-200 flex items-center gap-2">
+          <AlertCircle size={15} className="shrink-0 text-red-600" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Filter and Search Bar */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <label className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
+            Select Employee to Assign
+          </label>
+          <button
+            type="button"
+            onClick={() => setFilterByCompanyOnly(!filterByCompanyOnly)}
+            className="text-[11px] font-bold text-mainetti-800 hover:text-mainetti-950 flex items-center gap-1 cursor-pointer"
+          >
+            <Filter size={12} />
+            <span>
+              {filterByCompanyOnly
+                ? `Showing only "${assetCompany}" staff`
+                : "Showing staff from ALL companies"}
+            </span>
+          </button>
+        </div>
+
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+          <input
+            type="text"
+            placeholder="Search employee by name, ID, or department..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:ring-2 focus:ring-mainetti-800 outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Employee Options List */}
+      <div className="grid grid-cols-1 gap-2.5 max-h-[260px] overflow-y-auto p-1 pr-1.5">
+        {filteredEmployees.length === 0 ? (
+          <div className="py-8 text-center text-gray-400 text-xs">
+            No employees found matching the filter.
+            {filterByCompanyOnly && (
               <button
-                key={employee.id}
-                onClick={() => setSelectedEmployeeId(employee.id)}
-                className={`flex items-center gap-4 p-4 rounded-2xl border transition-all text-left ${
-                  selectedEmployeeId === employee.id
-                    ? "border-mainetti-600 bg-mainetti-50 shadow-sm"
+                type="button"
+                onClick={() => setFilterByCompanyOnly(false)}
+                className="block mx-auto mt-2 text-mainetti-800 font-bold underline"
+              >
+                Click to show staff from other sister concerns
+              </button>
+            )}
+          </div>
+        ) : (
+          filteredEmployees.map((emp) => {
+            const isSelected = selectedEmployeeId === emp.id;
+            const empCompany = emp.sisterConcern || defaultCompany;
+            return (
+              <button
+                key={emp.id}
+                type="button"
+                onClick={() => setSelectedEmployeeId(emp.id)}
+                className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer ${
+                  isSelected
+                    ? "border-mainetti-800 bg-mainetti-50/70 shadow-xs ring-1 ring-mainetti-800"
                     : "border-gray-100 hover:border-gray-200 hover:bg-gray-50"
                 }`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold ${
-                  selectedEmployeeId === employee.id ? "bg-mainetti-800 text-white" : "bg-gray-100 text-gray-500"
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
+                  isSelected ? "bg-mainetti-800 text-white" : "bg-gray-100 text-gray-600"
                 }`}>
-                  {employee.name.charAt(0)}
+                  {emp.name.charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-gray-900 truncate">{employee.name}</p>
-                  <p className="text-xs text-gray-500 truncate">{employee.department}</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs font-bold text-gray-900 truncate">{emp.name}</p>
+                    <span className="text-[10px] text-gray-400 font-mono">({emp.employeeId || "Staff"})</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-gray-500 mt-0.5">
+                    <span>{emp.department}</span>
+                    <span>•</span>
+                    <span className="text-mainetti-900 font-medium">{empCompany}</span>
+                  </div>
                 </div>
-                {selectedEmployeeId === employee.id && (
-                  <CheckCircle className="text-mainetti-800" size={20} />
+                {isSelected && (
+                  <CheckCircle className="text-mainetti-800 shrink-0" size={18} />
                 )}
               </button>
-            ))}
-          </div>
+            );
+          })
+        )}
+      </div>
 
-          <div className="flex items-center gap-4 pt-4 border-t border-gray-100">
-            <button
-              onClick={handleUnassign}
-              disabled={submitting || !user}
-              className="px-6 py-3 bg-gray-100 text-gray-600 rounded-xl font-bold hover:bg-gray-200 transition-all disabled:opacity-50 cursor-pointer"
-            >
-              Unassign
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={submitting || !selectedEmployeeId || !user}
-              className="flex-1 px-6 py-3 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? "Assigning..." : "Confirm Assignment"}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Action Buttons */}
+      <div className="flex items-center gap-3 pt-3 border-t border-gray-100">
+        {asset?.employeeId && (
+          <button
+            type="button"
+            onClick={handleUnassign}
+            disabled={submitting || !user}
+            className="px-4 py-2.5 bg-gray-100 hover:bg-red-50 hover:text-red-700 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+            title="Remove assigned employee and return asset to stock"
+          >
+            <RotateCcw size={14} />
+            <span>Return to Stock</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting || !selectedEmployeeId || !user}
+          className="flex-1 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+        >
+          {submitting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+          <span>{submitting ? "Assigning..." : "Confirm Assignment"}</span>
+        </button>
+      </div>
     </div>
   );
 }

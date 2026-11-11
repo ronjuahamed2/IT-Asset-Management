@@ -7,18 +7,24 @@ import {
   Search, 
   Mail,
   Building2,
-  MoreVertical,
   Edit,
   Trash2,
-  FileSpreadsheet
+  FileSpreadsheet,
+  AlertTriangle,
+  Loader2,
+  CheckCircle2,
+  MapPin,
+  Briefcase
 } from "lucide-react";
 import Link from "next/link";
-import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import EmployeeForm from "@/components/EmployeeForm";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 interface Employee {
   id: string;
@@ -35,18 +41,21 @@ interface Employee {
   assets: any[];
 }
 
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-
 export default function EmployeeList() {
   const { user } = useAuth();
-  const { activeSisterConcern, setActiveSisterConcern } = useSettings();
+  const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+
+  // In-app delete confirmation modal state
+  const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   useEffect(() => {
     if (!user) {
@@ -74,12 +83,20 @@ export default function EmployeeList() {
     return () => unsubscribe();
   }, [user]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this employee?")) return;
+  const confirmDelete = async () => {
+    if (!employeeToDelete) return;
+    setIsDeleting(true);
+    setDeleteError("");
     try {
-      await deleteDoc(doc(db, "employees", id));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `employees/${id}`);
+      await deleteDoc(doc(db, "employees", employeeToDelete.id));
+      setEmployeeToDelete(null);
+    } catch (error: any) {
+      try {
+        handleFirestoreError(error, OperationType.DELETE, `employees/${employeeToDelete.id}`);
+      } catch {}
+      setDeleteError(error?.message || "Failed to delete employee profile. Please try again.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -88,36 +105,42 @@ export default function EmployeeList() {
     setIsModalOpen(true);
   };
 
+  // Company count mapping for filter tabs
+  const getCompanyCount = (companyName: string) => {
+    if (companyName === "All") return employees.length;
+    return employees.filter(e => (e.sisterConcern || defaultCompany) === companyName).length;
+  };
+
   const filteredEmployees = employees.filter(e => {
     const q = search.toLowerCase();
+    const empCompany = e.sisterConcern || defaultCompany;
+
     const matchesSearch = 
-      e.name.toLowerCase().includes(q) || 
-      e.email.toLowerCase().includes(q) ||
-      e.employeeId.toLowerCase().includes(q) ||
+      e.name?.toLowerCase().includes(q) || 
+      e.email?.toLowerCase().includes(q) ||
+      e.employeeId?.toLowerCase().includes(q) ||
       e.designation?.toLowerCase().includes(q) ||
-      e.sisterConcern?.toLowerCase().includes(q) ||
+      empCompany.toLowerCase().includes(q) ||
       e.department?.toLowerCase().includes(q);
 
     const matchesSisterConcern = 
-      activeSisterConcern === "All" ||
-      !e.sisterConcern ||
-      e.sisterConcern === activeSisterConcern ||
-      e.location?.toLowerCase().includes(activeSisterConcern.toLowerCase());
+      activeSisterConcern === "All" || empCompany === activeSisterConcern;
 
     return matchesSearch && matchesSisterConcern;
   });
 
   return (
     <div className="space-y-8">
+      {/* Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Employees Directory</h2>
-          <p className="text-gray-500">Manage staff, departments, and hardware assignments.</p>
+          <p className="text-gray-500">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
         <div className="flex items-center gap-3">
           <Link
             href="/sheets"
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-semibold hover:bg-emerald-100 transition-all shadow-xs"
+            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-semibold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
             title="Export or sync staff list with Google Sheets"
           >
             <FileSpreadsheet size={18} />
@@ -128,40 +151,85 @@ export default function EmployeeList() {
               setEditingEmployee(null);
               setIsModalOpen(true);
             }}
-            className="flex items-center gap-2 px-4 py-2 bg-mainetti-800 text-white rounded-xl font-semibold hover:bg-mainetti-900 transition-all shadow-sm active:scale-95 cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm"
           >
-            <Plus size={20} />
+            <Plus size={18} />
             <span>Add Employee</span>
           </button>
         </div>
       </div>
 
-      {/* Active Sister Concern Filter Banner */}
-      {activeSisterConcern !== "All" && (
-        <div className="flex items-center justify-between px-4 py-3 bg-mainetti-50 border border-mainetti-200 rounded-2xl text-xs font-bold text-mainetti-900 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <Building2 size={16} className="text-mainetti-800 shrink-0" />
-            <span>Filtered for sister concern: <span className="text-mainetti-800 underline decoration-2">{activeSisterConcern}</span></span>
-          </div>
+      {/* Sister Concern / Company Filter Pills */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-3xl border border-gray-100 shadow-xs space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-black uppercase text-gray-400 tracking-wider flex items-center gap-1.5">
+            <Building2 size={13} className="text-mainetti-800" />
+            Filter By Sister Concern / Company
+          </span>
+          <span className="text-xs font-bold text-gray-500">
+            Showing {filteredEmployees.length} of {employees.length} Employees
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
           <button
             onClick={() => setActiveSisterConcern("All")}
-            className="text-xs text-mainetti-800 hover:text-mainetti-950 font-bold underline cursor-pointer"
+            className={cn(
+              "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
+              activeSisterConcern === "All"
+                ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
+                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            )}
           >
-            Show All
+            <span>All Sister Concerns</span>
+            <span className={cn(
+              "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+              activeSisterConcern === "All" ? "bg-white/20 text-white" : "bg-white text-gray-700"
+            )}>
+              {employees.length}
+            </span>
           </button>
-        </div>
-      )}
 
+          {(settings.sisterConcerns || []).map((sc) => {
+            const count = getCompanyCount(sc.name);
+            const isSelected = activeSisterConcern === sc.name;
+            return (
+              <button
+                key={sc.id}
+                onClick={() => setActiveSisterConcern(sc.name)}
+                className={cn(
+                  "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
+                  isSelected
+                    ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                )}
+              >
+                <span>{sc.name}</span>
+                <span className={cn(
+                  "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                  isSelected ? "bg-white/20 text-white" : "bg-white text-gray-700"
+                )}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Add / Edit Employee Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => {
           setIsModalOpen(false);
           setEditingEmployee(null);
         }}
-        title={editingEmployee ? "Edit Employee" : "Add New Employee"}
+        title={editingEmployee ? `Edit Employee - ${editingEmployee.name}` : "Add New Employee"}
       >
         <EmployeeForm 
-          initialData={editingEmployee}
+          initialData={editingEmployee || {
+            sisterConcern: activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany
+          }}
           employeeId={editingEmployee?.id}
           onSuccess={() => {
             setIsModalOpen(false);
@@ -174,15 +242,65 @@ export default function EmployeeList() {
         />
       </Modal>
 
-      <div className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+      {/* Delete Confirmation Modal (Iframe Safe) */}
+      <Modal
+        isOpen={!!employeeToDelete}
+        onClose={() => !isDeleting && setEmployeeToDelete(null)}
+        title="Delete Employee Profile"
+      >
+        <div className="space-y-4">
+          <div className="p-4 bg-red-50 text-red-800 rounded-2xl flex items-start gap-3 border border-red-100">
+            <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={20} />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">Are you sure you want to delete this employee?</p>
+              <p className="text-red-700">
+                You are about to permanently delete <strong>{employeeToDelete?.name}</strong> ({employeeToDelete?.employeeId}) from <strong>{employeeToDelete?.sisterConcern || defaultCompany}</strong>.
+              </p>
+            </div>
+          </div>
+
+          {deleteError && (
+            <p className="text-xs text-red-600 font-bold">{deleteError}</p>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+            <button
+              onClick={() => setEmployeeToDelete(null)}
+              disabled={isDeleting}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={confirmDelete}
+              disabled={isDeleting}
+              className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm shadow-red-900/20 disabled:opacity-50"
+            >
+              {isDeleting && <Loader2 size={14} className="animate-spin" />}
+              <span>{isDeleting ? "Deleting..." : "Yes, Delete Employee"}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Search Input Bar */}
+      <div className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
         <Search className="text-gray-400" size={20} />
         <input
           type="text"
-          placeholder="Search by name, email, ID, company, or designation..."
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium"
+          placeholder="Search by name, email, employee ID, company, or department..."
+          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {search && (
+          <button 
+            onClick={() => setSearch("")} 
+            className="text-xs font-bold text-gray-400 hover:text-gray-600 px-2"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {/* Employee List Table */}
@@ -193,95 +311,117 @@ export default function EmployeeList() {
           ))}
         </div>
       ) : (
-        <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-50/50 border-b border-gray-100">
+                <tr className="bg-gray-50/70 border-b border-gray-100">
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Employee Details</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">ID & Designation</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Department</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern / Company</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Department & Role</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assets</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Assets</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredEmployees.map((employee) => (
-                  <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors group">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-xl flex items-center justify-center font-bold text-sm group-hover:bg-mainetti-100 transition-colors">
-                          {employee.name.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-bold text-gray-900 text-sm">{employee.name}</p>
-                          <div className="flex items-center gap-1 text-[10px] text-gray-400 font-medium">
-                            <Mail size={10} />
-                            <span>{employee.email}</span>
+                {filteredEmployees.map((employee) => {
+                  const company = employee.sisterConcern || defaultCompany;
+                  return (
+                    <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-100 transition-colors border border-mainetti-100/60 shadow-2xs">
+                            {employee.name.charAt(0)}
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900 text-sm">{employee.name}</p>
+                            <div className="flex items-center gap-1.5 text-[11px] text-gray-400 font-medium">
+                              <Mail size={12} />
+                              <span>{employee.email}</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-bold text-gray-900">{employee.employeeId}</span>
-                          {employee.sisterConcern && (
-                            <span className="px-1.5 py-0.5 bg-gray-100 text-mainetti-900 text-[9px] font-bold rounded-md border border-gray-200">
-                              {employee.sisterConcern}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
+                            <Building2 size={12} className="text-mainetti-800 shrink-0" />
+                            <span>{company}</span>
+                          </span>
+                          {employee.location && (
+                            <span className="text-[11px] text-gray-400 font-medium flex items-center gap-1">
+                              <MapPin size={11} /> {employee.location}
                             </span>
                           )}
                         </div>
-                        <span className="text-xs text-gray-400 font-medium">{employee.designation || "N/A"}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-                        <Building2 size={14} className="text-gray-400" />
-                        <span>{employee.department}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={cn(
-                        "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest",
-                        employee.status === "Active" ? "bg-green-50 text-green-600" : 
-                        employee.status === "On Leave" ? "bg-orange-50 text-orange-600" : 
-                        "bg-gray-50 text-gray-400"
-                      )}>
-                        {employee.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-                        <Users size={14} className="text-gray-400" />
-                        <span>{employee.assets.length} Assets</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button 
-                          onClick={() => handleEdit(employee)}
-                          className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                        >
-                          <Edit size={18} />
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(employee.id)}
-                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-bold text-gray-800">{employee.department}</span>
+                          <span className="text-[11px] text-gray-400 font-medium">{employee.designation || "Staff"}</span>
+                          <span className="text-[10px] text-gray-400 font-mono mt-0.5">ID: {employee.employeeId}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={cn(
+                          "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest inline-block",
+                          employee.status === "Active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : 
+                          employee.status === "On Leave" ? "bg-amber-50 text-amber-700 border border-amber-200" : 
+                          "bg-gray-100 text-gray-500 border border-gray-200"
+                        )}>
+                          {employee.status}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-gray-700">
+                          <span className="px-2 py-0.5 bg-gray-100 rounded-lg text-gray-800 font-bold">
+                            {employee.assets ? employee.assets.length : 0}
+                          </span>
+                          <span className="text-gray-500 font-medium text-xs">items</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button 
+                            onClick={() => handleEdit(employee)}
+                            title="Edit Employee"
+                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Edit size={16} />
+                          </button>
+                          <button 
+                            onClick={() => setEmployeeToDelete(employee)}
+                            title="Delete Employee"
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           {!loading && filteredEmployees.length === 0 && (
-            <div className="py-20 text-center text-gray-400 font-medium">
-              No employees found matching your search.
+            <div className="py-20 text-center text-gray-400 font-medium space-y-2">
+              <Users size={36} className="mx-auto text-gray-300" />
+              <p className="text-sm font-bold text-gray-600">No employees found</p>
+              <p className="text-xs text-gray-400">
+                {activeSisterConcern !== "All" 
+                  ? `There are no employees registered under "${activeSisterConcern}".`
+                  : "Try clearing your search query or add a new employee."}
+              </p>
+              {activeSisterConcern !== "All" && (
+                <button
+                  onClick={() => setActiveSisterConcern("All")}
+                  className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors"
+                >
+                  View All Companies
+                </button>
+              )}
             </div>
           )}
         </div>

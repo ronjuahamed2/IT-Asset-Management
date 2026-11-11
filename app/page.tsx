@@ -100,19 +100,19 @@ export default function Dashboard() {
     // For now we'll just fetch them once and then listen to changes if needed, 
     // but a simple approach is to listen to the collections.
     
-    const unsubscribeAssets = onSnapshot(collection(db, "assets"), async () => {
+    const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+    const unsubscribeAssets = onSnapshot(collection(db, "assets"), (snapshot) => {
       try {
-        const [assetCount, assignedCount, repairCount] = await Promise.all([
-          getCountFromServer(collection(db, "assets")),
-          getCountFromServer(query(collection(db, "assets"), where("status", "==", "Deployed"))),
-          getCountFromServer(query(collection(db, "assets"), where("status", "==", "In Repair")))
-        ]);
-        
+        const allAssets = snapshot.docs.map(doc => doc.data() as any);
+        const filtered = activeSisterConcern === "All"
+          ? allAssets
+          : allAssets.filter(a => (a.sisterConcern || defaultCompany) === activeSisterConcern);
+
         setStats(prev => ({
           ...prev,
-          assetCount: assetCount.data().count,
-          assignedCount: assignedCount.data().count,
-          repairCount: repairCount.data().count
+          assetCount: filtered.length,
+          assignedCount: filtered.filter(a => a.status === "Deployed").length,
+          repairCount: filtered.filter(a => a.status === "In Repair").length
         }));
       } catch (error) {
         handleFirestoreError(error, OperationType.GET, "assets");
@@ -156,7 +156,7 @@ export default function Dashboard() {
       unsubscribeLicenses();
       unsubscribeSupport();
     };
-  }, [user]);
+  }, [user, activeSisterConcern, settings]);
 
   const fetchData = async () => {
     // With onSnapshot, manual refresh is less necessary but we can keep the button

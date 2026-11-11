@@ -65,7 +65,14 @@
         "complianceStatus": { "type": "string", "enum": ["Compliant", "Non-Compliant", "Expiring Soon"] },
         "cost": { "type": "number" },
         "installations": { "type": "integer" },
-        "maxInstallations": { "type": "integer" },
+        "sisterConcern": {
+          "type": "string",
+          "description": "Sister concern or company this software license belongs to"
+        },
+        "assignedUsers": {
+          "type": "array",
+          "description": "List of employees assigned to this software license"
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -187,6 +194,8 @@
         "status": { "type": "string", "enum": ["Open", "In Progress", "On Hold", "Resolved", "Closed"] },
         "requesterName": { "type": "string" },
         "requesterEmail": { "type": "string" },
+        "requesterDepartment": { "type": "string" },
+        "sisterConcern": { "type": "string" },
         "assignedTo": { "type": "string" },
         "assetId": { "type": "string" },
         "assetName": { "type": "string" },
