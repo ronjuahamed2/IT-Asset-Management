@@ -1,0 +1,277 @@
+// Prisma Schema for Local SQL Hosting (PostgreSQL / MySQL / SQLite)
+// Mainetti Asset & IT Operations Management System
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" // Change to "mysql" or "sqlite" if needed in local .env
+  url      = env("DATABASE_URL")
+}
+
+// 1. Sister Concern / Multi-Tenant Company
+model SisterConcern {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  code      String?
+  location  String?
+  industry  String?
+  isDefault Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  assets    Asset[]
+  employees Employee[]
+  licenses  SoftwareLicense[]
+  tickets   Ticket[]
+
+  @@map("sister_concerns")
+}
+
+// 2. Hardware Category
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  code        String?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("categories")
+}
+
+// 3. Office Department
+model Department {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String?
+  head      String?
+  budget    Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("departments")
+}
+
+// 4. Physical Branch / Office Location
+model Location {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String?
+  address   String?
+  city      String?
+  country   String?  @default("Bangladesh")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("locations")
+}
+
+// 5. Hardware & Service Vendor / Supplier
+model Vendor {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  website       String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  assets        Asset[]
+
+  @@map("vendors")
+}
+
+// 6. System User & Authentication
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  username     String?  @unique
+  email        String   @unique
+  passwordHash String?
+  role         String   @default("User") // Admin, IT Support, Technician, User
+  permissions  String?  // JSON stringified array of permissions
+  status       String   @default("Active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+// 7. Company Employee
+model Employee {
+  id              String         @id @default(uuid())
+  employeeId      String?        @unique
+  name            String
+  email           String         @unique
+  phone           String?
+  designation     String?        @default("Staff Member")
+  department      String
+  location        String?
+  status          String         @default("Active") // Active, On Leave, Terminated
+  joiningDate     DateTime?
+  sisterConcernId String?
+  sisterConcern   SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  assets          Asset[]
+  tickets         Ticket[]
+
+  @@map("employees")
+}
+
+// 8. Physical Hardware Asset
+model Asset {
+  id               String         @id @default(uuid())
+  name             String
+  serialNumber     String         @unique
+  category         String
+  status           String         @default("Purchased") // Purchased, Deployed, In Repair, Archived
+  location         String?
+  purchaseDate     DateTime?
+  warrantyExpiry   DateTime?
+  purchaseCost     Float?         @default(0.0)
+  depreciationLife Int?           @default(5)
+  notes            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  sisterConcernId  String?
+  sisterConcern    SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+
+  vendorId         String?
+  vendorRel        Vendor?        @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  vendorName       String?
+
+  employeeId       String?
+  employee         Employee?      @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  maintenance      MaintenanceRecord[]
+  supportLogs      SupportLog[]
+  tickets          Ticket[]
+  history          AssetHistory[]
+
+  @@map("assets")
+}
+
+// 9. Software License & Subscription
+model SoftwareLicense {
+  id              String         @id @default(uuid())
+  name            String
+  licenseKey      String?
+  vendor          String?
+  seatsTotal      Int            @default(1)
+  seatsUsed       Int            @default(0)
+  cost            Float?         @default(0.0)
+  purchaseDate    DateTime?
+  expiryDate      DateTime?
+  status          String         @default("Active")
+  sisterConcernId String?
+  sisterConcern   SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@map("software_licenses")
+}
+
+// 10. Hardware Maintenance & Servicing Record
+model MaintenanceRecord {
+  id             String    @id @default(uuid())
+  issue          String
+  scheduledDate  DateTime?
+  completedDate  DateTime?
+  cost           Float?    @default(0.0)
+  technician     String?
+  status         String    @default("Scheduled") // Scheduled, In Progress, Completed, Cancelled
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  assetId        String
+  asset          Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("maintenance_records")
+}
+
+// 11. Quick Support Desk Log
+model SupportLog {
+  id           String   @id @default(uuid())
+  employeeName String
+  issue        String
+  solution     String?
+  status       String   @default("Open") // Open, In Progress, Resolved
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assetId      String?
+  asset        Asset?   @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@map("support_logs")
+}
+
+// 12. Advanced IT Support Ticket
+model Ticket {
+  id                  String          @id @default(uuid())
+  ticketId            String          @unique
+  title               String
+  description         String
+  category            String          @default("Hardware") // Hardware, Software, Network, Access, Other
+  priority            String          @default("Medium")   // Low, Medium, High, Urgent
+  status              String          @default("Open")     // Open, In Progress, Resolved, Closed
+  requesterName       String
+  requesterEmail      String?
+  requesterDepartment String?
+  assignedTo          String?
+  resolutionNotes     String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  sisterConcernId     String?
+  sisterConcern       SisterConcern?  @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+
+  employeeId          String?
+  employee            Employee?       @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  assetId             String?
+  asset               Asset?          @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  comments            TicketComment[]
+
+  @@map("tickets")
+}
+
+// 13. Ticket Discussion Comments
+model TicketComment {
+  id          String   @id @default(uuid())
+  authorName  String
+  authorEmail String?
+  authorRole  String?  @default("Staff")
+  content     String
+  createdAt   DateTime @default(now())
+
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_comments")
+}
+
+// 14. Asset Lifecycle Audit History
+model AssetHistory {
+  id           String   @id @default(uuid())
+  action       String   // Created, Assigned, Returned, In Repair, Repaired, Retired
+  notes        String?
+  performedBy  String?
+  employeeId   String?
+  employeeName String?
+  createdAt    DateTime @default(now())
+
+  assetId      String
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("asset_history")
+}
