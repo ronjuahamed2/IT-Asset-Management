@@ -1,0 +1,660 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import { 
+  Laptop, 
+  Monitor, 
+  Smartphone, 
+  MousePointer2, 
+  Server, 
+  Package, 
+  User, 
+  Mail, 
+  Building2, 
+  MapPin, 
+  Plus, 
+  X, 
+  RotateCcw, 
+  QrCode, 
+  Printer, 
+  CheckCircle2, 
+  AlertCircle, 
+  Loader2, 
+  Search, 
+  Tag, 
+  ShieldCheck,
+  Calendar,
+  Briefcase
+} from "lucide-react";
+import Modal from "@/components/Modal";
+import AssetQRModal from "@/components/AssetQRModal";
+import { useSettings } from "@/context/SettingsContext";
+import { useAuth } from "@/context/AuthContext";
+import { 
+  doc, 
+  updateDoc, 
+  addDoc, 
+  collection, 
+  serverTimestamp, 
+  arrayUnion, 
+  arrayRemove 
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
+import { cn } from "@/lib/utils";
+
+interface Asset {
+  id: string;
+  name: string;
+  serialNumber: string;
+  category: string;
+  sisterConcern?: string;
+  status: string;
+  location: string;
+  employeeId?: string | null;
+  employee?: { name: string; email?: string; department?: string };
+  assignedEmployeeName?: string;
+  purchaseDate?: string;
+  warrantyExpiry?: string;
+  purchaseCost?: number;
+  vendor?: string;
+}
+
+interface Employee {
+  id: string;
+  employeeId?: string;
+  name: string;
+  email: string;
+  phone?: string;
+  designation?: string;
+  sisterConcern?: string;
+  department: string;
+  location?: string;
+  status: string;
+  joiningDate?: string;
+  assets?: any[];
+}
+
+interface EmployeeDeviceModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  employee: Employee | null;
+  assets: Asset[];
+}
+
+export default function EmployeeDeviceModal({ 
+  isOpen, 
+  onClose, 
+  employee, 
+  assets 
+}: EmployeeDeviceModalProps) {
+  const { user } = useAuth();
+  const { formatCurrency, formatDate, settings } = useSettings();
+
+  const [selectedAssetToAssign, setSelectedAssetToAssign] = useState<string>("");
+  const [assigning, setAssigning] = useState(false);
+  const [unassigningId, setUnassigningId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [showAssignDropdown, setShowAssignDropdown] = useState(false);
+  const [deviceSearchQuery, setDeviceSearchQuery] = useState("");
+  const [qrAsset, setQrAsset] = useState<Asset | null>(null);
+
+  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+  const employeeCompany = employee?.sisterConcern || defaultCompany;
+
+  // Find all devices currently assigned to this employee
+  const assignedDevices = useMemo(() => {
+    if (!employee) return [];
+    return assets.filter(asset => {
+      const matchId = asset.employeeId && asset.employeeId === employee.id;
+      const matchName = asset.employee?.name && asset.employee.name.trim().toLowerCase() === employee.name.trim().toLowerCase();
+      const matchAssignedName = asset.assignedEmployeeName && asset.assignedEmployeeName.trim().toLowerCase() === employee.name.trim().toLowerCase();
+      const matchInEmployeeArray = Array.isArray(employee.assets) && employee.assets.includes(asset.id);
+      return matchId || matchName || matchAssignedName || matchInEmployeeArray;
+    });
+  }, [employee, assets]);
+
+  // Find available (unassigned / in stock) devices that can be assigned
+  const availableDevices = useMemo(() => {
+    if (!employee) return [];
+    return assets.filter(asset => {
+      const isUnassigned = !asset.employeeId && !asset.employee?.name;
+      const isAvailableStatus = asset.status === "Purchased" || asset.status === "Available" || isUnassigned;
+      
+      if (!isAvailableStatus) return false;
+
+      if (deviceSearchQuery.trim()) {
+        const q = deviceSearchQuery.toLowerCase();
+        return (
+          asset.name.toLowerCase().includes(q) ||
+          asset.serialNumber.toLowerCase().includes(q) ||
+          asset.category.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [assets, employee, deviceSearchQuery]);
+
+  if (!employee) return null;
+
+  const getCategoryIcon = (category: string) => {
+    switch (category) {
+      case "Laptop": return <Laptop size={18} />;
+      case "Desktop": return <Monitor size={18} />;
+      case "Monitor": return <Monitor size={18} />;
+      case "Mobile": return <Smartphone size={18} />;
+      case "Peripheral": return <MousePointer2 size={18} />;
+      case "Server": return <Server size={18} />;
+      default: return <Package size={18} />;
+    }
+  };
+
+  // Assign a new device to this employee
+  const handleAssignDevice = async () => {
+    if (!selectedAssetToAssign) return;
+    setAssigning(true);
+    setStatusMessage(null);
+
+    try {
+      const assetDoc = assets.find(a => a.id === selectedAssetToAssign);
+      if (!assetDoc) throw new Error("Asset not found");
+
+      const assetRef = doc(db, "assets", selectedAssetToAssign);
+      const employeeRef = doc(db, "employees", employee.id);
+
+      await updateDoc(assetRef, {
+        employeeId: employee.id,
+        employee: {
+          name: employee.name,
+          email: employee.email,
+          department: employee.department
+        },
+        assignedEmployeeName: employee.name,
+        sisterConcern: employee.sisterConcern || assetDoc.sisterConcern || defaultCompany,
+        status: "Deployed",
+        updatedAt: serverTimestamp()
+      });
+
+      await updateDoc(employeeRef, {
+        assets: arrayUnion(selectedAssetToAssign),
+        updatedAt: serverTimestamp()
+      });
+
+      await addDoc(collection(db, "asset_history"), {
+        assetId: selectedAssetToAssign,
+        asset: {
+          name: assetDoc.name,
+          serialNumber: assetDoc.serialNumber,
+          sisterConcern: assetDoc.sisterConcern || employeeCompany
+        },
+        employeeId: employee.id,
+        employeeName: employee.name,
+        action: "Assigned",
+        assignedAt: serverTimestamp(),
+        performedBy: user?.displayName || user?.email || "Admin",
+        notes: `Device allocated directly to ${employee.name} (${employee.department})`
+      });
+
+      setSelectedAssetToAssign("");
+      setShowAssignDropdown(false);
+      setStatusMessage({ 
+        type: "success", 
+        text: `"${assetDoc.name}" has been successfully assigned to ${employee.name}!` 
+      });
+    } catch (err: any) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `assets/${selectedAssetToAssign}`);
+      } catch {}
+      setStatusMessage({ type: "error", text: err?.message || "Failed to assign asset. Please try again." });
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  // Unassign / Return device to stock
+  const handleUnassignDevice = async (assetToUnassign: Asset) => {
+    setUnassigningId(assetToUnassign.id);
+    setStatusMessage(null);
+
+    try {
+      const assetRef = doc(db, "assets", assetToUnassign.id);
+      const employeeRef = doc(db, "employees", employee.id);
+
+      await updateDoc(assetRef, {
+        employeeId: null,
+        employee: null,
+        assignedEmployeeName: null,
+        status: "Purchased",
+        updatedAt: serverTimestamp()
+      });
+
+      await updateDoc(employeeRef, {
+        assets: arrayRemove(assetToUnassign.id),
+        updatedAt: serverTimestamp()
+      });
+
+      await addDoc(collection(db, "asset_history"), {
+        assetId: assetToUnassign.id,
+        asset: {
+          name: assetToUnassign.name,
+          serialNumber: assetToUnassign.serialNumber,
+          sisterConcern: assetToUnassign.sisterConcern || employeeCompany
+        },
+        employeeId: employee.id,
+        employeeName: employee.name,
+        action: "Returned",
+        returnedAt: serverTimestamp(),
+        performedBy: user?.displayName || user?.email || "Admin",
+        notes: `Device returned from ${employee.name} back to company IT stock.`
+      });
+
+      setStatusMessage({ 
+        type: "success", 
+        text: `"${assetToUnassign.name}" has been unassigned and returned to inventory.` 
+      });
+    } catch (err: any) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `assets/${assetToUnassign.id}`);
+      } catch {}
+      setStatusMessage({ type: "error", text: err?.message || "Failed to unassign asset." });
+    } finally {
+      setUnassigningId(null);
+    }
+  };
+
+  // Print Handover Slip
+  const handlePrintHandoverSlip = () => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      window.print();
+      return;
+    }
+
+    const itemsRows = assignedDevices.map((d, index) => `
+      <tr>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${d.name}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${d.serialNumber}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${d.category}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${d.status}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${d.location || "Office"}</td>
+      </tr>
+    `).join("");
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Equipment Handover Form - ${employee.name}</title>
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 25px; color: #111; }
+            .header { text-align: center; border-bottom: 2px solid #851435; padding-bottom: 12px; margin-bottom: 20px; }
+            .title { font-size: 20px; font-weight: 900; color: #851435; text-transform: uppercase; margin: 0; }
+            .subtitle { font-size: 13px; color: #555; margin-top: 4px; font-weight: bold; }
+            .emp-card { background: #f9f9f9; border: 1px solid #e5e5e5; border-radius: 8px; padding: 15px; margin-bottom: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 12px; }
+            th { background: #851435; color: white; padding: 10px; border: 1px solid #851435; text-align: left; }
+            .terms { margin-top: 25px; font-size: 11px; color: #666; line-height: 1.5; }
+            .signatures { margin-top: 60px; display: flex; justify-content: space-between; }
+            .sig-line { width: 200px; border-top: 1px solid #333; text-align: center; font-size: 12px; padding-top: 5px; font-weight: bold; }
+          </style>
+        </head>
+        <body onload="window.print(); window.close();">
+          <div class="header">
+            <h1 class="title">${employeeCompany}</h1>
+            <p class="subtitle">IT ASSET HANDOVER & ACKNOWLEDGEMENT SLIP</p>
+          </div>
+
+          <div class="emp-card">
+            <div><strong>Employee Name:</strong> ${employee.name}</div>
+            <div><strong>Employee ID:</strong> ${employee.employeeId || "N/A"}</div>
+            <div><strong>Department:</strong> ${employee.department}</div>
+            <div><strong>Designation:</strong> ${employee.designation || "Staff"}</div>
+            <div><strong>Email Address:</strong> ${employee.email}</div>
+            <div><strong>Issue Date:</strong> ${new Date().toLocaleDateString()}</div>
+          </div>
+
+          <h3 style="font-size: 14px; margin-bottom: 5px; color: #851435;">Assigned Hardware / Equipment List (${assignedDevices.length} items):</h3>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 40px; text-align: center;">#</th>
+                <th>Device / Asset Name</th>
+                <th>Serial Number (S/N)</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsRows.length > 0 ? itemsRows : '<tr><td colspan="6" style="text-align: center; padding: 20px; color: #888;">No devices currently assigned.</td></tr>'}
+            </tbody>
+          </table>
+
+          <div class="terms">
+            <p><strong>Declaration:</strong> I acknowledge receipt of the company property listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
+          </div>
+
+          <div class="signatures">
+            <div class="sig-line">Employee Signature & Date</div>
+            <div class="sig-line">IT Department Custodian</div>
+          </div>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  return (
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title={`Assigned Devices - ${employee.name}`}
+        maxWidth="2xl"
+      >
+        <div className="space-y-6">
+          {/* Employee Profile Header Card - Structured to prevent any overflow */}
+          <div className="bg-gradient-to-br from-mainetti-50/70 via-white to-gray-50 border border-mainetti-100 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+            {/* Top Company & Stat Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-mainetti-100/60">
+              <div className="flex items-center gap-2 max-w-full min-w-0">
+                <Building2 size={15} className="text-mainetti-800 shrink-0" />
+                <span className="text-xs font-black uppercase tracking-wider text-mainetti-900 bg-white/90 border border-mainetti-200 px-3 py-1 rounded-xl shadow-2xs truncate">
+                  {employeeCompany}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 bg-white border border-gray-200 px-3 py-1 rounded-xl shadow-2xs text-xs font-bold text-gray-700">
+                <Laptop size={14} className="text-mainetti-800" />
+                <span>Total Devices: <strong className="text-mainetti-800 font-black">{assignedDevices.length}</strong></span>
+              </div>
+            </div>
+
+            {/* Profile Info Row */}
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 bg-mainetti-800 text-white rounded-2xl flex items-center justify-center font-black text-xl shadow-md shadow-mainetti-950/20 shrink-0">
+                {employee.name.charAt(0)}
+              </div>
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight break-words">
+                    {employee.name}
+                  </h3>
+                  {employee.employeeId && (
+                    <span className="text-[10px] font-mono font-black bg-gray-100 text-gray-700 border border-gray-200 px-2 py-0.5 rounded-lg shrink-0">
+                      {employee.employeeId}
+                    </span>
+                  )}
+                  <span className={cn(
+                    "text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border shrink-0",
+                    employee.status === "Active" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                    employee.status === "On Leave" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                    "bg-gray-100 text-gray-600 border-gray-200"
+                  )}>
+                    {employee.status}
+                  </span>
+                </div>
+
+                <p className="text-xs font-bold text-gray-600">
+                  {employee.designation || "Staff"} • <span className="text-mainetti-800 font-black">{employee.department}</span>
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 font-medium pt-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <Mail size={13} className="text-gray-400" />
+                    <span className="truncate">{employee.email}</span>
+                  </span>
+                  {employee.location && (
+                    <span className="flex items-center gap-1.5">
+                      <MapPin size={13} className="text-gray-400" />
+                      <span>{employee.location}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Feedback Status Alert */}
+          {statusMessage && (
+            <div className={cn(
+              "p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold",
+              statusMessage.type === "success" 
+                ? "bg-emerald-50 text-emerald-900 border-emerald-200" 
+                : "bg-red-50 text-red-900 border-red-200"
+            )}>
+              <div className="flex items-center gap-2">
+                {statusMessage.type === "success" ? (
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle size={16} className="text-red-600 shrink-0" />
+                )}
+                <span>{statusMessage.text}</span>
+              </div>
+              <button 
+                onClick={() => setStatusMessage(null)}
+                className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {/* Device Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <Laptop size={18} className="text-mainetti-800" />
+              <h4 className="text-sm font-black text-gray-900 tracking-tight">
+                Currently Assigned Equipment ({assignedDevices.length})
+              </h4>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrintHandoverSlip}
+                disabled={assignedDevices.length === 0}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                title="Print official Handover Slip with signature line"
+              >
+                <Printer size={15} />
+                <span>Handover Slip</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAssignDropdown(!showAssignDropdown)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+              >
+                <Plus size={16} />
+                <span>Assign New Device</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Assign Device Dropdown Panel */}
+          {showAssignDropdown && (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-3xl space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
+                  Select Equipment from Available Stock
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAssignDropdown(false)}
+                  className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {/* Search input for available devices */}
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search available inventory by model or serial number..."
+                  value={deviceSearchQuery}
+                  onChange={(e) => setDeviceSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  value={selectedAssetToAssign}
+                  onChange={(e) => setSelectedAssetToAssign(e.target.value)}
+                  className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                >
+                  <option value="">-- Choose available equipment ({availableDevices.length} available) --</option>
+                  {availableDevices.map(a => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.serialNumber}) • {a.category} [{a.sisterConcern || defaultCompany}]
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleAssignDevice}
+                  disabled={!selectedAssetToAssign || assigning}
+                  className="px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  {assigning ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                  <span>{assigning ? "Assigning..." : "Confirm Assign"}</span>
+                </button>
+              </div>
+
+              {availableDevices.length === 0 && (
+                <p className="text-[11px] text-gray-400 font-medium">
+                  No unassigned hardware found in stock. Add new assets under &quot;Assets Inventory&quot; first.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* List of Assigned Equipment */}
+          <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+            {assignedDevices.length === 0 ? (
+              <div className="py-12 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
+                <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
+                  <Laptop size={24} />
+                </div>
+                <p className="text-sm font-bold text-gray-700">No devices assigned to this employee yet.</p>
+                <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                  Click &quot;Assign New Device&quot; above to allocate a laptop, desktop, mobile, or peripheral to {employee.name}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAssignDropdown(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors cursor-pointer mt-1"
+                >
+                  <Plus size={14} />
+                  <span>Allocate First Device</span>
+                </button>
+              </div>
+            ) : (
+              assignedDevices.map((device) => {
+                const isReturning = unassigningId === device.id;
+                return (
+                  <div 
+                    key={device.id} 
+                    className="p-4 sm:p-5 bg-white border border-gray-200/80 hover:border-mainetti-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      <div className="w-11 h-11 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center shrink-0 border border-mainetti-100">
+                        {getCategoryIcon(device.category)}
+                      </div>
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h5 className="text-sm font-black text-gray-900 tracking-tight truncate max-w-xs sm:max-w-md">
+                            {device.name}
+                          </h5>
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider shrink-0",
+                            device.status === "Deployed" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+                            device.status === "In Repair" ? "bg-amber-50 text-amber-700 border border-amber-200" :
+                            "bg-gray-100 text-gray-700"
+                          )}>
+                            {device.status}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500">
+                          <span className="font-mono font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 text-[11px] shrink-0">
+                            SN: {device.serialNumber}
+                          </span>
+                          <span className="bg-gray-50 px-2 py-0.5 rounded text-gray-700 font-bold shrink-0">
+                            {device.category}
+                          </span>
+                          {device.location && (
+                            <span className="text-gray-500 text-[11px]">
+                              • Location: {device.location}
+                            </span>
+                          )}
+                          {device.purchaseCost && (
+                            <span className="text-mainetti-800 font-bold text-[11px]">
+                              • {formatCurrency(device.purchaseCost)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Device Actions */}
+                    <div className="flex items-center justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
+                      {/* QR Code / Sticker Button */}
+                      <button
+                        type="button"
+                        onClick={() => setQrAsset(device)}
+                        className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer border border-gray-100"
+                        title="Print QR Code Sticker"
+                      >
+                        <QrCode size={16} />
+                      </button>
+
+                      {/* Unassign / Return Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleUnassignDevice(device)}
+                        disabled={isReturning}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                        title="Return equipment back to available stock"
+                      >
+                        {isReturning ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <RotateCcw size={13} />
+                        )}
+                        <span>{isReturning ? "Returning..." : "Unassign / Return"}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-6 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Embedded Asset QR Code & Label Sticker Modal */}
+      {qrAsset && (
+        <AssetQRModal
+          isOpen={!!qrAsset}
+          onClose={() => setQrAsset(null)}
+          asset={qrAsset}
+        />
+      )}
+    </>
+  );
+}

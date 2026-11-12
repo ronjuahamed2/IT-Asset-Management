@@ -22,7 +22,8 @@ import {
   MapPin,
   Layers,
   FileSpreadsheet,
-  Database
+  Database,
+  QrCode
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -33,6 +34,7 @@ import { useRouter } from "next/navigation";
 const items = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
   { icon: Package, label: "Asset List", href: "/assets" },
+  { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan" },
   { icon: Ticket, label: "Ticketing System", href: "/tickets" },
   { icon: LifeBuoy, label: "Support Desk", href: "/support" },
   { icon: FileText, label: "Software", href: "/software" },

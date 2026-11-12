@@ -6,19 +6,23 @@ import {
   Plus, 
   Search, 
   Mail,
-  Building2,
-  Edit,
-  Trash2,
-  FileSpreadsheet,
-  AlertTriangle,
-  Loader2,
-  CheckCircle2,
-  MapPin,
-  Briefcase
+  Building2, 
+  Edit, 
+  Trash2, 
+  FileSpreadsheet, 
+  AlertTriangle, 
+  Loader2, 
+  CheckCircle2, 
+  MapPin, 
+  Briefcase,
+  Laptop,
+  Eye,
+  ExternalLink
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import EmployeeForm from "@/components/EmployeeForm";
+import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -28,7 +32,7 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 interface Employee {
   id: string;
-  employeeId: string;
+  employeeId?: string;
   name: string;
   email: string;
   phone?: string;
@@ -38,17 +42,38 @@ interface Employee {
   location?: string;
   status: string;
   joiningDate?: string;
-  assets: any[];
+  assets?: any[];
+}
+
+interface Asset {
+  id: string;
+  name: string;
+  serialNumber: string;
+  category: string;
+  sisterConcern?: string;
+  status: string;
+  location: string;
+  employeeId?: string | null;
+  employee?: { name: string; email?: string; department?: string };
+  assignedEmployeeName?: string;
+  purchaseDate?: string;
+  warrantyExpiry?: string;
+  purchaseCost?: number;
+  vendor?: string;
 }
 
 export default function EmployeeList() {
   const { user } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  
+  // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [selectedEmployeeForDevices, setSelectedEmployeeForDevices] = useState<Employee | null>(null);
 
   // In-app delete confirmation modal state
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
@@ -62,26 +87,54 @@ export default function EmployeeList() {
       setLoading(false);
       return;
     }
-    const q = query(collection(db, "employees"), orderBy("name", "asc"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ 
-        id: doc.id, 
-        ...doc.data(),
-        assets: doc.data().assets || []
+
+    // Subscribe to employees
+    const qEmployees = query(collection(db, "employees"), orderBy("name", "asc"));
+    const unsubscribeEmployees = onSnapshot(qEmployees, (snapshot) => {
+      const data = snapshot.docs.map(docSnap => ({ 
+        id: docSnap.id, 
+        ...docSnap.data(),
+        assets: docSnap.data().assets || []
       } as any));
       setEmployees(data);
       setLoading(false);
     }, (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, "employees");
-      } catch {
-        // Prevent fatal crash
-      }
+      } catch {}
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    // Subscribe to assets in real-time to compute exact live device allocation
+    const qAssets = query(collection(db, "assets"), orderBy("name", "asc"));
+    const unsubscribeAssets = onSnapshot(qAssets, (snapshot) => {
+      const data = snapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      } as Asset));
+      setAssets(data);
+    }, (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, "assets");
+      } catch {}
+    });
+
+    return () => {
+      unsubscribeEmployees();
+      unsubscribeAssets();
+    };
   }, [user]);
+
+  // Real-time bidirectional asset allocation calculator
+  const getAssignedAssetsForEmployee = (emp: Employee) => {
+    return assets.filter(a => {
+      const matchId = a.employeeId && a.employeeId === emp.id;
+      const matchName = a.employee?.name && a.employee.name.trim().toLowerCase() === emp.name.trim().toLowerCase();
+      const matchAssignedName = a.assignedEmployeeName && a.assignedEmployeeName.trim().toLowerCase() === emp.name.trim().toLowerCase();
+      const matchInArray = Array.isArray(emp.assets) && emp.assets.includes(a.id);
+      return matchId || matchName || matchAssignedName || matchInArray;
+    });
+  };
 
   const confirmDelete = async () => {
     if (!employeeToDelete) return;
@@ -118,8 +171,8 @@ export default function EmployeeList() {
     const matchesSearch = 
       e.name?.toLowerCase().includes(q) || 
       e.email?.toLowerCase().includes(q) ||
-      e.employeeId?.toLowerCase().includes(q) ||
-      e.designation?.toLowerCase().includes(q) ||
+      (e.employeeId || "").toLowerCase().includes(q) ||
+      (e.designation || "").toLowerCase().includes(q) ||
       empCompany.toLowerCase().includes(q) ||
       e.department?.toLowerCase().includes(q);
 
@@ -320,22 +373,31 @@ export default function EmployeeList() {
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern / Company</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Department & Role</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Assets</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Hardware Assets</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filteredEmployees.map((employee) => {
                   const company = employee.sisterConcern || defaultCompany;
+                  const assignedAssets = getAssignedAssetsForEmployee(employee);
+
                   return (
                     <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors group">
+                      {/* Employee Details - Clicking opens assigned devices modal */}
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-100 transition-colors border border-mainetti-100/60 shadow-2xs">
+                        <div 
+                          onClick={() => setSelectedEmployeeForDevices(employee)}
+                          className="flex items-center gap-3 cursor-pointer"
+                          title="Click to view assigned hardware devices"
+                        >
+                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-800 group-hover:text-white transition-colors border border-mainetti-100/60 shadow-2xs">
                             {employee.name.charAt(0)}
                           </div>
                           <div>
-                            <p className="font-bold text-gray-900 text-sm">{employee.name}</p>
+                            <p className="font-bold text-gray-900 text-sm group-hover:text-mainetti-800 transition-colors">
+                              {employee.name}
+                            </p>
                             <div className="flex items-center gap-1.5 text-[11px] text-gray-400 font-medium">
                               <Mail size={12} />
                               <span>{employee.email}</span>
@@ -343,6 +405,8 @@ export default function EmployeeList() {
                           </div>
                         </div>
                       </td>
+
+                      {/* Sister Concern */}
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-1 items-start">
                           <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
@@ -356,13 +420,19 @@ export default function EmployeeList() {
                           )}
                         </div>
                       </td>
+
+                      {/* Department & Role */}
                       <td className="px-6 py-4">
                         <div className="flex flex-col">
                           <span className="text-xs font-bold text-gray-800">{employee.department}</span>
                           <span className="text-[11px] text-gray-400 font-medium">{employee.designation || "Staff"}</span>
-                          <span className="text-[10px] text-gray-400 font-mono mt-0.5">ID: {employee.employeeId}</span>
+                          {employee.employeeId && (
+                            <span className="text-[10px] text-gray-400 font-mono mt-0.5">ID: {employee.employeeId}</span>
+                          )}
                         </div>
                       </td>
+
+                      {/* Status */}
                       <td className="px-6 py-4">
                         <span className={cn(
                           "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest inline-block",
@@ -373,20 +443,45 @@ export default function EmployeeList() {
                           {employee.status}
                         </span>
                       </td>
+
+                      {/* Assigned Assets Interactive Button */}
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-gray-700">
-                          <span className="px-2 py-0.5 bg-gray-100 rounded-lg text-gray-800 font-bold">
-                            {employee.assets ? employee.assets.length : 0}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEmployeeForDevices(employee)}
+                          className={cn(
+                            "flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs transition-all border cursor-pointer",
+                            assignedAssets.length > 0
+                              ? "bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-900 border-mainetti-200 shadow-2xs"
+                              : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
+                          )}
+                          title="Click to view assigned hardware devices and assign new equipment"
+                        >
+                          <Laptop size={14} className={assignedAssets.length > 0 ? "text-mainetti-800" : "text-gray-400"} />
+                          <span>
+                            {assignedAssets.length} {assignedAssets.length === 1 ? "Device" : "Devices"}
                           </span>
-                          <span className="text-gray-500 font-medium text-xs">items</span>
-                        </div>
+                          <span className="text-[10px] font-black text-mainetti-800 underline">
+                            View ↗
+                          </span>
+                        </button>
                       </td>
+
+                      {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {/* Dedicated Device Allocation Button */}
+                          <button 
+                            onClick={() => setSelectedEmployeeForDevices(employee)}
+                            title="Manage Assigned Hardware Devices"
+                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Laptop size={16} />
+                          </button>
                           <button 
                             onClick={() => handleEdit(employee)}
                             title="Edit Employee"
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all cursor-pointer"
                           >
                             <Edit size={16} />
                           </button>
@@ -405,6 +500,7 @@ export default function EmployeeList() {
               </tbody>
             </table>
           </div>
+
           {!loading && filteredEmployees.length === 0 && (
             <div className="py-20 text-center text-gray-400 font-medium space-y-2">
               <Users size={36} className="mx-auto text-gray-300" />
@@ -417,7 +513,7 @@ export default function EmployeeList() {
               {activeSisterConcern !== "All" && (
                 <button
                   onClick={() => setActiveSisterConcern("All")}
-                  className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors"
+                  className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors cursor-pointer"
                 >
                   View All Companies
                 </button>
@@ -425,6 +521,16 @@ export default function EmployeeList() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Employee Device Allocation & Assigned Devices Modal */}
+      {selectedEmployeeForDevices && (
+        <EmployeeDeviceModal
+          isOpen={!!selectedEmployeeForDevices}
+          onClose={() => setSelectedEmployeeForDevices(null)}
+          employee={selectedEmployeeForDevices}
+          assets={assets}
+        />
       )}
     </div>
   );

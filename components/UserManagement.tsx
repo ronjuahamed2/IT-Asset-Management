@@ -18,7 +18,10 @@ import {
   Eye,
   EyeOff,
   Sparkles,
-  Lock
+  Lock,
+  AlertTriangle,
+  Loader2,
+  ShieldAlert
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useAuth } from "@/context/AuthContext";
@@ -149,22 +152,32 @@ export default function UserManagement() {
     }
   };
 
-  const handleDelete = async (id: string, userItem: UserItem) => {
-    if (userItem.username === "admin" || userItem.email === "ronjuahamed24@gmail.com") {
-      alert("Super Admin account cannot be deleted.");
-      return;
-    }
-    if (!confirm(`Are you sure you want to delete user ${userItem.name}?`)) return;
+  const [userToDelete, setUserToDelete] = useState<UserItem | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [deleteUserWarning, setDeleteUserWarning] = useState<string | null>(null);
 
+  const confirmDeleteUser = async () => {
+    if (!userToDelete) return;
+    setIsDeletingUser(true);
     try {
-      await deleteDoc(doc(db, "users", id));
+      await deleteDoc(doc(db, "users", userToDelete.id));
+      setUserToDelete(null);
     } catch (error) {
       try {
-        handleFirestoreError(error, OperationType.DELETE, `users/${id}`);
-      } catch {
-        // Prevent fatal crash
-      }
+        handleFirestoreError(error, OperationType.DELETE, `users/${userToDelete.id}`);
+      } catch {}
+    } finally {
+      setIsDeletingUser(false);
     }
+  };
+
+  const handleDelete = (id: string, userItem: UserItem) => {
+    if (userItem.username === "admin" || userItem.email === "ronjuahamed24@gmail.com") {
+      setDeleteUserWarning("Super Admin account (admin) is protected and cannot be deleted.");
+      setTimeout(() => setDeleteUserWarning(null), 4000);
+      return;
+    }
+    setUserToDelete(userItem);
   };
 
   const handleEdit = (userItem: UserItem) => {
@@ -508,6 +521,51 @@ export default function UserManagement() {
           </div>
         </form>
       </Modal>
+
+      {/* Delete User Confirmation Modal (Safe in Iframe) */}
+      <Modal
+        isOpen={!!userToDelete}
+        onClose={() => !isDeletingUser && setUserToDelete(null)}
+        title="Delete User Account"
+      >
+        <div className="space-y-4">
+          <div className="p-4 bg-red-50 text-red-800 rounded-2xl flex items-start gap-3 border border-red-100">
+            <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={20} />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">Are you sure you want to delete this user?</p>
+              <p className="text-red-700">
+                User <strong>{userToDelete?.name}</strong> (Username: {userToDelete?.username || userToDelete?.email}) will lose access to the system.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+            <button
+              onClick={() => setUserToDelete(null)}
+              disabled={isDeletingUser}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={confirmDeleteUser}
+              disabled={isDeletingUser}
+              className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm shadow-red-900/20 disabled:opacity-50"
+            >
+              {isDeletingUser && <Loader2 size={14} className="animate-spin" />}
+              <span>{isDeletingUser ? "Deleting..." : "Yes, Delete User"}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Protected Super Admin Notice */}
+      {deleteUserWarning && (
+        <div className="fixed bottom-6 right-6 z-50 p-4 bg-rose-900 text-white rounded-2xl shadow-2xl border border-rose-700 flex items-center gap-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-2">
+          <ShieldAlert size={18} className="text-rose-300 shrink-0" />
+          <span>{deleteUserWarning}</span>
+        </div>
+      )}
     </div>
   );
 }

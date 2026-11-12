@@ -9,12 +9,15 @@ import {
   CheckCircle2,
   Clock,
   AlertTriangle,
-  MoreVertical,
   Edit,
   Trash2,
   Banknote,
   User,
-  Package
+  Package,
+  Building2,
+  Loader2,
+  X,
+  Filter
 } from "lucide-react";
 import Card from "@/components/Card";
 import Badge from "@/components/Badge";
@@ -22,17 +25,24 @@ import Modal from "@/components/Modal";
 import MaintenanceForm from "@/components/MaintenanceForm";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
+import { cn } from "@/lib/utils";
 
 interface Asset {
   id: string;
   name: string;
   serialNumber: string;
+  sisterConcern?: string;
+  category?: string;
 }
 
 interface Maintenance {
   id: string;
   assetId: string;
   asset: Asset;
+  sisterConcern?: string;
   maintenanceType: string;
   status: string;
   scheduledDate: string;
@@ -42,19 +52,20 @@ interface Maintenance {
   performedBy: string | null;
 }
 
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-
 export default function MaintenancePage() {
-  const { formatCurrency, formatDate } = useSettings();
+  const { formatCurrency, formatDate, settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user } = useAuth();
   const [maintenance, setMaintenance] = useState<Maintenance[]>([]);
-  const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMaintenance, setEditingMaintenance] = useState<Maintenance | null>(null);
+
+  // In-app delete modal state
+  const [recordToDelete, setRecordToDelete] = useState<Maintenance | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   useEffect(() => {
     if (!user) {
@@ -75,202 +86,387 @@ export default function MaintenancePage() {
       setLoading(false);
     });
 
-    const qAssets = query(collection(db, "assets"), orderBy("name", "asc"));
-    const unsubscribeAssets = onSnapshot(qAssets, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
-      setAssets(data);
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, "assets");
-    });
-
-    return () => {
-      unsubscribeMaintenance();
-      unsubscribeAssets();
-    };
+    return () => unsubscribeMaintenance();
   }, [user]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this record?")) return;
+  const confirmDeleteRecord = async () => {
+    if (!recordToDelete) return;
+    setIsDeleting(true);
     try {
-      await deleteDoc(doc(db, "maintenance", id));
+      await deleteDoc(doc(db, "maintenance", recordToDelete.id));
+      setRecordToDelete(null);
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `maintenance/${id}`);
+      handleFirestoreError(error, OperationType.DELETE, `maintenance/${recordToDelete.id}`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const filteredMaintenance = maintenance.filter(m => 
-    m.asset.name.toLowerCase().includes(search.toLowerCase()) || 
-    m.maintenanceType.toLowerCase().includes(search.toLowerCase())
-  );
+  const getCompanyCount = (companyName: string) => {
+    if (companyName === "All") return maintenance.length;
+    return maintenance.filter(m => (m.sisterConcern || m.asset?.sisterConcern || defaultCompany) === companyName).length;
+  };
+
+  const filteredMaintenance = maintenance.filter(m => {
+    const q = search.toLowerCase();
+    const comp = m.sisterConcern || m.asset?.sisterConcern || defaultCompany;
+
+    const matchesSearch = 
+      m.asset?.name?.toLowerCase().includes(q) || 
+      m.asset?.serialNumber?.toLowerCase().includes(q) ||
+      m.maintenanceType?.toLowerCase().includes(q) ||
+      m.performedBy?.toLowerCase().includes(q) ||
+      comp.toLowerCase().includes(q);
+
+    const matchesCompany = activeSisterConcern === "All" || comp === activeSisterConcern;
+
+    return matchesSearch && matchesCompany;
+  });
+
+  // Calculate maintenance KPIs for active company
+  const companyMaintenance = maintenance.filter(m => {
+    const comp = m.sisterConcern || m.asset?.sisterConcern || defaultCompany;
+    return activeSisterConcern === "All" || comp === activeSisterConcern;
+  });
+
+  const totalCost = companyMaintenance.reduce((sum, m) => sum + (Number(m.cost) || 0), 0);
+  const inProgressCount = companyMaintenance.filter(m => m.status === "In Progress").length;
+  const scheduledCount = companyMaintenance.filter(m => m.status === "Scheduled").length;
+  const completedCount = companyMaintenance.filter(m => m.status === "Completed").length;
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case "Completed": return <CheckCircle2 size={14} className="text-green-500" />;
-      case "Scheduled": return <Calendar size={14} className="text-blue-500" />;
-      case "In Progress": return <Clock size={14} className="text-orange-500" />;
-      case "Cancelled": return <AlertTriangle size={14} className="text-gray-500" />;
+      case "Completed": return <CheckCircle2 size={13} className="text-emerald-600" />;
+      case "Scheduled": return <Calendar size={13} className="text-blue-600" />;
+      case "In Progress": return <Clock size={13} className="text-amber-600" />;
+      case "Cancelled": return <AlertTriangle size={13} className="text-gray-400" />;
       default: return null;
     }
   };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "Completed": return "success";
-      case "Scheduled": return "info";
-      case "In Progress": return "warning";
-      case "Cancelled": return "neutral";
-      default: return "neutral";
+      case "Completed": return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Scheduled": return "bg-blue-50 text-blue-700 border-blue-200";
+      case "In Progress": return "bg-amber-50 text-amber-700 border-amber-200";
+      case "Cancelled": return "bg-gray-100 text-gray-500 border-gray-200";
+      default: return "bg-gray-50 text-gray-700 border-gray-200";
     }
   };
 
   return (
-    <div className="space-y-10">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black text-gray-900 tracking-tight">Maintenance</h1>
-          <p className="text-gray-500 font-bold tracking-tight mt-1">Track asset service history and scheduled maintenance.</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-2.5">
+            <Wrench className="text-mainetti-800" size={28} />
+            <span>Hardware Maintenance & Servicing</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
+            Track equipment repairs, scheduled servicing, parts replacement, and maintenance costs by company.
+          </p>
         </div>
         <button 
           onClick={() => {
             setEditingMaintenance(null);
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-8 py-4 bg-mainetti-800 text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-xl shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm shrink-0"
         >
-          <Plus size={20} />
-          Schedule Service
+          <Plus size={18} />
+          <span>Schedule Service</span>
         </button>
       </div>
 
-      <div className="flex items-center gap-4 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
-        <Search className="text-gray-400" size={22} />
-        <input
-          type="text"
-          placeholder="Search by asset name or service type..."
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-bold placeholder:text-gray-300"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="p-4 border-l-4 border-l-mainetti-800">
+          <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Total Services</span>
+          <p className="text-2xl font-black text-gray-900 mt-1">{companyMaintenance.length}</p>
+          <p className="text-xs text-gray-500 mt-0.5">Records in active view</p>
+        </Card>
+
+        <Card className="p-4 border-l-4 border-l-amber-600">
+          <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">In Progress (Repair)</span>
+          <p className="text-2xl font-black text-amber-600 mt-1">{inProgressCount}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{scheduledCount} scheduled</p>
+        </Card>
+
+        <Card className="p-4 border-l-4 border-l-emerald-600">
+          <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Completed Repairs</span>
+          <p className="text-2xl font-black text-emerald-600 mt-1">{completedCount}</p>
+          <p className="text-xs text-emerald-700 font-medium mt-0.5">Fixed & restored</p>
+        </Card>
+
+        <Card className="p-4 border-l-4 border-l-purple-600">
+          <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Total Repair Cost</span>
+          <p className="text-xl sm:text-2xl font-black text-gray-900 mt-1 truncate">{formatCurrency(totalCost)}</p>
+          <p className="text-xs text-purple-700 font-medium mt-0.5">Combined service fees</p>
+        </Card>
       </div>
 
+      {/* Sister Concern / Company Filter Pills */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-3xl border border-gray-100 shadow-xs space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-black uppercase text-gray-400 tracking-wider flex items-center gap-1.5">
+            <Building2 size={13} className="text-mainetti-800" />
+            Filter Maintenance by Sister Concern
+          </span>
+          <span className="text-xs font-bold text-gray-500">
+            Showing {filteredMaintenance.length} of {maintenance.length} Records
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
+          <button
+            onClick={() => setActiveSisterConcern("All")}
+            className={cn(
+              "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
+              activeSisterConcern === "All"
+                ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
+                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            )}
+          >
+            <span>All Companies</span>
+            <span className={cn(
+              "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+              activeSisterConcern === "All" ? "bg-white/20 text-white" : "bg-white text-gray-700"
+            )}>
+              {maintenance.length}
+            </span>
+          </button>
+
+          {(settings.sisterConcerns || []).map((sc) => {
+            const count = getCompanyCount(sc.name);
+            const isSelected = activeSisterConcern === sc.name;
+            return (
+              <button
+                key={sc.id}
+                onClick={() => setActiveSisterConcern(sc.name)}
+                className={cn(
+                  "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
+                  isSelected
+                    ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                )}
+              >
+                <span>{sc.name}</span>
+                <span className={cn(
+                  "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                  isSelected ? "bg-white/20 text-white" : "bg-white text-gray-700"
+                )}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Search Input Bar */}
+      <div className="flex items-center gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+        <Search className="text-gray-400" size={20} />
+        <input 
+          type="text"
+          placeholder="Search by asset name, serial, repair type, or technician..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
+        />
+        {search && (
+          <button 
+            onClick={() => setSearch("")} 
+            className="text-xs font-bold text-gray-400 hover:text-gray-600 px-2"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {/* Delete Confirmation Modal (Safe in Iframe) */}
+      <Modal
+        isOpen={!!recordToDelete}
+        onClose={() => !isDeleting && setRecordToDelete(null)}
+        title="Delete Maintenance Record"
+      >
+        <div className="space-y-4">
+          <div className="p-4 bg-red-50 text-red-800 rounded-2xl flex items-start gap-3 border border-red-100">
+            <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={20} />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">Are you sure you want to delete this maintenance entry?</p>
+              <p className="text-red-700">
+                Service log for <strong>{recordToDelete?.asset?.name}</strong> ({recordToDelete?.maintenanceType}) will be permanently removed.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+            <button
+              onClick={() => setRecordToDelete(null)}
+              disabled={isDeleting}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={confirmDeleteRecord}
+              disabled={isDeleting}
+              className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm shadow-red-900/20 disabled:opacity-50"
+            >
+              {isDeleting && <Loader2 size={14} className="animate-spin" />}
+              <span>{isDeleting ? "Deleting..." : "Yes, Delete Record"}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Maintenance Table */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-64 bg-gray-100 rounded-[40px] animate-pulse" />
+        <div className="space-y-4">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-16 bg-gray-100 rounded-2xl animate-pulse" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredMaintenance.map((item, index) => (
-            <div
-              key={item.id}
-            >
-              <Card className="p-8 border-none shadow-sm bg-white rounded-[40px] hover:shadow-xl hover:shadow-mainetti-950/5 transition-all group relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-6 opacity-0 group-hover:opacity-100 transition-all">
-                  <div className="flex items-center gap-1">
-                    <button 
-                      onClick={() => {
-                        setEditingMaintenance(item);
-                        setIsModalOpen(true);
-                      }}
-                      className="p-2 bg-mainetti-50 text-mainetti-800 rounded-xl hover:bg-mainetti-100 transition-colors cursor-pointer"
-                    >
-                      <Edit size={16} />
-                    </button>
-                    <button 
-                      onClick={() => handleDelete(item.id)}
-                      className="p-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors cursor-pointer"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
+        <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-50/70 border-b border-gray-100">
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Device & Serial</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Service Type</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Scheduled Date</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Technician</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Cost</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {filteredMaintenance.map((record) => {
+                  const comp = record.sisterConcern || record.asset?.sisterConcern || defaultCompany;
+                  return (
+                    <tr key={record.id} className="hover:bg-gray-50/50 transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-700 group-hover:bg-amber-100 transition-colors shrink-0 border border-amber-100">
+                            <Wrench size={18} />
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900 text-sm">{record.asset?.name || "Unknown Asset"}</p>
+                            <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-widest mt-0.5">
+                              {record.asset?.serialNumber || "N/A"}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
 
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center text-gray-400 group-hover:bg-mainetti-50 group-hover:text-mainetti-800 transition-colors">
-                    <Wrench size={28} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-black text-gray-400 uppercase tracking-widest">{item.maintenanceType}</p>
-                    <h3 className="text-lg font-black text-gray-900 tracking-tight mt-0.5">{item.asset.name}</h3>
-                  </div>
-                </div>
+                      <td className="px-6 py-4">
+                        <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
+                          <Building2 size={12} className="text-mainetti-800 shrink-0" />
+                          <span>{comp}</span>
+                        </span>
+                      </td>
 
-                <div className="space-y-4 mb-8">
-                  <div className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
-                      <Calendar size={14} />
-                      <span>Scheduled</span>
-                    </div>
-                    <span className="text-xs font-black text-gray-900">{formatDate(item.scheduledDate)}</span>
-                  </div>
-                  <div className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
-                      <Banknote size={14} />
-                      <span>Est. Cost</span>
-                    </div>
-                    <span className="text-xs font-black text-gray-900">{formatCurrency(item.cost)}</span>
-                  </div>
-                </div>
+                      <td className="px-6 py-4">
+                        <span className="text-xs font-bold text-gray-800">{record.maintenanceType}</span>
+                        {record.notes && (
+                          <p className="text-[11px] text-gray-400 line-clamp-1 max-w-xs">{record.notes}</p>
+                        )}
+                      </td>
 
-                <div className="flex items-center justify-between pt-4 border-t border-gray-50">
-                  <div className="flex items-center gap-2">
-                    {getStatusIcon(item.status)}
-                    <span className="text-xs font-black text-gray-900 uppercase tracking-widest">{item.status}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-bold text-gray-400">
-                    <User size={14} />
-                    <span>{item.performedBy || "TBD"}</span>
-                  </div>
-                </div>
-              </Card>
-            </div>
-          ))}
-        </div>
-      )}
+                      <td className="px-6 py-4">
+                        <span className={cn(
+                          "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border inline-flex items-center gap-1.5",
+                          getStatusBadge(record.status)
+                        )}>
+                          {getStatusIcon(record.status)}
+                          <span>{record.status}</span>
+                        </span>
+                      </td>
 
-      {!loading && filteredMaintenance.length === 0 && (
-        <div className="py-32 text-center">
-          <div className="w-20 h-20 bg-gray-50 rounded-[32px] flex items-center justify-center text-gray-300 mx-auto mb-6">
-            <Wrench size={40} />
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600">
+                          <Calendar size={13} className="text-gray-400 shrink-0" />
+                          <span>{formatDate(record.scheduledDate)}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-700">
+                          <User size={13} className="text-gray-400 shrink-0" />
+                          <span>{record.performedBy || "Internal Staff"}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4">
+                        <span className="text-xs font-black text-gray-900">{formatCurrency(record.cost || 0)}</span>
+                      </td>
+
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <button 
+                            onClick={() => {
+                              setEditingMaintenance(record);
+                              setIsModalOpen(true);
+                            }}
+                            title="Edit Service Record"
+                            className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Edit size={16} />
+                          </button>
+                          <button 
+                            onClick={() => setRecordToDelete(record)}
+                            title="Delete Record"
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          <h3 className="text-xl font-black text-gray-900 tracking-tight">No maintenance records</h3>
-          <p className="text-gray-400 font-bold mt-2">Schedule your first asset service to get started.</p>
-        </div>
-      )}
 
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={editingMaintenance ? "Edit Record" : "Schedule Service"}
-      >
-        <div className="space-y-6">
-          {!editingMaintenance && (
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select Asset</label>
-              <div className="relative">
-                <Package className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <select 
-                  className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm font-bold focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
-                  onChange={(e) => setEditingMaintenance({ ...(editingMaintenance || {}), assetId: e.target.value } as any)}
-                >
-                  <option value="">Choose an asset...</option>
-                  {assets.map(asset => (
-                    <option key={asset.id} value={asset.id}>{asset.name} ({asset.serialNumber})</option>
-                  ))}
-                </select>
-              </div>
+          {!loading && filteredMaintenance.length === 0 && (
+            <div className="py-20 text-center text-gray-400 font-medium space-y-2">
+              <Wrench size={36} className="mx-auto text-gray-300" />
+              <p className="text-sm font-bold text-gray-600">No maintenance records found</p>
+              <p className="text-xs text-gray-400">
+                {activeSisterConcern !== "All"
+                  ? `No maintenance activities registered under "${activeSisterConcern}".`
+                  : "All equipment are healthy. Click 'Schedule Service' to record a maintenance activity."}
+              </p>
             </div>
           )}
-          <MaintenanceForm 
-            assetId={editingMaintenance?.assetId}
-            initialData={editingMaintenance}
-            onSuccess={() => {
-              setIsModalOpen(false);
-            }}
-            onCancel={() => setIsModalOpen(false)}
-          />
         </div>
+      )}
+
+      {/* Add / Edit Maintenance Modal */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingMaintenance(null);
+        }}
+        title={editingMaintenance ? "Edit Maintenance Record" : "Schedule Hardware Service"}
+      >
+        <MaintenanceForm 
+          initialData={editingMaintenance}
+          onSuccess={() => {
+            setIsModalOpen(false);
+            setEditingMaintenance(null);
+          }}
+          onCancel={() => {
+            setIsModalOpen(false);
+            setEditingMaintenance(null);
+          }}
+        />
       </Modal>
     </div>
   );

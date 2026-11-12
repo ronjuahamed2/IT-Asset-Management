@@ -21,12 +21,15 @@ import {
   Building2,
   AlertTriangle,
   Loader2,
-  X
+  X,
+  QrCode,
+  Camera
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
+import AssetQRModal from "@/components/AssetQRModal";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -59,6 +62,7 @@ export default function AssetList() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<"add" | "edit" | "assign" | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [qrAsset, setQrAsset] = useState<Asset | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   // In-app delete confirmation modal state
@@ -161,7 +165,15 @@ export default function AssetList() {
           <h1 className="text-3xl font-black text-gray-900 tracking-tight">Assets Inventory</h1>
           <p className="text-gray-500 font-medium mt-1">Manage, sync, and track your hardware resources company-wise</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/assets/scan"
+            className="flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-200 text-gray-800 rounded-2xl font-bold hover:bg-gray-50 transition-all shadow-xs text-xs sm:text-sm"
+            title="Scan QR tag on physical asset using camera or lookup"
+          >
+            <Camera size={18} className="text-mainetti-800" />
+            <span>Scan Tag</span>
+          </Link>
           <Link
             href="/sheets"
             className="flex items-center justify-center gap-2 px-5 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl font-bold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
@@ -378,6 +390,13 @@ export default function AssetList() {
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button 
+                            onClick={() => setQrAsset(asset)}
+                            title="Generate QR Code & Print Sticker Tag"
+                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                          >
+                            <QrCode size={16} />
+                          </button>
+                          <button 
                             onClick={() => {
                               setSelectedAsset(asset);
                               setModalType("assign");
@@ -471,6 +490,13 @@ export default function AssetList() {
           />
         )}
       </Modal>
+
+      {/* Asset QR Code & Physical Label Sticker Modal */}
+      <AssetQRModal
+        isOpen={!!qrAsset}
+        onClose={() => setQrAsset(null)}
+        asset={qrAsset}
+      />
     </div>
   );
 }

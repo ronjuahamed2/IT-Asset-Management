@@ -5,20 +5,25 @@ import {
   Building2, 
   Plus, 
   Search, 
-  Mail,
-  Phone,
-  Globe,
-  MapPin,
-  MoreVertical,
-  Edit,
-  Trash2,
-  Package,
-  User
+  Mail, 
+  Phone, 
+  Globe, 
+  MapPin, 
+  Edit, 
+  Trash2, 
+  Package, 
+  User,
+  AlertTriangle,
+  Loader2,
+  ExternalLink
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import VendorForm from "@/components/VendorForm";
 import { useAuth } from "@/context/AuthContext";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 interface Vendor {
   id: string;
@@ -28,192 +33,294 @@ interface Vendor {
   phone: string | null;
   website: string | null;
   address: string | null;
-  _count: { assets: number };
+  _count?: { assets: number };
 }
-
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, where, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 export default function VendorsPage() {
   const { user } = useAuth();
   const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [allAssets, setAllAssets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingVendor, setEditingVendor] = useState<Vendor | null>(null);
+
+  // In-app delete modal state
+  const [vendorToDelete, setVendorToDelete] = useState<Vendor | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (!user) {
       setLoading(false);
       return;
     }
+
+    // Subscribe to assets to compute live asset counts accurately
+    const unsubAssets = onSnapshot(collection(db, "assets"), (snap) => {
+      const aData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setAllAssets(aData);
+    });
+
     const qVendors = query(collection(db, "vendors"), orderBy("name", "asc"));
-    const unsubscribeVendors = onSnapshot(qVendors, async (snapshot) => {
-      const vendorData = await Promise.all(snapshot.docs.map(async (vendorDoc) => {
-        const vendor = { id: vendorDoc.id, ...vendorDoc.data() } as any;
-        
-        // Fetch asset count for this vendor
-        const assetsQuery = query(collection(db, "assets"), where("vendorId", "==", vendorDoc.id));
-        const assetsSnapshot = await getDocs(assetsQuery);
-        
-        return {
-          ...vendor,
-          _count: { assets: assetsSnapshot.size }
-        };
-      }));
-      
-      setVendors(vendorData);
+    const unsubVendors = onSnapshot(qVendors, (snapshot) => {
+      const data = snapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      } as Vendor));
+      setVendors(data);
       setLoading(false);
     }, (err) => {
       handleFirestoreError(err, OperationType.GET, "vendors");
       setLoading(false);
     });
 
-    return () => unsubscribeVendors();
+    return () => {
+      unsubAssets();
+      unsubVendors();
+    };
   }, [user]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this vendor?")) return;
+  const confirmDeleteVendor = async () => {
+    if (!vendorToDelete) return;
+    setIsDeleting(true);
     try {
-      await deleteDoc(doc(db, "vendors", id));
+      await deleteDoc(doc(db, "vendors", vendorToDelete.id));
+      setVendorToDelete(null);
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `vendors/${id}`);
+      handleFirestoreError(error, OperationType.DELETE, `vendors/${vendorToDelete.id}`);
+    } finally {
+      setIsDeleting(false);
     }
+  };
+
+  const getAssetCountForVendor = (vendorName: string, vendorId: string) => {
+    return allAssets.filter(a => 
+      a.vendorId === vendorId || 
+      (a.vendor && a.vendor.toLowerCase() === vendorName.toLowerCase())
+    ).length;
   };
 
   const filteredVendors = vendors.filter(v => 
     v.name.toLowerCase().includes(search.toLowerCase()) || 
-    v.contactName?.toLowerCase().includes(search.toLowerCase())
+    v.contactName?.toLowerCase().includes(search.toLowerCase()) ||
+    v.email?.toLowerCase().includes(search.toLowerCase()) ||
+    v.address?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
-    <div className="space-y-10">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black text-gray-900 tracking-tight">Vendors</h1>
-          <p className="text-gray-500 font-bold tracking-tight mt-1">Manage your asset suppliers and service providers.</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-2.5">
+            <Building2 className="text-mainetti-800" size={28} />
+            <span>Vendors & Suppliers Directory</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
+            Manage your hardware suppliers, authorized service providers, and procurement contacts.
+          </p>
         </div>
         <button 
           onClick={() => {
             setEditingVendor(null);
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-8 py-4 bg-mainetti-800 text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-xl shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold text-xs sm:text-sm hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer shrink-0"
         >
-          <Plus size={20} />
-          Add Vendor
+          <Plus size={18} />
+          <span>Add Vendor</span>
         </button>
       </div>
 
-      <div className="flex items-center gap-4 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
-        <Search className="text-gray-400" size={22} />
-        <input
+      {/* Search Input Bar */}
+      <div className="flex items-center gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+        <Search className="text-gray-400" size={20} />
+        <input 
           type="text"
-          placeholder="Search by vendor name or contact person..."
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-bold placeholder:text-gray-300"
+          placeholder="Search by vendor name, contact person, email, or address..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
         />
+        {search && (
+          <button 
+            onClick={() => setSearch("")} 
+            className="text-xs font-bold text-gray-400 hover:text-gray-600 px-2"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
+      {/* Delete Confirmation Modal (Safe in Iframe) */}
+      <Modal
+        isOpen={!!vendorToDelete}
+        onClose={() => !isDeleting && setVendorToDelete(null)}
+        title="Delete Supplier Profile"
+      >
+        <div className="space-y-4">
+          <div className="p-4 bg-red-50 text-red-800 rounded-2xl flex items-start gap-3 border border-red-100">
+            <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={20} />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">Are you sure you want to delete this vendor?</p>
+              <p className="text-red-700">
+                Vendor <strong>{vendorToDelete?.name}</strong> will be permanently removed.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+            <button
+              onClick={() => setVendorToDelete(null)}
+              disabled={isDeleting}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={confirmDeleteVendor}
+              disabled={isDeleting}
+              className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-2 cursor-pointer shadow-sm shadow-red-900/20 disabled:opacity-50"
+            >
+              {isDeleting && <Loader2 size={14} className="animate-spin" />}
+              <span>{isDeleting ? "Deleting..." : "Yes, Delete Vendor"}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Vendor Cards Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-64 bg-gray-100 rounded-[40px] animate-pulse" />
+            <div key={i} className="h-64 bg-gray-100 rounded-3xl animate-pulse" />
           ))}
+        </div>
+      ) : filteredVendors.length === 0 ? (
+        <div className="py-20 text-center bg-white rounded-3xl border border-gray-100 space-y-2">
+          <Building2 size={40} className="mx-auto text-gray-300" />
+          <p className="text-sm font-bold text-gray-600">No vendors found</p>
+          <p className="text-xs text-gray-400">Click &apos;Add Vendor&apos; to register hardware and IT equipment suppliers.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {filteredVendors.map((vendor, index) => (
-            <div
-              key={vendor.id}
-            >
-              <Card className="p-8 border-none shadow-sm bg-white rounded-[40px] hover:shadow-xl hover:shadow-mainetti-950/5 transition-all group relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-6 opacity-0 group-hover:opacity-100 transition-all">
-                  <div className="flex items-center gap-1">
-                    <button 
-                      onClick={() => {
-                        setEditingVendor(vendor);
-                        setIsModalOpen(true);
-                      }}
-                      className="p-2 bg-mainetti-50 text-mainetti-800 rounded-xl hover:bg-mainetti-100 transition-colors cursor-pointer"
-                    >
-                      <Edit size={16} />
-                    </button>
-                    <button 
-                      onClick={() => handleDelete(vendor.id)}
-                      className="p-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors cursor-pointer"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredVendors.map((vendor) => {
+            const assetCount = getAssetCountForVendor(vendor.name, vendor.id);
+            return (
+              <Card 
+                key={vendor.id} 
+                className="p-6 border border-gray-100 shadow-xs bg-white rounded-3xl hover:shadow-md transition-all group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-mainetti-50 text-mainetti-800 flex items-center justify-center font-bold text-lg group-hover:bg-mainetti-100 transition-colors shrink-0 border border-mainetti-100/60">
+                        {vendor.name.charAt(0)}
+                      </div>
+                      <div>
+                        <h3 className="text-base font-black text-gray-900 leading-tight">{vendor.name}</h3>
+                        {vendor.contactName && (
+                          <p className="text-xs text-gray-500 font-semibold flex items-center gap-1 mt-0.5">
+                            <User size={12} className="text-gray-400" />
+                            <span>{vendor.contactName}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="w-16 h-16 bg-gray-50 rounded-[24px] flex items-center justify-center text-gray-400 group-hover:bg-mainetti-50 group-hover:text-mainetti-800 transition-colors">
-                    <Building2 size={32} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-black text-gray-900 tracking-tight">{vendor.name}</h3>
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-400 mt-1">
-                      <User size={14} />
-                      <span>{vendor.contactName || "No contact person"}</span>
+                    <div className="flex items-center gap-1">
+                      <button 
+                        onClick={() => {
+                          setEditingVendor(vendor);
+                          setIsModalOpen(true);
+                        }}
+                        className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                        title="Edit Vendor"
+                      >
+                        <Edit size={16} />
+                      </button>
+                      <button 
+                        onClick={() => setVendorToDelete(vendor)}
+                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                        title="Delete Vendor"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
                   </div>
+
+                  <div className="space-y-2 py-3 border-y border-gray-100 text-xs text-gray-600">
+                    {vendor.email && (
+                      <div className="flex items-center gap-2">
+                        <Mail size={13} className="text-gray-400 shrink-0" />
+                        <a href={`mailto:${vendor.email}`} className="hover:text-mainetti-800 truncate font-medium">
+                          {vendor.email}
+                        </a>
+                      </div>
+                    )}
+                    {vendor.phone && (
+                      <div className="flex items-center gap-2">
+                        <Phone size={13} className="text-gray-400 shrink-0" />
+                        <span className="font-medium">{vendor.phone}</span>
+                      </div>
+                    )}
+                    {vendor.website && (
+                      <div className="flex items-center gap-2">
+                        <Globe size={13} className="text-gray-400 shrink-0" />
+                        <a 
+                          href={vendor.website.startsWith("http") ? vendor.website : `https://${vendor.website}`} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="hover:text-mainetti-800 truncate font-medium flex items-center gap-1"
+                        >
+                          <span>{vendor.website.replace(/^https?:\/\//, '')}</span>
+                          <ExternalLink size={10} />
+                        </a>
+                      </div>
+                    )}
+                    {vendor.address && (
+                      <div className="flex items-center gap-2">
+                        <MapPin size={13} className="text-gray-400 shrink-0" />
+                        <span className="font-medium truncate">{vendor.address}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-4 mb-8">
-                  <div className="flex items-center gap-3 text-sm font-bold text-gray-600">
-                    <Mail size={16} className="text-gray-300" />
-                    <span className="truncate">{vendor.email || "No email"}</span>
+                <div className="pt-4 flex items-center justify-between text-xs mt-2">
+                  <div className="flex items-center gap-1.5 font-bold text-gray-700 bg-gray-50 px-2.5 py-1 rounded-xl">
+                    <Package size={13} className="text-mainetti-800" />
+                    <span>{assetCount} Sourced Assets</span>
                   </div>
-                  <div className="flex items-center gap-3 text-sm font-bold text-gray-600">
-                    <Phone size={16} className="text-gray-300" />
-                    <span>{vendor.phone || "No phone"}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-sm font-bold text-gray-600">
-                    <Globe size={16} className="text-gray-300" />
-                    <span className="truncate">{vendor.website || "No website"}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-6 border-t border-gray-50">
-                  <div className="flex items-center gap-2 px-4 py-2 bg-mainetti-50 text-mainetti-800 rounded-xl text-[10px] font-black uppercase tracking-widest">
-                    <Package size={14} />
-                    <span>{vendor._count.assets} Assets</span>
-                  </div>
-                  <div className="text-[10px] font-black text-gray-300 uppercase tracking-widest">
-                    ID: {vendor.id.slice(0, 8)}
-                  </div>
+                  <span className="text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                    Verified
+                  </span>
                 </div>
               </Card>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {!loading && filteredVendors.length === 0 && (
-        <div className="py-32 text-center">
-          <div className="w-20 h-20 bg-gray-50 rounded-[32px] flex items-center justify-center text-gray-300 mx-auto mb-6">
-            <Building2 size={40} />
-          </div>
-          <h3 className="text-xl font-black text-gray-900 tracking-tight">No vendors found</h3>
-          <p className="text-gray-400 font-bold mt-2">Add your first supplier to start managing your supply chain.</p>
-        </div>
-      )}
-
+      {/* Add / Edit Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={editingVendor ? "Edit Vendor" : "Add New Vendor"}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingVendor(null);
+        }}
+        title={editingVendor ? "Edit Vendor Profile" : "Register New Supplier"}
       >
-        <VendorForm 
+        <VendorForm
           initialData={editingVendor}
           onSuccess={() => {
             setIsModalOpen(false);
+            setEditingVendor(null);
           }}
-          onCancel={() => setIsModalOpen(false)}
+          onCancel={() => {
+            setIsModalOpen(false);
+            setEditingVendor(null);
+          }}
         />
       </Modal>
     </div>
