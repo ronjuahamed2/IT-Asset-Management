@@ -14,7 +14,9 @@ import {
   Cpu,
   Database,
   ShieldCheck,
-  LifeBuoy
+  LifeBuoy,
+  CheckCircle2,
+  FileSpreadsheet
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
@@ -279,6 +281,51 @@ export default function Dashboard() {
             </div>
           </Card>
         ))}
+      </div>
+
+      {/* Rapid Operational Action Hub & Alerts Banner */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div 
+          onClick={() => router.push("/audit")}
+          className="p-6 bg-gradient-to-r from-emerald-900 to-emerald-950 text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-emerald-800 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300">Floor Verification</span>
+            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
+              <CheckCircle2 size={16} />
+            </span>
+          </div>
+          <h4 className="text-base font-black">Rapid Physical Audit Mode</h4>
+          <p className="text-xs text-emerald-100/70 font-medium">Scan physical asset tags, verify location, & generate variance reports.</p>
+        </div>
+
+        <div 
+          onClick={() => router.push("/assets")}
+          className="p-6 bg-gradient-to-r from-purple-900 to-purple-950 text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-purple-800 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-widest text-purple-300">Spreadsheet Batching</span>
+            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
+              <FileSpreadsheet size={16} />
+            </span>
+          </div>
+          <h4 className="text-base font-black">Bulk Excel/CSV Importer</h4>
+          <p className="text-xs text-purple-100/70 font-medium">Drag & drop or paste tabular records to batch-create inventory & staff.</p>
+        </div>
+
+        <div 
+          onClick={() => router.push("/software")}
+          className="p-6 bg-gradient-to-r from-[#450719] to-[#70132E] text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-rose-900/60 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Compliance & Expiry</span>
+            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
+              <ShieldCheck size={16} />
+            </span>
+          </div>
+          <h4 className="text-base font-black">License & Warranty Tracker</h4>
+          <p className="text-xs text-rose-100/70 font-medium">Monitor seat quotas, expiring software, & OEM warranty coverage.</p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

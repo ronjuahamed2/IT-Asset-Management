@@ -23,7 +23,8 @@ import {
   Layers,
   FileSpreadsheet,
   Database,
-  QrCode
+  QrCode,
+  CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -35,6 +36,7 @@ const items = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
   { icon: Package, label: "Asset List", href: "/assets" },
   { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan" },
+  { icon: CheckCircle2, label: "Physical Audit", href: "/audit" },
   { icon: Ticket, label: "Ticketing System", href: "/tickets" },
   { icon: LifeBuoy, label: "Support Desk", href: "/support" },
   { icon: FileText, label: "Software", href: "/software" },

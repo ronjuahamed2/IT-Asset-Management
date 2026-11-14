@@ -23,13 +23,15 @@ import {
   Loader2,
   X,
   QrCode,
-  Camera
+  Camera,
+  Upload
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
 import AssetQRModal from "@/components/AssetQRModal";
+import BulkImportModal from "@/components/BulkImportModal";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -64,6 +66,7 @@ export default function AssetList() {
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // In-app delete confirmation modal state
   const [assetToDelete, setAssetToDelete] = useState<Asset | null>(null);
@@ -174,6 +177,14 @@ export default function AssetList() {
             <Camera size={18} className="text-mainetti-800" />
             <span>Scan Tag</span>
           </Link>
+          <button
+            onClick={() => setIsBulkImportOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-50 border border-purple-200 text-purple-900 rounded-2xl font-bold hover:bg-purple-100 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+            title="Bulk import assets from Excel or CSV spreadsheet"
+          >
+            <Upload size={18} className="text-purple-700" />
+            <span>Bulk Import</span>
+          </button>
           <Link
             href="/sheets"
             className="flex items-center justify-center gap-2 px-5 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl font-bold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
@@ -496,6 +507,13 @@ export default function AssetList() {
         isOpen={!!qrAsset}
         onClose={() => setQrAsset(null)}
         asset={qrAsset}
+      />
+
+      {/* Bulk Import CSV / Excel Modal */}
+      <BulkImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        defaultType="assets"
       />
     </div>
   );

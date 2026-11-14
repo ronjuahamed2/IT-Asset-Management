@@ -1,24 +1,120 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2 } from "lucide-react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
+import { collection, onSnapshot, query, limit } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 interface HeaderProps {
   onToggleSidebar: () => void;
+}
+
+interface AlertItem {
+  id: string;
+  type: "warranty" | "license" | "ticket";
+  title: string;
+  description: string;
+  link: string;
+  urgency: "high" | "medium";
 }
 
 export default function Header({ onToggleSidebar }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const router = useRouter();
+
+  // Real-time alert listener for warranties, licenses, and tickets
+  useEffect(() => {
+    if (!user) {
+      setAlerts([]);
+      return;
+    }
+
+    const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+    const now = new Date();
+    const thirtyDaysAhead = new Date();
+    thirtyDaysAhead.setDate(now.getDate() + 30);
+
+    // Assets warranty alerts
+    const unsubAssets = onSnapshot(collection(db, "assets"), (snapshot) => {
+      const assetAlerts: AlertItem[] = [];
+      snapshot.docs.forEach((docSnap) => {
+        const data = docSnap.data();
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        if (data.warrantyExpiry) {
+          const expDate = new Date(data.warrantyExpiry);
+          if (!isNaN(expDate.getTime())) {
+            const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) {
+              assetAlerts.push({
+                id: `warr-exp-${docSnap.id}`,
+                type: "warranty",
+                title: "Warranty Expired",
+                description: `${data.name} (${data.serialNumber}) warranty expired ${Math.abs(diffDays)} days ago.`,
+                link: "/assets",
+                urgency: "high"
+              });
+            } else if (diffDays <= 30) {
+              assetAlerts.push({
+                id: `warr-soon-${docSnap.id}`,
+                type: "warranty",
+                title: "Warranty Expiring Soon",
+                description: `${data.name} (${data.serialNumber}) warranty expires in ${diffDays} days.`,
+                link: "/assets",
+                urgency: "medium"
+              });
+            }
+          }
+        }
+      });
+
+      setAlerts(prev => {
+        const others = prev.filter(a => a.type !== "warranty");
+        return [...others, ...assetAlerts.slice(0, 5)];
+      });
+    });
+
+    // Licenses compliance alerts
+    const unsubLicenses = onSnapshot(collection(db, "licenses"), (snapshot) => {
+      const licenseAlerts: AlertItem[] = [];
+      snapshot.docs.forEach((docSnap) => {
+        const data = docSnap.data();
+        const total = Number(data.totalSeats) || 0;
+        const used = Number(data.usedSeats) || (Array.isArray(data.assignedTo) ? data.assignedTo.length : 0);
+        if (total > 0 && used / total >= 0.9) {
+          licenseAlerts.push({
+            id: `lic-seat-${docSnap.id}`,
+            type: "license",
+            title: "License Capacity Alert",
+            description: `${data.name} is at ${Math.round((used / total) * 100)}% seat utilization (${used}/${total} seats).`,
+            link: "/software",
+            urgency: "medium"
+          });
+        }
+      });
+
+      setAlerts(prev => {
+        const others = prev.filter(a => a.type !== "license");
+        return [...others, ...licenseAlerts.slice(0, 3)];
+      });
+    });
+
+    return () => {
+      unsubAssets();
+      unsubLicenses();
+    };
+  }, [user, activeSisterConcern, settings]);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -125,7 +221,11 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             )}
           >
             <Bell size={21} />
-            <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-mainetti-700 border-2 border-white rounded-full"></span>
+            {alerts.length > 0 && (
+              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] bg-red-600 text-white font-black text-[10px] rounded-full flex items-center justify-center px-1 border-2 border-white shadow-xs animate-pulse">
+                {alerts.length}
+              </span>
+            )}
           </button>
 
           {isNotificationsOpen && (
@@ -140,45 +240,61 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
               <div className="absolute top-full right-0 mt-3 w-80 sm:w-96 bg-white border border-gray-100 rounded-3xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-3">
                   <h4 className="font-bold text-gray-900 text-sm flex items-center gap-2">
-                    <Bell size={16} className="text-mainetti-800" /> Notifications
+                    <Bell size={16} className="text-mainetti-800" /> Action & Expiry Alerts
                   </h4>
-                  <span className="text-[10px] font-black uppercase text-mainetti-800 bg-mainetti-50 px-2 py-0.5 rounded-full">
-                    2 New
+                  <span className={cn(
+                    "text-[10px] font-black uppercase px-2 py-0.5 rounded-full",
+                    alerts.length > 0 ? "text-red-700 bg-red-50 border border-red-200" : "text-gray-500 bg-gray-100"
+                  )}>
+                    {alerts.length} Active
                   </span>
                 </div>
 
-                <div className="space-y-2.5 max-h-[300px] overflow-y-auto">
-                  <div 
-                    onClick={() => navigateTo("/assets")}
-                    className="p-3 bg-mainetti-50/60 hover:bg-mainetti-50 rounded-2xl transition-all cursor-pointer border border-mainetti-100/60 space-y-1"
-                  >
-                    <p className="text-[11px] font-black text-mainetti-800 uppercase tracking-wider flex items-center gap-1.5">
-                      <AlertTriangle size={13} /> Warranty Expiry Notice
-                    </p>
-                    <p className="text-xs text-gray-700 font-medium">
-                      MacBook Pro M2 warranty expires in 15 days. Review coverage status.
-                    </p>
-                  </div>
-
-                  <div 
-                    onClick={() => navigateTo("/software")}
-                    className="p-3 bg-amber-50/60 hover:bg-amber-50 rounded-2xl transition-all cursor-pointer border border-amber-100/60 space-y-1"
-                  >
-                    <p className="text-[11px] font-black text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
-                      <ShieldCheck size={13} /> License Compliance
-                    </p>
-                    <p className="text-xs text-gray-700 font-medium">
-                      Adobe Creative Cloud has reached 90% seat allocation threshold.
-                    </p>
-                  </div>
+                <div className="space-y-2.5 max-h-[320px] overflow-y-auto">
+                  {alerts.length === 0 ? (
+                    <div className="py-8 text-center text-gray-400 space-y-1">
+                      <CheckCircle2 size={24} className="mx-auto text-emerald-500 mb-1" />
+                      <p className="text-xs font-bold text-gray-700">All Systems & Warranties Up to Date</p>
+                      <p className="text-[11px] text-gray-400">No overdue warranties or license capacity alerts.</p>
+                    </div>
+                  ) : (
+                    alerts.map((alert) => (
+                      <div 
+                        key={alert.id}
+                        onClick={() => navigateTo(alert.link)}
+                        className={cn(
+                          "p-3 rounded-2xl transition-all cursor-pointer border space-y-1",
+                          alert.urgency === "high"
+                            ? "bg-red-50/60 hover:bg-red-50 border-red-200/80"
+                            : "bg-amber-50/60 hover:bg-amber-50 border-amber-200/80"
+                        )}
+                      >
+                        <p className={cn(
+                          "text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5",
+                          alert.urgency === "high" ? "text-red-700" : "text-amber-700"
+                        )}>
+                          <AlertTriangle size={13} /> {alert.title}
+                        </p>
+                        <p className="text-xs text-gray-700 font-medium">
+                          {alert.description}
+                        </p>
+                      </div>
+                    ))
+                  )}
                 </div>
 
-                <div className="pt-3 border-t border-gray-100 mt-3 text-center">
+                <div className="pt-3 border-t border-gray-100 mt-3 flex items-center justify-between text-xs font-bold px-1">
+                  <button 
+                    onClick={() => navigateTo("/audit")}
+                    className="text-mainetti-800 hover:text-mainetti-950 transition-colors"
+                  >
+                    Floor Audit →
+                  </button>
                   <button 
                     onClick={() => navigateTo("/tickets")}
-                    className="text-xs font-bold text-mainetti-800 hover:text-mainetti-950 transition-colors"
+                    className="text-gray-500 hover:text-gray-800 transition-colors"
                   >
-                    View All Support Tickets & Alert Logs →
+                    View All Logs
                   </button>
                 </div>
               </div>

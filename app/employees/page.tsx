@@ -17,12 +17,14 @@ import {
   Briefcase,
   Laptop,
   Eye,
-  ExternalLink
+  ExternalLink,
+  Upload
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
+import BulkImportModal from "@/components/BulkImportModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -74,6 +76,7 @@ export default function EmployeeList() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedEmployeeForDevices, setSelectedEmployeeForDevices] = useState<Employee | null>(null);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // In-app delete confirmation modal state
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
@@ -191,6 +194,14 @@ export default function EmployeeList() {
           <p className="text-gray-500">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsBulkImportOpen(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl font-bold hover:bg-purple-100 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+            title="Bulk import employees from Excel or CSV spreadsheet"
+          >
+            <Upload size={18} className="text-purple-700" />
+            <span>Bulk Import</span>
+          </button>
           <Link
             href="/sheets"
             className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-semibold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
@@ -532,6 +543,13 @@ export default function EmployeeList() {
           assets={assets}
         />
       )}
+
+      {/* Bulk Import CSV / Excel Modal */}
+      <BulkImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        defaultType="employees"
+      />
     </div>
   );
 }

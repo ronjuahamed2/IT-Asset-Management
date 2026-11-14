@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { 
   Laptop, 
   Monitor, 
@@ -24,7 +24,9 @@ import {
   Tag, 
   ShieldCheck,
   Calendar,
-  Briefcase
+  Briefcase,
+  FileText,
+  Key
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import AssetQRModal from "@/components/AssetQRModal";
@@ -37,7 +39,9 @@ import {
   collection, 
   serverTimestamp, 
   arrayUnion, 
-  arrayRemove 
+  arrayRemove,
+  onSnapshot,
+  query
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
@@ -99,8 +103,26 @@ export default function EmployeeDeviceModal({
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("");
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
 
+  // Software license tab state
+  const [activeModalTab, setActiveModalTab] = useState<"hardware" | "software">("hardware");
+  const [licenses, setLicenses] = useState<any[]>([]);
+  const [selectedLicenseToAssign, setSelectedLicenseToAssign] = useState<string>("");
+  const [assigningLicense, setAssigningLicense] = useState(false);
+  const [unassigningLicenseId, setUnassigningLicenseId] = useState<string | null>(null);
+  const [showAssignLicenseDropdown, setShowAssignLicenseDropdown] = useState(false);
+
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const employeeCompany = employee?.sisterConcern || defaultCompany;
+
+  // Real-time listener for software licenses
+  useEffect(() => {
+    if (!isOpen) return;
+    const q = query(collection(db, "licenses"));
+    const unsub = onSnapshot(q, (snapshot) => {
+      setLicenses(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => unsub();
+  }, [isOpen]);
 
   // Find all devices currently assigned to this employee
   const assignedDevices = useMemo(() => {
@@ -113,6 +135,33 @@ export default function EmployeeDeviceModal({
       return matchId || matchName || matchAssignedName || matchInEmployeeArray;
     });
   }, [employee, assets]);
+
+  // Find all software licenses assigned to this employee
+  const assignedLicenses = useMemo(() => {
+    if (!employee) return [];
+    return licenses.filter(lic => {
+      if (!Array.isArray(lic.assignedUsers)) return false;
+      return lic.assignedUsers.some((u: any) => {
+        if (typeof u === "string") {
+          return u === employee.id || u.toLowerCase() === employee.name.toLowerCase();
+        }
+        return u.employeeId === employee.id || u.name?.toLowerCase() === employee.name.toLowerCase();
+      });
+    });
+  }, [employee, licenses]);
+
+  // Available licenses that have seats remaining
+  const availableLicenses = useMemo(() => {
+    return licenses.filter(lic => {
+      const max = Number(lic.maxInstallations) || 1;
+      const current = Array.isArray(lic.assignedUsers) ? lic.assignedUsers.length : (Number(lic.installations) || 0);
+      const isAlreadyAssigned = Array.isArray(lic.assignedUsers) && lic.assignedUsers.some((u: any) => {
+        if (typeof u === "string") return u === employee?.id;
+        return u.employeeId === employee?.id;
+      });
+      return current < max && !isAlreadyAssigned;
+    });
+  }, [licenses, employee]);
 
   // Find available (unassigned / in stock) devices that can be assigned
   const availableDevices = useMemo(() => {
@@ -262,6 +311,86 @@ export default function EmployeeDeviceModal({
     }
   };
 
+  // Assign Software License seat
+  const handleAssignLicenseSeat = async () => {
+    if (!selectedLicenseToAssign || !employee) return;
+    setAssigningLicense(true);
+    setStatusMessage(null);
+
+    try {
+      const licDoc = licenses.find(l => l.id === selectedLicenseToAssign);
+      if (!licDoc) throw new Error("License not found");
+
+      const currentUsers = Array.isArray(licDoc.assignedUsers) ? licDoc.assignedUsers : [];
+      const newUserRecord = {
+        employeeId: employee.id,
+        name: employee.name,
+        email: employee.email,
+        department: employee.department,
+        assignedAt: new Date().toISOString()
+      };
+
+      const updatedUsers = [...currentUsers, newUserRecord];
+      const maxInst = Number(licDoc.maxInstallations) || 1;
+
+      await updateDoc(doc(db, "licenses", selectedLicenseToAssign), {
+        assignedUsers: updatedUsers,
+        installations: updatedUsers.length,
+        complianceStatus: updatedUsers.length > maxInst ? "Non-Compliant" : "Compliant",
+        updatedAt: serverTimestamp()
+      });
+
+      setSelectedLicenseToAssign("");
+      setShowAssignLicenseDropdown(false);
+      setStatusMessage({ 
+        type: "success", 
+        text: `Allocated seat of "${licDoc.name}" to ${employee.name}!` 
+      });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err?.message || "Failed to assign license seat." });
+    } finally {
+      setAssigningLicense(false);
+    }
+  };
+
+  // Revoke Software License seat
+  const handleUnassignLicenseSeat = async (licenseId: string) => {
+    if (!employee) return;
+    setUnassigningLicenseId(licenseId);
+    setStatusMessage(null);
+
+    try {
+      const licDoc = licenses.find(l => l.id === licenseId);
+      if (!licDoc) throw new Error("License record not found");
+
+      const currentUsers = Array.isArray(licDoc.assignedUsers) ? licDoc.assignedUsers : [];
+      const updatedUsers = currentUsers.filter((u: any) => {
+        if (typeof u === "string") {
+          return u !== employee.id && u.toLowerCase() !== employee.name.toLowerCase();
+        }
+        return u.employeeId !== employee.id && u.name?.toLowerCase() !== employee.name.toLowerCase();
+      });
+
+      const maxInst = Number(licDoc.maxInstallations) || 1;
+
+      await updateDoc(doc(db, "licenses", licenseId), {
+        assignedUsers: updatedUsers,
+        installations: updatedUsers.length,
+        complianceStatus: updatedUsers.length > maxInst ? "Non-Compliant" : "Compliant",
+        updatedAt: serverTimestamp()
+      });
+
+      setStatusMessage({ 
+        type: "success", 
+        text: `Revoked seat of "${licDoc.name}" from ${employee.name}.` 
+      });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err?.message || "Failed to revoke license." });
+    } finally {
+      setUnassigningLicenseId(null);
+    }
+  };
+
   // Print Handover Slip
   const handlePrintHandoverSlip = () => {
     const printWindow = window.open("", "_blank");
@@ -281,6 +410,16 @@ export default function EmployeeDeviceModal({
       </tr>
     `).join("");
 
+    const softwareRows = assignedLicenses.map((lic, index) => `
+      <tr>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${lic.name}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${lic.licenseKey || "Standard Assigned"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${lic.expiryDate || "Perpetual / Annual"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">Active Licensed Seat</td>
+      </tr>
+    `).join("");
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
@@ -296,13 +435,13 @@ export default function EmployeeDeviceModal({
             th { background: #851435; color: white; padding: 10px; border: 1px solid #851435; text-align: left; }
             .terms { margin-top: 25px; font-size: 11px; color: #666; line-height: 1.5; }
             .signatures { margin-top: 60px; display: flex; justify-content: space-between; }
-            .sig-line { width: 200px; border-top: 1px solid #333; text-align: center; font-size: 12px; padding-top: 5px; font-weight: bold; }
+            .sig-line { width: 220px; border-top: 1px solid #333; text-align: center; font-size: 12px; padding-top: 5px; font-weight: bold; }
           </style>
         </head>
         <body onload="window.print(); window.close();">
           <div class="header">
             <h1 class="title">${employeeCompany}</h1>
-            <p class="subtitle">IT ASSET HANDOVER & ACKNOWLEDGEMENT SLIP</p>
+            <p class="subtitle">IT ASSET & SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
           </div>
 
           <div class="emp-card">
@@ -327,17 +466,41 @@ export default function EmployeeDeviceModal({
               </tr>
             </thead>
             <tbody>
-              ${itemsRows.length > 0 ? itemsRows : '<tr><td colspan="6" style="text-align: center; padding: 20px; color: #888;">No devices currently assigned.</td></tr>'}
+              ${itemsRows.length > 0 ? itemsRows : '<tr><td colspan="6" style="text-align: center; padding: 15px; color: #888;">No hardware equipment assigned.</td></tr>'}
             </tbody>
           </table>
 
+          ${assignedLicenses.length > 0 ? `
+            <h3 style="font-size: 14px; margin-top: 20px; margin-bottom: 5px; color: #851435;">Assigned Software License Seats (${assignedLicenses.length} licenses):</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 40px; text-align: center;">#</th>
+                  <th>Software Application</th>
+                  <th>License Key / ID</th>
+                  <th>Expiration Date</th>
+                  <th>Entitlement</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${softwareRows}
+              </tbody>
+            </table>
+          ` : ''}
+
           <div class="terms">
-            <p><strong>Declaration:</strong> I acknowledge receipt of the company property listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
+            <p><strong>Declaration:</strong> I acknowledge receipt of the company property and software credentials listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
           </div>
 
           <div class="signatures">
-            <div class="sig-line">Employee Signature & Date</div>
-            <div class="sig-line">IT Department Custodian</div>
+            <div class="sig-line">
+              <p style="margin: 0; font-weight: bold; font-size: 13px;">${employee.name}</p>
+              Employee Signature & Date
+            </div>
+            <div class="sig-line">
+              <p style="margin: 0; font-weight: bold; font-size: 13px;">${user?.displayName || "IT Engineer"}</p>
+              IT Department Custodian
+            </div>
           </div>
         </body>
       </html>
@@ -440,200 +603,378 @@ export default function EmployeeDeviceModal({
             </div>
           )}
 
-          {/* Device Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2">
-              <Laptop size={18} className="text-mainetti-800" />
-              <h4 className="text-sm font-black text-gray-900 tracking-tight">
-                Currently Assigned Equipment ({assignedDevices.length})
-              </h4>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handlePrintHandoverSlip}
-                disabled={assignedDevices.length === 0}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
-                title="Print official Handover Slip with signature line"
-              >
-                <Printer size={15} />
-                <span>Handover Slip</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowAssignDropdown(!showAssignDropdown)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer"
-              >
-                <Plus size={16} />
-                <span>Assign New Device</span>
-              </button>
-            </div>
+          {/* Resource Category Tabs */}
+          <div className="flex p-1 bg-gray-100 rounded-2xl">
+            <button
+              type="button"
+              onClick={() => setActiveModalTab("hardware")}
+              className={cn(
+                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                activeModalTab === "hardware" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              <Laptop size={15} />
+              <span>Hardware Equipment ({assignedDevices.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModalTab("software")}
+              className={cn(
+                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                activeModalTab === "software" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              <FileText size={15} />
+              <span>Software Licenses ({assignedLicenses.length})</span>
+            </button>
           </div>
 
-          {/* Quick Assign Device Dropdown Panel */}
-          {showAssignDropdown && (
-            <div className="p-4 bg-gray-50 border border-gray-200 rounded-3xl space-y-3 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
-                  Select Equipment from Available Stock
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAssignDropdown(false)}
-                  className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
-                >
-                  <X size={15} />
-                </button>
+          {/* TAB 1: Hardware Equipment */}
+          {activeModalTab === "hardware" && (
+            <>
+              {/* Device Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <Laptop size={18} className="text-mainetti-800" />
+                  <h4 className="text-sm font-black text-gray-900 tracking-tight">
+                    Assigned Hardware ({assignedDevices.length})
+                  </h4>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintHandoverSlip}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                    title="Print official Handover Slip with signature line"
+                  >
+                    <Printer size={15} />
+                    <span>Handover Slip</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAssignDropdown(!showAssignDropdown)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+                  >
+                    <Plus size={16} />
+                    <span>Assign New Device</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Search input for available devices */}
-              <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search available inventory by model or serial number..."
-                  value={deviceSearchQuery}
-                  onChange={(e) => setDeviceSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
-                />
-              </div>
+              {/* Quick Assign Device Dropdown Panel */}
+              {showAssignDropdown && (
+                <div className="p-4 bg-gray-50 border border-gray-200 rounded-3xl space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
+                      Select Equipment from Available Stock
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAssignDropdown(false)}
+                      className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <select
-                  value={selectedAssetToAssign}
-                  onChange={(e) => setSelectedAssetToAssign(e.target.value)}
-                  className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
-                >
-                  <option value="">-- Choose available equipment ({availableDevices.length} available) --</option>
-                  {availableDevices.map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.serialNumber}) • {a.category} [{a.sisterConcern || defaultCompany}]
-                    </option>
-                  ))}
-                </select>
+                  {/* Search input for available devices */}
+                  <div className="relative">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search available inventory by model or serial number..."
+                      value={deviceSearchQuery}
+                      onChange={(e) => setDeviceSearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                    />
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={handleAssignDevice}
-                  disabled={!selectedAssetToAssign || assigning}
-                  className="px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  {assigning ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                  <span>{assigning ? "Assigning..." : "Confirm Assign"}</span>
-                </button>
-              </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={selectedAssetToAssign}
+                      onChange={(e) => setSelectedAssetToAssign(e.target.value)}
+                      className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                    >
+                      <option value="">-- Choose available equipment ({availableDevices.length} available) --</option>
+                      {availableDevices.map(a => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.serialNumber}) • {a.category} [{a.sisterConcern || defaultCompany}]
+                        </option>
+                      ))}
+                    </select>
 
-              {availableDevices.length === 0 && (
-                <p className="text-[11px] text-gray-400 font-medium">
-                  No unassigned hardware found in stock. Add new assets under &quot;Assets Inventory&quot; first.
-                </p>
+                    <button
+                      type="button"
+                      onClick={handleAssignDevice}
+                      disabled={!selectedAssetToAssign || assigning}
+                      className="px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {assigning ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                      <span>{assigning ? "Assigning..." : "Confirm Assign"}</span>
+                    </button>
+                  </div>
+
+                  {availableDevices.length === 0 && (
+                    <p className="text-[11px] text-gray-400 font-medium">
+                      No unassigned hardware found in stock. Add new assets under &quot;Assets Inventory&quot; first.
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
+
+              {/* List of Assigned Equipment */}
+              <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+                {assignedDevices.length === 0 ? (
+                  <div className="py-12 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
+                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
+                      <Laptop size={24} />
+                    </div>
+                    <p className="text-sm font-bold text-gray-700">No devices assigned to this employee yet.</p>
+                    <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                      Click &quot;Assign New Device&quot; above to allocate a laptop, desktop, mobile, or peripheral to {employee.name}.
+                    </p>
+                  </div>
+                ) : (
+                  assignedDevices.map((device) => {
+                    const isReturning = unassigningId === device.id;
+                    return (
+                      <div 
+                        key={device.id} 
+                        className="p-4 sm:p-5 bg-white border border-gray-200/80 hover:border-mainetti-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="w-11 h-11 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center shrink-0 border border-mainetti-100">
+                            {getCategoryIcon(device.category)}
+                          </div>
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h5 className="text-sm font-black text-gray-900 tracking-tight truncate max-w-xs sm:max-w-md">
+                                {device.name}
+                              </h5>
+                              <span className={cn(
+                                "px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider shrink-0",
+                                device.status === "Deployed" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+                                device.status === "In Repair" ? "bg-amber-50 text-amber-700 border border-amber-200" :
+                                "bg-gray-100 text-gray-700"
+                              )}>
+                                {device.status}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500">
+                              <span className="font-mono font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 text-[11px] shrink-0">
+                                SN: {device.serialNumber}
+                              </span>
+                              <span className="bg-gray-50 px-2 py-0.5 rounded text-gray-700 font-bold shrink-0">
+                                {device.category}
+                              </span>
+                              {device.location && (
+                                <span className="text-gray-500 text-[11px]">
+                                  • Location: {device.location}
+                                </span>
+                              )}
+                              {device.purchaseCost && (
+                                <span className="text-mainetti-800 font-bold text-[11px]">
+                                  • {formatCurrency(device.purchaseCost)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Device Actions */}
+                        <div className="flex items-center justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setQrAsset(device)}
+                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer border border-gray-100"
+                            title="Print QR Code Sticker"
+                          >
+                            <QrCode size={16} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleUnassignDevice(device)}
+                            disabled={isReturning}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                            title="Return equipment back to available stock"
+                          >
+                            {isReturning ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <RotateCcw size={13} />
+                            )}
+                            <span>{isReturning ? "Returning..." : "Unassign / Return"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
           )}
 
-          {/* List of Assigned Equipment */}
-          <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
-            {assignedDevices.length === 0 ? (
-              <div className="py-12 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
-                <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
-                  <Laptop size={24} />
+          {/* TAB 2: Software Licenses */}
+          {activeModalTab === "software" && (
+            <>
+              {/* Software Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <FileText size={18} className="text-purple-700" />
+                  <h4 className="text-sm font-black text-gray-900 tracking-tight">
+                    Software Entitlements ({assignedLicenses.length})
+                  </h4>
                 </div>
-                <p className="text-sm font-bold text-gray-700">No devices assigned to this employee yet.</p>
-                <p className="text-xs text-gray-400 max-w-sm mx-auto">
-                  Click &quot;Assign New Device&quot; above to allocate a laptop, desktop, mobile, or peripheral to {employee.name}.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAssignDropdown(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors cursor-pointer mt-1"
-                >
-                  <Plus size={14} />
-                  <span>Allocate First Device</span>
-                </button>
-              </div>
-            ) : (
-              assignedDevices.map((device) => {
-                const isReturning = unassigningId === device.id;
-                return (
-                  <div 
-                    key={device.id} 
-                    className="p-4 sm:p-5 bg-white border border-gray-200/80 hover:border-mainetti-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintHandoverSlip}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
                   >
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                      <div className="w-11 h-11 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center shrink-0 border border-mainetti-100">
-                        {getCategoryIcon(device.category)}
-                      </div>
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h5 className="text-sm font-black text-gray-900 tracking-tight truncate max-w-xs sm:max-w-md">
-                            {device.name}
-                          </h5>
-                          <span className={cn(
-                            "px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider shrink-0",
-                            device.status === "Deployed" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
-                            device.status === "In Repair" ? "bg-amber-50 text-amber-700 border border-amber-200" :
-                            "bg-gray-100 text-gray-700"
-                          )}>
-                            {device.status}
-                          </span>
-                        </div>
+                    <Printer size={15} />
+                    <span>Handover Slip</span>
+                  </button>
 
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500">
-                          <span className="font-mono font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 text-[11px] shrink-0">
-                            SN: {device.serialNumber}
-                          </span>
-                          <span className="bg-gray-50 px-2 py-0.5 rounded text-gray-700 font-bold shrink-0">
-                            {device.category}
-                          </span>
-                          {device.location && (
-                            <span className="text-gray-500 text-[11px]">
-                              • Location: {device.location}
-                            </span>
-                          )}
-                          {device.purchaseCost && (
-                            <span className="text-mainetti-800 font-bold text-[11px]">
-                              • {formatCurrency(device.purchaseCost)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAssignLicenseDropdown(!showAssignLicenseDropdown)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer"
+                  >
+                    <Plus size={16} />
+                    <span>Allocate Software Seat</span>
+                  </button>
+                </div>
+              </div>
 
-                    {/* Device Actions */}
-                    <div className="flex items-center justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
-                      {/* QR Code / Sticker Button */}
-                      <button
-                        type="button"
-                        onClick={() => setQrAsset(device)}
-                        className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer border border-gray-100"
-                        title="Print QR Code Sticker"
-                      >
-                        <QrCode size={16} />
-                      </button>
-
-                      {/* Unassign / Return Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleUnassignDevice(device)}
-                        disabled={isReturning}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
-                        title="Return equipment back to available stock"
-                      >
-                        {isReturning ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <RotateCcw size={13} />
-                        )}
-                        <span>{isReturning ? "Returning..." : "Unassign / Return"}</span>
-                      </button>
-                    </div>
+              {/* Allocate License Seat Dropdown Panel */}
+              {showAssignLicenseDropdown && (
+                <div className="p-4 bg-purple-50/60 border border-purple-200 rounded-3xl space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-purple-800">
+                      Select Available Software License
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAssignLicenseDropdown(false)}
+                      className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                    >
+                      <X size={15} />
+                    </button>
                   </div>
-                );
-              })
-            )}
-          </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={selectedLicenseToAssign}
+                      onChange={(e) => setSelectedLicenseToAssign(e.target.value)}
+                      className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-purple-700"
+                    >
+                      <option value="">-- Choose software license ({availableLicenses.length} available) --</option>
+                      {availableLicenses.map(lic => {
+                        const total = Number(lic.maxInstallations) || 1;
+                        const used = Array.isArray(lic.assignedUsers) ? lic.assignedUsers.length : (Number(lic.installations) || 0);
+                        return (
+                          <option key={lic.id} value={lic.id}>
+                            {lic.name} ({total - used} seats remaining) • Expires: {lic.expiryDate || "Never"}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={handleAssignLicenseSeat}
+                      disabled={!selectedLicenseToAssign || assigningLicense}
+                      className="px-5 py-2.5 bg-purple-700 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-purple-800 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {assigningLicense ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                      <span>{assigningLicense ? "Allocating..." : "Allocate Seat"}</span>
+                    </button>
+                  </div>
+
+                  {availableLicenses.length === 0 && (
+                    <p className="text-[11px] text-gray-500 font-medium">
+                      All software licenses have reached max seat capacity. Add more licenses under Software Management.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* List of Assigned Software Licenses */}
+              <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+                {assignedLicenses.length === 0 ? (
+                  <div className="py-12 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
+                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
+                      <FileText size={24} />
+                    </div>
+                    <p className="text-sm font-bold text-gray-700">No software licenses allocated to this employee.</p>
+                    <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                      Click &quot;Allocate Software Seat&quot; above to assign Microsoft 365, Adobe CC, AutoCAD, or Antivirus seats.
+                    </p>
+                  </div>
+                ) : (
+                  assignedLicenses.map((lic) => {
+                    const isRevoking = unassigningLicenseId === lic.id;
+                    return (
+                      <div 
+                        key={lic.id} 
+                        className="p-4 sm:p-5 bg-white border border-gray-200/80 hover:border-purple-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="w-11 h-11 bg-purple-50 text-purple-700 rounded-2xl flex items-center justify-center shrink-0 border border-purple-100">
+                            <Key size={20} />
+                          </div>
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h5 className="text-sm font-black text-gray-900 tracking-tight">
+                                {lic.name}
+                              </h5>
+                              <span className="px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Active Seat
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500">
+                              <span className="font-mono text-gray-700 bg-gray-100 px-2 py-0.5 rounded text-[11px]">
+                                Key: {lic.licenseKey ? `${lic.licenseKey.slice(0, 10)}•••••` : "Standard Org Seat"}
+                              </span>
+                              {lic.expiryDate && (
+                                <span className="text-gray-500 text-[11px]">
+                                  • Expiry: {lic.expiryDate}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Revoke Seat Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleUnassignLicenseSeat(lic.id)}
+                          disabled={isRevoking}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                          title="Revoke software license seat from employee"
+                        >
+                          {isRevoking ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <RotateCcw size={13} />
+                          )}
+                          <span>{isRevoking ? "Revoking..." : "Revoke Seat"}</span>
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
 
           <div className="flex justify-end pt-2 border-t border-gray-100">
             <button
