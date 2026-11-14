@@ -1,13 +1,13 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket } from "lucide-react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes } from "lucide-react";
 import Image from "next/image";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
-import { collection, onSnapshot, query, limit } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 interface HeaderProps {
@@ -16,11 +16,19 @@ interface HeaderProps {
 
 interface AlertItem {
   id: string;
-  type: "warranty" | "license" | "ticket";
+  type: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory";
   title: string;
   description: string;
   link: string;
   urgency: "high" | "medium";
+}
+
+interface SearchHit {
+  id: string;
+  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory";
+  title: string;
+  subtitle: string;
+  href: string;
 }
 
 export default function Header({ onToggleSidebar }: HeaderProps) {
@@ -28,37 +36,54 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
+
+  // Live Quick Search state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchAssets, setSearchAssets] = useState<any[]>([]);
+  const [searchEmployees, setSearchEmployees] = useState<any[]>([]);
+  const [searchLicenses, setSearchLicenses] = useState<any[]>([]);
+  const [searchTickets, setSearchTickets] = useState<any[]>([]);
+  const [searchEmails, setSearchEmails] = useState<any[]>([]);
+  const [searchAccessories, setSearchAccessories] = useState<any[]>([]);
+
   const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const router = useRouter();
 
-  // Real-time alert listener for warranties, licenses, and tickets
+  // Real-time alert listener for warranties, licenses, maintenance, and tickets
   useEffect(() => {
     if (!user) {
       setAlerts([]);
+      setSearchAssets([]);
+      setSearchEmployees([]);
+      setSearchLicenses([]);
+      setSearchTickets([]);
+      setSearchEmails([]);
+      setSearchAccessories([]);
       return;
     }
 
     const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
     const now = new Date();
-    const thirtyDaysAhead = new Date();
-    thirtyDaysAhead.setDate(now.getDate() + 30);
 
-    // Assets warranty alerts
+    // 1. Assets warranty alerts + search cache
     const unsubAssets = onSnapshot(collection(db, "assets"), (snapshot) => {
+      const assetDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchAssets(assetDocs);
+
       const assetAlerts: AlertItem[] = [];
-      snapshot.docs.forEach((docSnap) => {
-        const data = docSnap.data();
+      assetDocs.forEach((data) => {
         const comp = data.sisterConcern || defaultCompany;
         if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
 
-        if (data.warrantyExpiry) {
+        if (data.warrantyExpiry && data.status !== "Archived" && data.status !== "Damaged / Store") {
           const expDate = new Date(data.warrantyExpiry);
           if (!isNaN(expDate.getTime())) {
             const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
             if (diffDays < 0) {
               assetAlerts.push({
-                id: `warr-exp-${docSnap.id}`,
+                id: `warr-exp-${data.id}`,
                 type: "warranty",
                 title: "Warranty Expired",
                 description: `${data.name} (${data.serialNumber}) warranty expired ${Math.abs(diffDays)} days ago.`,
@@ -67,7 +92,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
               });
             } else if (diffDays <= 30) {
               assetAlerts.push({
-                id: `warr-soon-${docSnap.id}`,
+                id: `warr-soon-${data.id}`,
                 type: "warranty",
                 title: "Warranty Expiring Soon",
                 description: `${data.name} (${data.serialNumber}) warranty expires in ${diffDays} days.`,
@@ -79,42 +104,334 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         }
       });
 
-      setAlerts(prev => {
-        const others = prev.filter(a => a.type !== "warranty");
-        return [...others, ...assetAlerts.slice(0, 5)];
-      });
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "warranty"),
+        ...assetAlerts.slice(0, 5)
+      ]);
     });
 
-    // Licenses compliance alerts
+    // 2. Software Licenses expiry & capacity alerts + search cache
     const unsubLicenses = onSnapshot(collection(db, "licenses"), (snapshot) => {
+      const licDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchLicenses(licDocs);
+
       const licenseAlerts: AlertItem[] = [];
-      snapshot.docs.forEach((docSnap) => {
-        const data = docSnap.data();
-        const total = Number(data.totalSeats) || 0;
-        const used = Number(data.usedSeats) || (Array.isArray(data.assignedTo) ? data.assignedTo.length : 0);
-        if (total > 0 && used / total >= 0.9) {
+      licDocs.forEach((data) => {
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        const maxSeats = Number(data.maxInstallations ?? data.totalSeats) || 0;
+        const usedSeats = Array.isArray(data.assignedUsers)
+          ? data.assignedUsers.length
+          : (Number(data.installations ?? data.usedSeats) || 0);
+
+        if (maxSeats > 0 && usedSeats / maxSeats >= 0.9) {
           licenseAlerts.push({
-            id: `lic-seat-${docSnap.id}`,
+            id: `lic-seat-${data.id}`,
             type: "license",
             title: "License Capacity Alert",
-            description: `${data.name} is at ${Math.round((used / total) * 100)}% seat utilization (${used}/${total} seats).`,
+            description: `${data.name} is at ${Math.round((usedSeats / maxSeats) * 100)}% seat capacity (${usedSeats}/${maxSeats}).`,
             link: "/software",
-            urgency: "medium"
+            urgency: usedSeats >= maxSeats ? "high" : "medium"
+          });
+        }
+
+        if (data.expiryDate) {
+          const expDate = new Date(data.expiryDate);
+          if (!isNaN(expDate.getTime())) {
+            const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) {
+              licenseAlerts.push({
+                id: `lic-exp-${data.id}`,
+                type: "license",
+                title: "License Expired",
+                description: `${data.name} subscription expired ${Math.abs(diffDays)} days ago.`,
+                link: "/software",
+                urgency: "high"
+              });
+            } else if (diffDays <= 30) {
+              licenseAlerts.push({
+                id: `lic-soon-${data.id}`,
+                type: "license",
+                title: "License Expiring Soon",
+                description: `${data.name} expires in ${diffDays} days (${data.expiryDate}).`,
+                link: "/software",
+                urgency: "medium"
+              });
+            }
+          }
+        }
+      });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "license"),
+        ...licenseAlerts.slice(0, 5)
+      ]);
+    });
+
+    // 3. Overdue Maintenance alerts
+    const unsubMaintenance = onSnapshot(collection(db, "maintenance"), (snapshot) => {
+      const maintAlerts: AlertItem[] = [];
+      snapshot.docs.forEach((docSnap) => {
+        const data = docSnap.data();
+        const comp = data.sisterConcern || data.asset?.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        if (data.status !== "Completed" && data.status !== "Cancelled" && data.scheduledDate) {
+          const sched = new Date(data.scheduledDate);
+          if (!isNaN(sched.getTime())) {
+            const diffDays = Math.ceil((sched.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) {
+              maintAlerts.push({
+                id: `maint-overdue-${docSnap.id}`,
+                type: "maintenance",
+                title: "Overdue Maintenance",
+                description: `${data.asset?.name || "Hardware"} (${data.maintenanceType || "Service"}) overdue by ${Math.abs(diffDays)} days.`,
+                link: "/maintenance",
+                urgency: "high"
+              });
+            }
+          }
+        }
+      });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "maintenance"),
+        ...maintAlerts.slice(0, 4)
+      ]);
+    });
+
+    // 4. Urgent / High Priority Open Tickets + search cache
+    const unsubTickets = onSnapshot(collection(db, "tickets"), (snapshot) => {
+      const ticketDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchTickets(ticketDocs);
+
+      const ticketAlerts: AlertItem[] = [];
+      ticketDocs.forEach((data) => {
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        const isOpen = data.status !== "Resolved" && data.status !== "Closed";
+        if (isOpen && (data.priority === "Urgent" || data.priority === "High")) {
+          ticketAlerts.push({
+            id: `tkt-${data.id}`,
+            type: "ticket",
+            title: `${data.priority} Priority Ticket`,
+            description: `${data.ticketNumber || "Ticket"}: ${data.title}`,
+            link: "/tickets",
+            urgency: data.priority === "Urgent" ? "high" : "medium"
           });
         }
       });
 
-      setAlerts(prev => {
-        const others = prev.filter(a => a.type !== "license");
-        return [...others, ...licenseAlerts.slice(0, 3)];
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "ticket"),
+        ...ticketAlerts.slice(0, 4)
+      ]);
+    });
+
+    // 5. Employees search cache
+    const unsubEmployees = onSnapshot(collection(db, "employees"), (snapshot) => {
+      setSearchEmployees(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any)));
+    });
+
+    // 6. Email & Security Accounts alerts + search cache
+    const unsubEmails = onSnapshot(collection(db, "email_accounts"), (snapshot) => {
+      const emailDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchEmails(emailDocs);
+
+      const emailAlerts: AlertItem[] = [];
+      emailDocs.forEach((data) => {
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (data.accountStatus !== "Active") return;
+
+        if (data.accountType === "User Mailbox" && data.duoStatus !== "Enrolled") {
+          emailAlerts.push({
+            id: `email-duo-${data.id}`,
+            type: "email",
+            title: "Missing Duo MFA",
+            description: `${data.email} has Duo status "${data.duoStatus || "Not Enrolled"}".`,
+            link: "/emails",
+            urgency: "high"
+          });
+        } else if (data.accountType === "User Mailbox" && data.signetStatus !== "Protected") {
+          emailAlerts.push({
+            id: `email-signet-${data.id}`,
+            type: "email",
+            title: "Signet Security Gap",
+            description: `${data.email} has Signet status "${data.signetStatus || "Unprotected"}".`,
+            link: "/emails",
+            urgency: "medium"
+          });
+        } else if (
+          data.vpnStatus === "Enrolled" &&
+          (data.employeeStatus === "Inactive" || data.employeeStatus === "Terminated")
+        ) {
+          emailAlerts.push({
+            id: `email-vpn-${data.id}`,
+            type: "email",
+            title: "Revoke FortiClient VPN",
+            description: `${data.email} still has active VPN access for offboarded staff.`,
+            link: "/emails",
+            urgency: "high"
+          });
+        }
       });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "email"),
+        ...emailAlerts.slice(0, 4)
+      ]);
+    });
+
+    // 7. Accessories & Stock low-stock alerts + search cache
+    const unsubAccessories = onSnapshot(collection(db, "accessories"), (snapshot) => {
+      const accDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchAccessories(accDocs);
+
+      const accAlerts: AlertItem[] = [];
+      accDocs.forEach((data) => {
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        const totalQty = Number(data.totalQty) || 0;
+        const issuedQty = Number(data.issuedQty) || 0;
+        const minStock = Number(data.minStockLevel) || 0;
+        const available = Math.max(0, totalQty - issuedQty);
+
+        if (available <= minStock) {
+          accAlerts.push({
+            id: `acc-low-${data.id}`,
+            type: "accessory",
+            title: available === 0 ? "Out of Stock" : "Low Stock Alert",
+            description: `${data.name} (${data.sku || data.category}) has ${available} available (min ${minStock}).`,
+            link: "/accessories",
+            urgency: available === 0 ? "high" : "medium"
+          });
+        }
+      });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "accessory"),
+        ...accAlerts.slice(0, 4)
+      ]);
     });
 
     return () => {
       unsubAssets();
       unsubLicenses();
+      unsubMaintenance();
+      unsubTickets();
+      unsubEmployees();
+      unsubEmails();
+      unsubAccessories();
     };
   }, [user, activeSisterConcern, settings]);
+
+  // Global search results
+  const searchResults: SearchHit[] = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return [];
+
+    const hits: SearchHit[] = [];
+
+    searchAssets
+      .filter(a =>
+        a.name?.toLowerCase().includes(q) ||
+        a.serialNumber?.toLowerCase().includes(q) ||
+        a.category?.toLowerCase().includes(q)
+      )
+      .slice(0, 4)
+      .forEach(a => hits.push({
+        id: `asset-${a.id}`,
+        kind: "Asset",
+        title: a.name,
+        subtitle: `SN: ${a.serialNumber} • ${a.status}`,
+        href: `/assets/scan?id=${a.id}`
+      }));
+
+    searchEmployees
+      .filter(e =>
+        e.name?.toLowerCase().includes(q) ||
+        e.email?.toLowerCase().includes(q) ||
+        e.employeeId?.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach(e => hits.push({
+        id: `emp-${e.id}`,
+        kind: "Employee",
+        title: e.name,
+        subtitle: `${e.department || "Staff"} • ${e.email}`,
+        href: "/employees"
+      }));
+
+    searchLicenses
+      .filter(l =>
+        l.name?.toLowerCase().includes(q) ||
+        l.licenseKey?.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach(l => hits.push({
+        id: `lic-${l.id}`,
+        kind: "License",
+        title: l.name,
+        subtitle: `Expires: ${l.expiryDate || "N/A"}`,
+        href: "/software"
+      }));
+
+    searchTickets
+      .filter(t =>
+        t.title?.toLowerCase().includes(q) ||
+        t.ticketNumber?.toLowerCase().includes(q) ||
+        t.requesterName?.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach(t => hits.push({
+        id: `tkt-${t.id}`,
+        kind: "Ticket",
+        title: t.title,
+        subtitle: `${t.ticketNumber || "Ticket"} • ${t.status}`,
+        href: "/tickets"
+      }));
+
+    searchEmails
+      .filter(em =>
+        em.email?.toLowerCase().includes(q) ||
+        em.displayName?.toLowerCase().includes(q) ||
+        em.duoDevice?.toLowerCase().includes(q) ||
+        em.hardwareTokenSerial?.toLowerCase().includes(q) ||
+        em.vpnProfile?.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach(em => hits.push({
+        id: `eml-${em.id}`,
+        kind: "Email",
+        title: em.email,
+        subtitle: `Duo: ${em.duoStatus} • Signet: ${em.signetStatus} • VPN: ${em.vpnStatus || "Not Enrolled"}`,
+        href: "/emails"
+      }));
+
+    searchAccessories
+      .filter(acc =>
+        acc.name?.toLowerCase().includes(q) ||
+        acc.sku?.toLowerCase().includes(q) ||
+        acc.category?.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach(acc => {
+        const available = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
+        hits.push({
+          id: `acc-${acc.id}`,
+          kind: "Accessory",
+          title: acc.name,
+          subtitle: `${acc.category} • ${available} available`,
+          href: "/accessories"
+        });
+      });
+
+    return hits;
+  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories]);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -140,6 +457,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const navigateTo = (path: string) => {
     setIsProfileOpen(false);
     setIsNotificationsOpen(false);
+    setIsSearchOpen(false);
     router.push(path);
   };
 
@@ -163,23 +481,84 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           <div className="w-8 h-8 rounded-lg border border-gray-100 bg-white p-0.5 shadow-xs flex items-center justify-center overflow-hidden">
             <Image 
               src="/assets/aistudio/download_98cde22c.jpg" 
-              alt="Mainetti IT Logo" 
+              alt={`${settings.companyName || "Mainetti IT"} Logo`} 
               width={26} 
               height={26} 
               className="object-contain"
               referrerPolicy="no-referrer"
             />
           </div>
-          <span className="text-sm font-black text-gray-900 tracking-tight">Mainetti IT</span>
+          <span className="text-sm font-black text-gray-900 tracking-tight truncate max-w-[140px]">
+            {settings.companyName || "Mainetti IT"}
+          </span>
         </div>
 
         <div className="relative hidden md:block w-72 lg:w-80">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
           <input 
             type="text"
-            placeholder="Quick search assets, tickets, or licenses..."
-            className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-transparent rounded-2xl text-xs sm:text-sm font-medium focus:bg-white focus:border-mainetti-300 focus:ring-4 focus:ring-mainetti-50 outline-none transition-all"
+            value={searchTerm}
+            onFocus={() => setIsSearchOpen(true)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setIsSearchOpen(true);
+            }}
+            placeholder="Quick search assets, staff, tickets..."
+            className="w-full pl-11 pr-8 py-2.5 bg-gray-50 border border-transparent rounded-2xl text-xs sm:text-sm font-medium focus:bg-white focus:border-mainetti-300 focus:ring-4 focus:ring-mainetti-50 outline-none transition-all"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setIsSearchOpen(false);
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          )}
+
+          {isSearchOpen && searchTerm.trim().length > 0 && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setIsSearchOpen(false)} />
+              <div className="absolute top-full left-0 mt-2 w-96 bg-white border border-gray-100 rounded-3xl shadow-2xl p-3 z-50 space-y-1.5 max-h-[360px] overflow-y-auto">
+                {searchResults.length === 0 ? (
+                  <p className="text-xs text-gray-400 font-medium text-center py-6">
+                    No results found for &quot;{searchTerm}&quot;
+                  </p>
+                ) : (
+                  searchResults.map(hit => (
+                    <button
+                      key={hit.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm("");
+                        navigateTo(hit.href);
+                      }}
+                      className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-mainetti-50/70 transition-colors text-left cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-xl bg-gray-100 text-mainetti-800 flex items-center justify-center shrink-0">
+                        {hit.kind === "Asset" && <Laptop size={15} />}
+                        {hit.kind === "Employee" && <Users size={15} />}
+                        {hit.kind === "License" && <FileText size={15} />}
+                        {hit.kind === "Ticket" && <Ticket size={15} />}
+                        {hit.kind === "Email" && <MailCheck size={15} />}
+                        {hit.kind === "Accessory" && <Boxes size={15} />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-gray-900 truncate">{hit.title}</p>
+                        <p className="text-[11px] text-gray-500 truncate">{hit.subtitle}</p>
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-gray-100 text-gray-600 rounded-lg shrink-0">
+                        {hit.kind}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -255,7 +634,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                     <div className="py-8 text-center text-gray-400 space-y-1">
                       <CheckCircle2 size={24} className="mx-auto text-emerald-500 mb-1" />
                       <p className="text-xs font-bold text-gray-700">All Systems & Warranties Up to Date</p>
-                      <p className="text-[11px] text-gray-400">No overdue warranties or license capacity alerts.</p>
+                      <p className="text-[11px] text-gray-400">No overdue warranties, maintenance, or license alerts.</p>
                     </div>
                   ) : (
                     alerts.map((alert) => (
@@ -273,7 +652,13 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                           "text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5",
                           alert.urgency === "high" ? "text-red-700" : "text-amber-700"
                         )}>
-                          <AlertTriangle size={13} /> {alert.title}
+                          {alert.type === "maintenance" ? <Wrench size={13} /> :
+                           alert.type === "ticket" ? <Ticket size={13} /> :
+                           alert.type === "license" ? <ShieldCheck size={13} /> :
+                           alert.type === "email" ? <MailCheck size={13} /> :
+                           alert.type === "accessory" ? <Boxes size={13} /> :
+                           <AlertTriangle size={13} />}
+                          {alert.title}
                         </p>
                         <p className="text-xs text-gray-700 font-medium">
                           {alert.description}

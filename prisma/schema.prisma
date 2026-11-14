@@ -21,10 +21,12 @@ model SisterConcern {
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 
-  assets    Asset[]
-  employees Employee[]
-  licenses  SoftwareLicense[]
-  tickets   Ticket[]
+  assets        Asset[]
+  employees     Employee[]
+  licenses      SoftwareLicense[]
+  tickets       Ticket[]
+  emailAccounts EmailAccount[]
+  accessories   Accessory[]
 
   @@map("sister_concerns")
 }
@@ -112,15 +114,20 @@ model Employee {
   designation     String?        @default("Staff Member")
   department      String
   location        String?
-  status          String         @default("Active") // Active, On Leave, Terminated
-  joiningDate     DateTime?
-  sisterConcernId String?
-  sisterConcern   SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  status          String         @default("Active") // Active, On Leave, Inactive
+  joiningDate          DateTime?
+  inactiveDate         DateTime?
+  offboardingNote      String?
+  lastHandoverSignedAt DateTime?
+  sisterConcernId      String?
+  sisterConcern        SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
-  assets          Asset[]
-  tickets         Ticket[]
+  assets               Asset[]
+  tickets              Ticket[]
+  handoverSlips        HandoverSlip[]
+  emailAccounts        EmailAccount[]
 
   @@map("employees")
 }
@@ -131,13 +138,20 @@ model Asset {
   name             String
   serialNumber     String         @unique
   category         String
-  status           String         @default("Purchased") // Purchased, Deployed, In Repair, Archived
+  status           String         @default("Purchased") // Purchased, Deployed, In Repair, Damaged / Store, Archived
   location         String?
   purchaseDate     DateTime?
   warrantyExpiry   DateTime?
   purchaseCost     Float?         @default(0.0)
   depreciationLife Int?           @default(5)
   notes            String?
+  ipAddress        String?
+  macAddress       String?
+  rackPort         String?
+  lastAuditedAt    DateTime?
+  auditedBy        String?
+  auditCondition   String?
+  auditNotes       String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -155,6 +169,8 @@ model Asset {
   supportLogs      SupportLog[]
   tickets          Ticket[]
   history          AssetHistory[]
+  audits           AssetAudit[]
+  emailAccounts    EmailAccount[]
 
   @@map("assets")
 }
@@ -275,3 +291,120 @@ model AssetHistory {
 
   @@map("asset_history")
 }
+
+// 15. Physical Floor Audit Verification Record
+model AssetAudit {
+  id               String   @id @default(uuid())
+  assetName        String?
+  serialNumber     String
+  auditedBy        String?
+  condition        String   @default("Good / Intact")
+  locationVerified String?
+  notes            String?
+  sisterConcern    String?
+  auditedAt        DateTime @default(now())
+
+  assetId          String
+  asset            Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("asset_audits")
+}
+
+// 16. Digitally Signed Handover Slip
+model HandoverSlip {
+  id               String   @id @default(uuid())
+  employeeName     String
+  employeeEmail    String?
+  department       String?
+  sisterConcern    String?
+  assetsCount      Int      @default(0)
+  licensesCount    Int      @default(0)
+  signatureDataUrl String
+  signerName       String?
+  notes            String?
+  signedAt         DateTime @default(now())
+
+  employeeId       String
+  employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("handover_slips")
+}
+
+// 17. Email, Duo MFA & Signet Security Account Inventory
+model EmailAccount {
+  id               String         @id @default(uuid())
+  email            String         @unique
+  displayName      String?
+  accountType      String         @default("User Mailbox") // User Mailbox, Shared Mailbox, Group / Alias, Service Account
+  provider         String         @default("Microsoft 365")
+  licensePlan      String?
+  monthlyCost      Float?         @default(0.0)
+  quotaGB          Float?         @default(50.0)
+  accountStatus    String         @default("Active") // Active, Suspended, Archive
+  duoStatus           String         @default("Not Enrolled") // Enrolled, Pending, Bypass, Not Enrolled
+  duoMethod           String?        @default("Duo Push App")
+  duoDevice           String?
+  duoLastSync         DateTime?
+  hardwareTokenType   String?        @default("None") // None, YubiKey, Cisco Duo Hardware Token, Both
+  hardwareTokenSerial String?
+  signetStatus        String         @default("Unprotected") // Protected, Pending, Outdated, Unprotected
+  signetPolicy        String?
+  signetLastCheck     DateTime?
+  vpnStatus           String         @default("Not Enrolled") // Enrolled, Pending, Revoked, Not Enrolled
+  vpnClient           String?        @default("FortiClient SSO VPN")
+  vpnProfile          String?
+  notes               String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  sisterConcernId  String?
+  sisterConcern    SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+
+  employeeId       String?
+  employee         Employee?      @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  linkedAssetId    String?
+  linkedAsset      Asset?         @relation(fields: [linkedAssetId], references: [id], onDelete: SetNull)
+
+  @@map("email_accounts")
+}
+
+model Accessory {
+  id            String         @id @default(cuid())
+  name          String
+  sku           String?        @unique
+  category      String         @default("Network Accessories")
+  location      String         @default("IT Store Room")
+  totalQty      Int            @default(0)
+  issuedQty     Int            @default(0)
+  minStockLevel Int            @default(5)
+  unitCost      Float          @default(0.0)
+  vendor        String?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  sisterConcernId String?
+  sisterConcern   SisterConcern? @relation(fields: [sisterConcernId], references: [id], onDelete: SetNull)
+
+  logs          AccessoryLog[]
+
+  @@map("accessories")
+}
+
+model AccessoryLog {
+  id          String    @id @default(cuid())
+  action      String    // Issue, Return, Restock
+  quantity    Int
+  issuedTo    String?
+  employeeId  String?
+  notes       String?
+  performedBy String?
+  createdAt   DateTime  @default(now())
+
+  accessoryId String
+  accessory   Accessory @relation(fields: [accessoryId], references: [id], onDelete: Cascade)
+
+  @@map("accessory_logs")
+}
+

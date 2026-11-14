@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
@@ -43,6 +44,7 @@ interface UserItem {
 
 export default function UserManagement() {
   const { user } = useAuth();
+  const { settings } = useSettings();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -195,7 +197,8 @@ export default function UserManagement() {
   };
 
   const copyCredentials = (userItem: UserItem) => {
-    const text = `Mainetti IT Portal Login:\nUsername: ${userItem.username || userItem.email}\nPassword: ${userItem.password || "admin123456"}\nURL: ${window.location.origin}`;
+    const brandName = settings.companyName || "Mainetti IT";
+    const text = `${brandName} Portal Login:\nUsername: ${userItem.username || userItem.email}\nPassword: ${userItem.password || "admin123456"}\nURL: ${window.location.origin}`;
     navigator.clipboard.writeText(text);
     setCopiedId(userItem.id);
     setTimeout(() => setCopiedId(null), 2500);

@@ -6,7 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import LoadingBar from "@/components/LoadingBar";
 import LoginScreen from "@/components/LoginScreen";
-import { SettingsProvider } from "@/context/SettingsContext";
+import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import "./globals.css";
@@ -15,6 +15,7 @@ import { Loader2, Lock } from "lucide-react";
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading, isAuthorized, logout } = useAuth();
+  const { settings } = useSettings();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -62,7 +63,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
           <div>
             <h2 className="text-xl font-black text-gray-900">Access Restricted</h2>
             <p className="text-xs text-gray-500 font-medium mt-1">
-              Your account ({user.email}) is not authorized to access the Mainetti IT Portal.
+              Your account ({user.email}) is not authorized to access the {settings.companyName || "Mainetti IT"} Portal.
             </p>
           </div>
           <div className="p-4 bg-gray-50 rounded-2xl text-xs text-gray-600 font-medium text-left space-y-1">

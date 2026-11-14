@@ -23,6 +23,7 @@ export interface CategoryItem {
 
 export interface Settings {
   companyName: string;
+  portalSubtitle?: string;
   divisionName?: string;
   currency: string;
   dateFormat: string;
@@ -33,6 +34,7 @@ export interface Settings {
   autoBackup: boolean;
   sisterConcerns: SisterConcernItem[];
   categories: CategoryItem[];
+  updatedAt?: string;
 }
 
 interface SettingsContextType {
@@ -74,6 +76,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
 
 const defaultSettings: Settings = {
   companyName: "Mainetti IT",
+  portalSubtitle: "IT Portal",
   divisionName: "Enterprise Technology & Infrastructure",
   currency: "BDT",
   dateFormat: "MM/DD/YYYY",
@@ -95,12 +98,24 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
 
   useEffect(() => {
-    // Read saved active sister concern from localStorage
+    // Read saved active sister concern & cached brand name from localStorage
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("mainetti_active_sister_concern");
       if (saved) {
         setActiveSisterConcernState(saved);
       }
+      try {
+        const cachedBrand = localStorage.getItem("itam_brand_cache");
+        if (cachedBrand) {
+          const parsed = JSON.parse(cachedBrand);
+          setSettings(prev => ({
+            ...prev,
+            companyName: parsed.companyName || prev.companyName,
+            portalSubtitle: parsed.portalSubtitle || prev.portalSubtitle,
+            divisionName: parsed.divisionName || prev.divisionName,
+          }));
+        }
+      } catch {}
     }
 
     const settingsDoc = doc(db, "settings", "default");
@@ -111,6 +126,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           ...defaultSettings,
           ...data,
           companyName: data.companyName && data.companyName !== "ITAM Pro" ? data.companyName : "Mainetti IT",
+          portalSubtitle: data.portalSubtitle || "IT Portal",
           sisterConcerns: Array.isArray(data.sisterConcerns) && data.sisterConcerns.length > 0 
             ? data.sisterConcerns 
             : DEFAULT_SISTER_CONCERNS,
@@ -119,6 +135,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             : DEFAULT_CATEGORIES,
         };
         setSettings(normalized);
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("itam_brand_cache", JSON.stringify({
+              companyName: normalized.companyName,
+              portalSubtitle: normalized.portalSubtitle,
+              divisionName: normalized.divisionName,
+            }));
+          } catch {}
+        }
       } else if (user) {
         // Initialize default settings if they don't exist
         setDoc(settingsDoc, defaultSettings).catch(() => {});
@@ -132,6 +157,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [user]);
 
+  useEffect(() => {
+    if (typeof document !== "undefined" && settings.companyName) {
+      document.title = `${settings.companyName} - Asset & Service Management Portal`;
+    }
+  }, [settings.companyName]);
+
   const setActiveSisterConcern = (company: string) => {
     setActiveSisterConcernState(company);
     if (typeof window !== "undefined") {
@@ -142,10 +173,20 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = async (newSettings: Partial<Settings>) => {
     const updated = { ...settings, ...newSettings, updatedAt: new Date().toISOString() };
     setSettings(updated);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("itam_brand_cache", JSON.stringify({
+          companyName: updated.companyName,
+          portalSubtitle: updated.portalSubtitle,
+          divisionName: updated.divisionName,
+        }));
+      } catch {}
+    }
     try {
       await setDoc(doc(db, "settings", "default"), updated);
     } catch (e) {
       console.error("Error updating settings:", e);
+      throw e;
     }
   };
 

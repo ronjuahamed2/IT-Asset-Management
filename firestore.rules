@@ -57,5 +57,25 @@ service cloud.firestore {
         allow read, write: if true;
       }
     }
+
+    match /asset_audits/{auditId} {
+      allow read, write: if true;
+    }
+
+    match /handover_slips/{slipId} {
+      allow read, write: if true;
+    }
+
+    match /email_accounts/{accountId} {
+      allow read, write: if true;
+    }
+
+    match /accessories/{accessoryId} {
+      allow read, write: if true;
+    }
+
+    match /accessory_logs/{logId} {
+      allow read, write: if true;
+    }
   }
 }

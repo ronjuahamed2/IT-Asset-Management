@@ -26,7 +26,8 @@ import {
   Tag,
   FileText,
   CreditCard,
-  Key
+  Key,
+  X
 } from "lucide-react";
 import Card from "@/components/Card";
 import { useAuth } from "@/context/AuthContext";
@@ -86,7 +87,9 @@ export default function Reporting() {
   const [selectedCompany, setSelectedCompany] = useState<string>("All");
   const [activeReportTab, setActiveReportTab] = useState<"hardware" | "software">("hardware");
   const [tableSearch, setTableSearch] = useState("");
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
 
+  const brandName = settings.companyName || "Mainetti IT";
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   // Sync selectedCompany with activeSisterConcern when context changes
@@ -165,6 +168,7 @@ export default function Reporting() {
   const deployedCount = companyAssets.filter(a => a.status === "Deployed").length;
   const inStockCount = companyAssets.filter(a => a.status === "Purchased").length;
   const inRepairCount = companyAssets.filter(a => a.status === "In Repair").length;
+  const damagedStoreCount = companyAssets.filter(a => a.status === "Damaged / Store").length;
   const archivedCount = companyAssets.filter(a => a.status === "Archived").length;
 
   const totalHardwareValuation = companyAssets.reduce((sum, a) => sum + (Number(a.purchaseCost) || 0), 0);
@@ -197,9 +201,11 @@ export default function Reporting() {
 
   // CSV Export for the selected company
   const exportCompanyCSV = () => {
+    setExportMessage(null);
+    const brandSlug = brandName.replace(/[^a-zA-Z0-9]/g, "_");
     if (activeReportTab === "hardware") {
       if (companyAssets.length === 0) {
-        alert("No hardware asset data to export for this selection.");
+        setExportMessage("No hardware asset data to export for the selected Sister Concern.");
         return;
       }
 
@@ -234,14 +240,14 @@ export default function Reporting() {
       const link = document.createElement("a");
       const compSlug = selectedCompany === "All" ? "All_Companies" : selectedCompany.replace(/[^a-zA-Z0-9]/g, "_");
       link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `Mainetti_${compSlug}_Hardware_Report_${new Date().toISOString().split("T")[0]}.csv`);
+      link.setAttribute("download", `${brandSlug}_${compSlug}_Hardware_Report_${new Date().toISOString().split("T")[0]}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
     } else {
       // Export Software CSV
       if (companyLicenses.length === 0) {
-        alert("No software license data to export for this selection.");
+        setExportMessage("No software license data to export for the selected Sister Concern.");
         return;
       }
 
@@ -274,7 +280,7 @@ export default function Reporting() {
       const link = document.createElement("a");
       const compSlug = selectedCompany === "All" ? "All_Companies" : selectedCompany.replace(/[^a-zA-Z0-9]/g, "_");
       link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `Mainetti_${compSlug}_Software_Licenses_Report_${new Date().toISOString().split("T")[0]}.csv`);
+      link.setAttribute("download", `${brandSlug}_${compSlug}_Software_Licenses_Report_${new Date().toISOString().split("T")[0]}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -344,6 +350,22 @@ export default function Reporting() {
         </div>
       </div>
 
+      {exportMessage && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-3 text-xs font-bold text-amber-800 print:hidden">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+            <span>{exportMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportMessage(null)}
+            className="p-1 text-amber-700 hover:bg-amber-100 rounded-lg cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Sister Concern Selector Tabs */}
       <div className="bg-white p-4 rounded-3xl border border-gray-100 shadow-xs space-y-3 print:hidden">
         <div className="flex items-center justify-between">
@@ -410,7 +432,7 @@ export default function Reporting() {
               Official Asset & Software Audit Report
             </span>
             <h3 className="text-xl sm:text-2xl font-black">
-              {selectedCompany === "All" ? "Mainetti Group (Consolidated Report)" : selectedCompany}
+              {selectedCompany === "All" ? `${brandName} (Consolidated Report)` : selectedCompany}
             </h3>
             {activeSCDetails && (
               <p className="text-xs text-mainetti-100 font-medium">
@@ -575,6 +597,21 @@ export default function Reporting() {
                 />
               </div>
             </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-bold">
+                <span className="text-rose-700 flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Damaged / Kept in Store
+                </span>
+                <span className="text-gray-900">{damagedStoreCount}</span>
+              </div>
+              <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
+                <div 
+                  className="bg-rose-500 h-full rounded-full transition-all duration-500" 
+                  style={{ width: totalAssetsCount > 0 ? `${(damagedStoreCount / totalAssetsCount) * 100}%` : "0%" }}
+                />
+              </div>
+            </div>
           </div>
 
           <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium">
@@ -669,7 +706,8 @@ export default function Reporting() {
                           "px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider",
                           asset.status === "Deployed" ? "bg-emerald-50 text-emerald-700" :
                           asset.status === "Purchased" ? "bg-mainetti-50 text-mainetti-800" :
-                          asset.status === "In Repair" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600"
+                          asset.status === "In Repair" ? "bg-amber-50 text-amber-700" :
+                          asset.status === "Damaged / Store" ? "bg-rose-50 text-rose-700" : "bg-gray-100 text-gray-600"
                         )}>
                           {asset.status}
                         </span>

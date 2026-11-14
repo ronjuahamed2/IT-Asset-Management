@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Package, Hash, MapPin, Banknote, Calendar, Building2, Tag, Loader2, AlertCircle } from "lucide-react";
+import { Package, Hash, MapPin, Banknote, Calendar, Building2, Tag, Loader2, AlertCircle, Network, Wifi } from "lucide-react";
 
 import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -23,6 +23,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialData?.category || "Laptop");
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -78,6 +79,10 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         warrantyExpiry: (data.warrantyExpiry as string) || new Date(Date.now() + 365*24*3600*1000).toISOString().split('T')[0],
         vendor: (data.vendor as string)?.trim() || "Mainetti IT Sourcing",
         depreciationLife: parseInt(data.depreciationLife as string) || 5,
+        ipAddress: (data.ipAddress as string)?.trim() || "",
+        macAddress: (data.macAddress as string)?.trim() || "",
+        rackPort: (data.rackPort as string)?.trim() || "",
+        notes: (data.notes as string)?.trim() || "",
         updatedAt: serverTimestamp(),
       };
 
@@ -217,7 +222,8 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
             <select
               required
               name="category"
-              defaultValue={initialData?.category || categoryOptions[0]}
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
             >
               {categoryOptions.map(cat => (
@@ -240,6 +246,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
               <option value="Purchased">Purchased / In Stock</option>
               <option value="Deployed">Deployed / Assigned</option>
               <option value="In Repair">In Repair / Maintenance</option>
+              <option value="Damaged / Store">Damaged / Kept in Store</option>
               <option value="Archived">Archived / Retired</option>
             </select>
           </div>
@@ -327,6 +334,65 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
             />
           </div>
+        </div>
+
+        {/* Network & Infrastructure Technical Specs (Cisco Switch, UniFi AP, Server, Firewall) */}
+        <div className={`md:col-span-2 p-4 rounded-2xl border space-y-3 transition-colors ${
+          selectedCategory === "Network Equipment" || selectedCategory === "Server"
+            ? "bg-sky-50/70 border-sky-200"
+            : "bg-gray-50/70 border-gray-200"
+        }`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
+              <Network size={14} className="text-sky-700" />
+              Network &amp; Infrastructure Specs (Cisco / UniFi / Switch / Server)
+            </span>
+            <span className="text-[10px] text-gray-500 font-bold">Optional for laptops</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">IP Address / Mgmt IP</label>
+              <input
+                name="ipAddress"
+                defaultValue={initialData?.ipAddress || ""}
+                placeholder="e.g. 192.168.10.2"
+                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">MAC Address</label>
+              <input
+                name="macAddress"
+                defaultValue={initialData?.macAddress || ""}
+                placeholder="e.g. 74:AC:B9:xx:xx:xx"
+                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">Rack / Floor / Uplink Port</label>
+              <div className="relative">
+                <Wifi size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  name="rackPort"
+                  defaultValue={initialData?.rackPort || ""}
+                  placeholder="e.g. Server Rack 1 • Port Gi0/24"
+                  className="w-full pl-8 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Store / Condition / Fault Notes (Optional)</label>
+          <textarea
+            name="notes"
+            rows={2}
+            defaultValue={initialData?.notes || ""}
+            placeholder="e.g. Stored in Dead-Stock Shelf B2 after 5 years use (Motherboard faulty)"
+            className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+          />
         </div>
       </div>
 

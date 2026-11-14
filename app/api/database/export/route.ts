@@ -19,6 +19,11 @@ const collectionsToExport = [
   "support_logs",
   "tickets",
   "asset_history",
+  "asset_audits",
+  "handover_slips",
+  "email_accounts",
+  "accessories",
+  "accessory_logs",
   "settings"
 ];
 

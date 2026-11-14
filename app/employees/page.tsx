@@ -18,7 +18,9 @@ import {
   Laptop,
   Eye,
   ExternalLink,
-  Upload
+  Upload,
+  UserX,
+  UserCheck
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
@@ -28,7 +30,7 @@ import BulkImportModal from "@/components/BulkImportModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, getDocs, where, arrayRemove, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
@@ -44,6 +46,8 @@ interface Employee {
   location?: string;
   status: string;
   joiningDate?: string;
+  inactiveDate?: string;
+  offboardingNote?: string;
   assets?: any[];
 }
 
@@ -71,12 +75,19 @@ export default function EmployeeList() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All" | "Active" | "On Leave" | "Inactive">("All");
   
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedEmployeeForDevices, setSelectedEmployeeForDevices] = useState<Employee | null>(null);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
+
+  // Quick Status / Offboard Modal
+  const [statusTargetEmp, setStatusTargetEmp] = useState<Employee | null>(null);
+  const [offboardNote, setOffboardNote] = useState("");
+  const [returnAssignedDevices, setReturnAssignedDevices] = useState(true);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   // In-app delete confirmation modal state
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
@@ -161,13 +172,105 @@ export default function EmployeeList() {
     setIsModalOpen(true);
   };
 
+  const openStatusToggleModal = (employee: Employee) => {
+    setStatusTargetEmp(employee);
+    setOffboardNote(employee.offboardingNote || "");
+    setReturnAssignedDevices(true);
+  };
+
+  const confirmStatusChange = async () => {
+    if (!statusTargetEmp) return;
+    setIsUpdatingStatus(true);
+    const nextStatus = statusTargetEmp.status === "Inactive" ? "Active" : "Inactive";
+    try {
+      await updateDoc(doc(db, "employees", statusTargetEmp.id), {
+        status: nextStatus,
+        inactiveDate: nextStatus === "Inactive" ? new Date().toISOString() : null,
+        offboardingNote: nextStatus === "Inactive" ? offboardNote.trim() : "",
+        updatedAt: serverTimestamp(),
+      });
+
+      // Optionally unassign & return all currently held hardware back to IT Stock
+      if (nextStatus === "Inactive" && returnAssignedDevices) {
+        const assigned = getAssignedAssetsForEmployee(statusTargetEmp);
+        for (const asset of assigned) {
+          await updateDoc(doc(db, "assets", asset.id), {
+            employeeId: null,
+            employee: null,
+            assignedEmployeeName: null,
+            status: "Purchased",
+            updatedAt: serverTimestamp(),
+          });
+          await updateDoc(doc(db, "employees", statusTargetEmp.id), {
+            assets: arrayRemove(asset.id),
+            updatedAt: serverTimestamp(),
+          });
+          try {
+            await addDoc(collection(db, "asset_history"), {
+              assetId: asset.id,
+              asset: {
+                name: asset.name,
+                serialNumber: asset.serialNumber,
+              },
+              employeeId: statusTargetEmp.id,
+              employee: { name: statusTargetEmp.name },
+              action: `Returned to stock upon ${statusTargetEmp.name} becoming Inactive`,
+              timestamp: serverTimestamp(),
+            });
+          } catch {}
+        }
+      }
+
+      // Sync employeeStatus on linked email/security accounts so VPN/Duo alerts update automatically
+      try {
+        const emailSnapById = await getDocs(
+          query(collection(db, "email_accounts"), where("employeeId", "==", statusTargetEmp.id))
+        );
+        for (const d of emailSnapById.docs) {
+          await updateDoc(doc(db, "email_accounts", d.id), {
+            employeeStatus: nextStatus,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        if (statusTargetEmp.email) {
+          const emailSnapByAddr = await getDocs(
+            query(collection(db, "email_accounts"), where("email", "==", statusTargetEmp.email))
+          );
+          for (const d of emailSnapByAddr.docs) {
+            await updateDoc(doc(db, "email_accounts", d.id), {
+              employeeStatus: nextStatus,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      } catch {}
+
+      setStatusTargetEmp(null);
+    } catch (error: any) {
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, `employees/${statusTargetEmp.id}`);
+      } catch {}
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
   // Company count mapping for filter tabs
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return employees.length;
     return employees.filter(e => (e.sisterConcern || defaultCompany) === companyName).length;
   };
 
-  const filteredEmployees = employees.filter(e => {
+  const companyScopedEmployees = employees.filter(e => {
+    const empCompany = e.sisterConcern || defaultCompany;
+    return activeSisterConcern === "All" || empCompany === activeSisterConcern;
+  });
+
+  const activeCount = companyScopedEmployees.filter(e => e.status === "Active").length;
+  const onLeaveCount = companyScopedEmployees.filter(e => e.status === "On Leave").length;
+  const inactiveCount = companyScopedEmployees.filter(e => e.status === "Inactive").length;
+
+  const filteredEmployees = companyScopedEmployees.filter(e => {
     const q = search.toLowerCase();
     const empCompany = e.sisterConcern || defaultCompany;
 
@@ -179,10 +282,10 @@ export default function EmployeeList() {
       empCompany.toLowerCase().includes(q) ||
       e.department?.toLowerCase().includes(q);
 
-    const matchesSisterConcern = 
-      activeSisterConcern === "All" || empCompany === activeSisterConcern;
+    const matchesStatus =
+      statusFilter === "All" || e.status === statusFilter;
 
-    return matchesSearch && matchesSisterConcern;
+    return matchesSearch && matchesStatus;
   });
 
   return (
@@ -347,25 +450,153 @@ export default function EmployeeList() {
         </div>
       </Modal>
 
-      {/* Search Input Bar */}
-      <div className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
-        <Search className="text-gray-400" size={20} />
-        <input
-          type="text"
-          placeholder="Search by name, email, employee ID, company, or department..."
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {search && (
-          <button 
-            onClick={() => setSearch("")} 
-            className="text-xs font-bold text-gray-400 hover:text-gray-600 px-2"
-          >
-            Clear
-          </button>
-        )}
+      {/* Status Filter Tabs + Search Input Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "All", label: "All Staff", count: companyScopedEmployees.length },
+            { id: "Active", label: "Active", count: activeCount },
+            { id: "On Leave", label: "On Leave", count: onLeaveCount },
+            { id: "Inactive", label: "Inactive / Left", count: inactiveCount },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id as any)}
+              className={cn(
+                "px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer",
+                statusFilter === tab.id
+                  ? tab.id === "Inactive"
+                    ? "bg-rose-700 text-white shadow-sm"
+                    : "bg-mainetti-800 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              )}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={cn(
+                  "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                  statusFilter === tab.id ? "bg-white/20 text-white" : "bg-white text-gray-700"
+                )}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-3 flex-1 lg:max-w-md bg-gray-50 px-3.5 py-2.5 rounded-xl border border-gray-200/70">
+          <Search className="text-gray-400 shrink-0" size={18} />
+          <input
+            type="text"
+            placeholder="Search by name, email, employee ID, or department..."
+            className="flex-1 bg-transparent border-none focus:ring-0 text-xs sm:text-sm font-medium outline-none"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button 
+              onClick={() => setSearch("")} 
+              className="text-xs font-bold text-gray-400 hover:text-gray-600 px-1 cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Quick Deactivate / Reactivate Employee Modal */}
+      <Modal
+        isOpen={!!statusTargetEmp}
+        onClose={() => !isUpdatingStatus && setStatusTargetEmp(null)}
+        title={statusTargetEmp?.status === "Inactive" ? "Reactivate Employee" : "Mark Employee as Inactive"}
+      >
+        {statusTargetEmp && (
+          <div className="space-y-4">
+            {statusTargetEmp.status === "Inactive" ? (
+              <div className="p-4 bg-emerald-50 text-emerald-900 rounded-2xl border border-emerald-200 text-xs space-y-1">
+                <p className="font-bold">Reactivate {statusTargetEmp.name}?</p>
+                <p className="text-emerald-700">
+                  This will restore <strong>{statusTargetEmp.name}</strong> ({statusTargetEmp.employeeId || statusTargetEmp.email}) to <strong>Active</strong> status so hardware and licenses can be assigned again.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="p-4 bg-rose-50 text-rose-900 rounded-2xl border border-rose-200 text-xs space-y-1">
+                  <p className="font-bold">Offboard / Mark {statusTargetEmp.name} as Inactive?</p>
+                  <p className="text-rose-700">
+                    The employee profile will stay permanently in your records with <strong>Inactive</strong> status (for audit history), and linked email/VPN accounts will be flagged for review.
+                  </p>
+                </div>
+
+                {getAssignedAssetsForEmployee(statusTargetEmp).length > 0 && (
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl space-y-2">
+                    <p className="text-xs font-black text-amber-900">
+                      {getAssignedAssetsForEmployee(statusTargetEmp).length} Hardware Asset(s) Currently Assigned
+                    </p>
+                    <ul className="text-[11px] text-amber-800 space-y-1 list-disc pl-4">
+                      {getAssignedAssetsForEmployee(statusTargetEmp).map(a => (
+                        <li key={a.id}>
+                          {a.name} ({a.serialNumber})
+                        </li>
+                      ))}
+                    </ul>
+                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-amber-950 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={returnAssignedDevices}
+                        onChange={(e) => setReturnAssignedDevices(e.target.checked)}
+                        className="rounded border-amber-400 text-mainetti-800 focus:ring-mainetti-800"
+                      />
+                      <span>Automatically return assigned devices to IT Stock (Purchased)</span>
+                    </label>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1">
+                    Exit / Offboarding Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={offboardNote}
+                    onChange={(e) => setOffboardNote(e.target.value)}
+                    placeholder="e.g. Resigned on 14 Nov — Laptop returned to IT"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setStatusTargetEmp(null)}
+                disabled={isUpdatingStatus}
+                className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmStatusChange}
+                disabled={isUpdatingStatus}
+                className={cn(
+                  "px-5 py-2.5 rounded-xl text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50",
+                  statusTargetEmp.status === "Inactive"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-rose-700 hover:bg-rose-800"
+                )}
+              >
+                {isUpdatingStatus && <Loader2 size={14} className="animate-spin" />}
+                <span>
+                  {statusTargetEmp.status === "Inactive" ? "Confirm Reactivate" : "Mark as Inactive"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Employee List Table */}
       {loading ? (
@@ -445,14 +676,21 @@ export default function EmployeeList() {
 
                       {/* Status */}
                       <td className="px-6 py-4">
-                        <span className={cn(
-                          "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest inline-block",
-                          employee.status === "Active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : 
-                          employee.status === "On Leave" ? "bg-amber-50 text-amber-700 border border-amber-200" : 
-                          "bg-gray-100 text-gray-500 border border-gray-200"
-                        )}>
-                          {employee.status}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={cn(
+                            "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest inline-block",
+                            employee.status === "Active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : 
+                            employee.status === "On Leave" ? "bg-amber-50 text-amber-700 border border-amber-200" : 
+                            "bg-rose-50 text-rose-700 border border-rose-200"
+                          )}>
+                            {employee.status}
+                          </span>
+                          {employee.status === "Inactive" && (employee.offboardingNote || employee.inactiveDate) && (
+                            <span className="text-[10px] text-gray-400 font-medium max-w-[160px] truncate" title={employee.offboardingNote || ""}>
+                              {employee.offboardingNote || `Left: ${new Date(employee.inactiveDate!).toLocaleDateString()}`}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Assigned Assets Interactive Button */}
@@ -488,6 +726,18 @@ export default function EmployeeList() {
                             className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
                           >
                             <Laptop size={16} />
+                          </button>
+                          <button 
+                            onClick={() => openStatusToggleModal(employee)}
+                            title={employee.status === "Inactive" ? "Reactivate Employee" : "Mark Inactive / Resigned"}
+                            className={cn(
+                              "p-2 rounded-xl transition-all cursor-pointer",
+                              employee.status === "Inactive"
+                                ? "text-emerald-600 hover:bg-emerald-50"
+                                : "text-gray-400 hover:text-rose-700 hover:bg-rose-50"
+                            )}
+                          >
+                            {employee.status === "Inactive" ? <UserCheck size={16} /> : <UserX size={16} />}
                           </button>
                           <button 
                             onClick={() => handleEdit(employee)}

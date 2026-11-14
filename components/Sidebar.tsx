@@ -24,7 +24,10 @@ import {
   FileSpreadsheet,
   Database,
   QrCode,
-  CheckCircle2
+  CheckCircle2,
+  MailCheck,
+  Boxes,
+  Pencil
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -35,11 +38,13 @@ import { useRouter } from "next/navigation";
 const items = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
   { icon: Package, label: "Asset List", href: "/assets" },
+  { icon: Boxes, label: "Accessories & Stock", href: "/accessories" },
   { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan" },
   { icon: CheckCircle2, label: "Physical Audit", href: "/audit" },
   { icon: Ticket, label: "Ticketing System", href: "/tickets" },
   { icon: LifeBuoy, label: "Support Desk", href: "/support" },
   { icon: FileText, label: "Software", href: "/software" },
+  { icon: MailCheck, label: "Email & Security", href: "/emails" },
   { icon: Users, label: "Employees", href: "/employees" },
   { icon: Layers, label: "Departments", href: "/departments" },
   { icon: MapPin, label: "Locations", href: "/locations" },
@@ -103,32 +108,44 @@ export default function Sidebar({
       >
         {/* Brand / Logo Header */}
         <div className="flex items-center justify-between px-2 py-3 mb-4 relative min-h-[52px]">
-          <Link 
-            href="/" 
-            onClick={onCloseMobile}
-            className="flex items-center gap-3 overflow-hidden group outline-none"
-          >
-            <div className="w-10 h-10 bg-white border border-gray-200 rounded-xl flex items-center justify-center shadow-sm overflow-hidden shrink-0 group-hover:scale-105 transition-transform p-0.5">
-              <Image 
-                src="/assets/aistudio/download_98cde22c.jpg" 
-                alt="Mainetti IT Logo" 
-                width={36} 
-                height={36} 
-                className="object-contain w-full h-full rounded-lg"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-            {!isCollapsed && (
-              <div className="flex flex-col min-w-0">
-                <span className="text-base font-black text-gray-900 tracking-tight truncate leading-tight">
-                  {settings.companyName || "Mainetti IT"}
-                </span>
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#8b152d]">
-                  IT Portal
-                </span>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Link 
+              href="/" 
+              onClick={onCloseMobile}
+              className="flex items-center gap-3 overflow-hidden group outline-none min-w-0"
+            >
+              <div className="w-10 h-10 bg-white border border-gray-200 rounded-xl flex items-center justify-center shadow-sm overflow-hidden shrink-0 group-hover:scale-105 transition-transform p-0.5">
+                <Image 
+                  src="/assets/aistudio/download_98cde22c.jpg" 
+                  alt={`${settings.companyName || "Mainetti IT"} Logo`} 
+                  width={36} 
+                  height={36} 
+                  className="object-contain w-full h-full rounded-lg"
+                  referrerPolicy="no-referrer"
+                />
               </div>
+              {!isCollapsed && (
+                <div className="flex flex-col min-w-0">
+                  <span className="text-base font-black text-gray-900 tracking-tight truncate leading-tight">
+                    {settings.companyName || "Mainetti IT"}
+                  </span>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#8b152d] truncate">
+                    {settings.portalSubtitle || "IT Portal"}
+                  </span>
+                </div>
+              )}
+            </Link>
+            {!isCollapsed && (
+              <Link
+                href="/settings?tab=general"
+                onClick={onCloseMobile}
+                title="Customize Company Name"
+                className="p-1.5 text-gray-300 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg transition-colors shrink-0"
+              >
+                <Pencil size={13} />
+              </Link>
             )}
-          </Link>
+          </div>
 
           {/* Desktop Collapse / Expand Toggle Button */}
           <button 

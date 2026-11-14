@@ -25,6 +25,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
 
   useEffect(() => {
     const fetchDropdownData = async () => {
@@ -77,6 +78,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
         status: (data.status as string) || "Active",
         joiningDate: data.joiningDate ? new Date(data.joiningDate as string).toISOString() : new Date().toISOString(),
+        inactiveDate: data.status === "Inactive" ? (data.inactiveDate ? new Date(data.inactiveDate as string).toISOString() : (initialData?.inactiveDate || new Date().toISOString())) : null,
+        offboardingNote: data.status === "Inactive" ? ((data.offboardingNote as string)?.trim() || "") : "",
         updatedAt: serverTimestamp(),
       };
 
@@ -256,7 +259,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
             <select
               required
               name="status"
-              defaultValue={initialData?.status || "Active"}
+              value={statusValue}
+              onChange={(e) => setStatusValue(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
             >
               <option value="Active">Active Employee</option>
@@ -278,6 +282,30 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
             />
           </div>
         </div>
+
+        {statusValue === "Inactive" && (
+          <div className="md:col-span-2 p-4 bg-rose-50/70 border border-rose-200 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[10px] font-black text-rose-800 uppercase tracking-wider">Inactive / Leaving Date</label>
+              <input
+                name="inactiveDate"
+                type="date"
+                defaultValue={initialData?.inactiveDate ? new Date(initialData.inactiveDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}
+                className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl text-xs font-semibold text-gray-900 focus:ring-2 focus:ring-mainetti-800 outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-black text-rose-800 uppercase tracking-wider">Exit / Offboarding Note</label>
+              <input
+                name="offboardingNote"
+                type="text"
+                defaultValue={initialData?.offboardingNote || ""}
+                placeholder="e.g. Resigned — Laptop & ID returned"
+                className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl text-xs font-semibold text-gray-900 focus:ring-2 focus:ring-mainetti-800 outline-none"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-3 pt-3 border-t border-gray-100">

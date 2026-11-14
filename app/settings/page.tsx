@@ -34,13 +34,13 @@ import SisterConcernManagement from "@/components/SisterConcernManagement";
 import CategoryManagement from "@/components/CategoryManagement";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from "firebase/firestore";
+
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 function SettingsContent() {
-  const { refreshSettings } = useSettings();
+  const { settings: ctxSettings, updateSettings, refreshSettings } = useSettings();
   const { user, isAdmin } = useAuth();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") as any;
@@ -60,7 +60,9 @@ function SettingsContent() {
 
   const [settings, setSettings] = useState({
     companyName: "Mainetti IT",
-    currency: "USD",
+    portalSubtitle: "IT Portal",
+    divisionName: "Enterprise Technology & Infrastructure",
+    currency: "BDT",
     dateFormat: "MM/DD/YYYY",
     timezone: "UTC",
     emailNotifications: true,
@@ -76,6 +78,101 @@ function SettingsContent() {
   const [showClearModal, setShowClearModal] = useState(false);
   const [clearConfirmText, setClearConfirmText] = useState("");
   const [clearingDb, setClearingDb] = useState(false);
+
+  // Security Password Update State
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [securityMessage, setSecurityMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecurityMessage(null);
+
+    if (!user) {
+      setSecurityMessage({ type: "error", text: "You must be signed in to update credentials." });
+      return;
+    }
+    if (!currentPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) {
+      setSecurityMessage({ type: "error", text: "Please fill in current password, new password, and confirmation." });
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      setSecurityMessage({ type: "error", text: "New password must be at least 6 characters long." });
+      return;
+    }
+    if (newPassword.trim() !== confirmPassword.trim()) {
+      setSecurityMessage({ type: "error", text: "New password and confirmation do not match." });
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const targetUid = user.uid === "super_admin_ronju" ? "admin_super" : user.uid;
+      const userRef = doc(db, "users", targetUid);
+      const userSnap = await getDoc(userRef);
+
+      if (userSnap.exists()) {
+        const uData = userSnap.data();
+        const storedPass = uData.password;
+        if (!storedPass && !isAdmin) {
+          setSecurityMessage({
+            type: "error",
+            text: "Your account uses Google SSO. Update your password via your Google Account security settings.",
+          });
+          return;
+        }
+        const expectedPass = storedPass || "admin123456";
+        const isCurrentValid =
+          currentPassword.trim() === expectedPass ||
+          (targetUid === "admin_super" && expectedPass === "admin123456" && currentPassword.trim() === "mainetti@2026");
+
+        if (!isCurrentValid) {
+          setSecurityMessage({ type: "error", text: "Current password is incorrect." });
+          return;
+        }
+
+        await updateDoc(userRef, {
+          password: newPassword.trim(),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (isAdmin) {
+        if (currentPassword.trim() !== "admin123456" && currentPassword.trim() !== "mainetti@2026") {
+          setSecurityMessage({ type: "error", text: "Current password is incorrect." });
+          return;
+        }
+        await setDoc(doc(db, "users", "admin_super"), {
+          name: user.displayName || "Administrator",
+          username: "admin",
+          email: user.email || "ronjuahamed24@gmail.com",
+          role: "Admin",
+          status: "Active",
+          password: newPassword.trim(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      } else {
+        setSecurityMessage({
+          type: "error",
+          text: "No local password record found for this account. Contact Administrator in Users tab.",
+        });
+        return;
+      }
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setSecurityMessage({
+        type: "success",
+        text: "Security credentials updated! Use your new password on your next sign-in.",
+      });
+    } catch (err: any) {
+      setSecurityMessage({ type: "error", text: err?.message || "Failed to update security credentials." });
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
 
   const handleClearDatabase = async () => {
     if (!isAdmin) {
@@ -111,42 +208,41 @@ function SettingsContent() {
   };
 
   useEffect(() => {
-    const fetchSettings = async () => {
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      try {
-        const docRef = doc(db, "settings", "default");
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          const data = docSnap.data() as any;
-          if (data.companyName === "ITAM Pro" || !data.companyName) {
-            data.companyName = "Mainetti IT";
-          }
-          setSettings(data);
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.GET, "settings/default");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchSettings();
-  }, [user]);
+    setSettings((prev) => ({
+      ...prev,
+      companyName: ctxSettings.companyName || "Mainetti IT",
+      portalSubtitle: ctxSettings.portalSubtitle || "IT Portal",
+      divisionName: ctxSettings.divisionName || "Enterprise Technology & Infrastructure",
+      currency: ctxSettings.currency || "BDT",
+      dateFormat: ctxSettings.dateFormat || "MM/DD/YYYY",
+      timezone: ctxSettings.timezone || "UTC",
+      emailNotifications: ctxSettings.emailNotifications ?? true,
+      lowStockAlerts: ctxSettings.lowStockAlerts ?? true,
+      maintenanceMode: ctxSettings.maintenanceMode ?? false,
+      autoBackup: ctxSettings.autoBackup ?? true,
+    }));
+    setLoading(false);
+  }, [ctxSettings]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmedName = settings.companyName.trim() || "Mainetti IT";
     setSaving(true);
     setMessage(null);
     try {
-      const docRef = doc(db, "settings", "default");
-      await setDoc(docRef, {
-        ...settings,
-        updatedAt: new Date().toISOString()
+      await updateSettings({
+        companyName: trimmedName,
+        portalSubtitle: settings.portalSubtitle.trim() || "IT Portal",
+        divisionName: settings.divisionName.trim() || "Enterprise Technology & Infrastructure",
+        currency: settings.currency,
+        dateFormat: settings.dateFormat,
+        timezone: settings.timezone,
+        emailNotifications: settings.emailNotifications,
+        lowStockAlerts: settings.lowStockAlerts,
+        maintenanceMode: settings.maintenanceMode,
+        autoBackup: settings.autoBackup,
       });
-      setMessage({ type: "success", text: "Settings saved successfully!" });
-      await refreshSettings();
+      setMessage({ type: "success", text: `Company brand "${trimmedName}" & settings saved across the portal!` });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, "settings/default");
       setMessage({ type: "error", text: "An error occurred while saving." });
@@ -196,6 +292,19 @@ function SettingsContent() {
         </div>
       </div>
 
+      {message && (
+        <div
+          className={`p-4 rounded-2xl border flex items-center gap-3 text-sm font-bold ${
+            message.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-800"
+          }`}
+        >
+          {message.type === "success" ? <CheckCircle2 size={18} className="shrink-0" /> : <AlertCircle size={18} className="shrink-0" />}
+          <span>{message.text}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-8 space-y-8">
           {activeTab === "general" && (
@@ -203,35 +312,75 @@ function SettingsContent() {
               className="space-y-8"
             >
               <Card className="p-10 border-none shadow-sm bg-white rounded-[40px]">
-                <div className="flex items-center gap-4 mb-10">
+                <div className="flex items-center gap-4 mb-8">
                   <div className="p-4 bg-mainetti-50 text-mainetti-800 rounded-2xl shadow-sm">
                     <Building2 size={24} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Organization Details</h2>
-                    <p className="text-sm text-gray-400 font-bold">Basic information about your company.</p>
+                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Organization Details &amp; Branding</h2>
+                    <p className="text-sm text-gray-400 font-bold">Customize the portal company name, subtitle, and currency.</p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                  <div className="space-y-3">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Company Name</label>
+                {/* Live Brand Preview */}
+                <div className="mb-8 p-4 bg-gray-50 rounded-2xl border border-gray-200/70 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-mainetti-800 text-white font-black flex items-center justify-center text-sm shadow-xs">
+                      {(settings.companyName || "M").slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-base font-black text-gray-900 leading-tight">
+                        {settings.companyName || "Mainetti IT"}
+                      </p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
+                        {settings.portalSubtitle || "IT Portal"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-gray-500">
+                    Live Sidebar Preview
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Company / Brand Name *</label>
                     <input 
                       type="text"
                       value={settings.companyName}
                       onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
-                      className="w-full px-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all"
-                      placeholder="Enter company name"
+                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      placeholder="e.g. Mainetti IT or Your Company"
                     />
                   </div>
-                  <div className="space-y-3">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Portal Subtitle (Sidebar)</label>
+                    <input 
+                      type="text"
+                      value={settings.portalSubtitle}
+                      onChange={(e) => setSettings({ ...settings, portalSubtitle: e.target.value })}
+                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      placeholder="e.g. IT Portal"
+                    />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Division / Dashboard Tagline</label>
+                    <input 
+                      type="text"
+                      value={settings.divisionName}
+                      onChange={(e) => setSettings({ ...settings, divisionName: e.target.value })}
+                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-semibold focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      placeholder="e.g. Enterprise Technology & Infrastructure"
+                    />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Currency</label>
                     <div className="relative">
-                      <Banknote className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <Banknote className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                       <select 
                         value={settings.currency}
                         onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
-                        className="w-full pl-14 pr-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
+                        className="w-full pl-12 pr-6 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all appearance-none"
                       >
                         <option value="BDT">BDT - Bangladeshi Taka</option>
                         <option value="USD">USD - US Dollar</option>
@@ -367,21 +516,41 @@ function SettingsContent() {
               className="max-w-2xl mx-auto"
             >
               <Card className="p-10 border-none shadow-sm bg-white rounded-[40px]">
-                <div className="flex items-center gap-4 mb-10">
+                <div className="flex items-center gap-4 mb-8">
                   <div className="p-4 bg-red-50 text-red-600 rounded-2xl shadow-sm">
                     <Lock size={24} />
                   </div>
                   <div>
                     <h2 className="text-2xl font-black text-gray-900 tracking-tight">Security Center</h2>
-                    <p className="text-sm text-gray-400 font-bold">Update your credentials and security settings.</p>
+                    <p className="text-sm text-gray-400 font-bold">Update your portal login password and security credentials.</p>
                   </div>
                 </div>
 
-                <form className="space-y-8">
+                {securityMessage && (
+                  <div
+                    className={`mb-6 p-4 rounded-2xl border flex items-center gap-3 text-xs font-bold ${
+                      securityMessage.type === "success"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                        : "bg-red-50 border-red-200 text-red-800"
+                    }`}
+                  >
+                    {securityMessage.type === "success" ? (
+                      <CheckCircle2 size={16} className="shrink-0" />
+                    ) : (
+                      <AlertCircle size={16} className="shrink-0" />
+                    )}
+                    <span>{securityMessage.text}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleUpdatePassword} className="space-y-6">
                   <div className="space-y-3">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Current Password</label>
                     <input 
                       type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      required
                       className="w-full px-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-100 focus:border-mainetti-300 outline-none transition-all"
                       placeholder="••••••••"
                     />
@@ -390,20 +559,32 @@ function SettingsContent() {
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">New Password</label>
                     <input 
                       type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={6}
                       className="w-full px-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-100 focus:border-mainetti-300 outline-none transition-all"
-                      placeholder="••••••••"
+                      placeholder="Minimum 6 characters"
                     />
                   </div>
                   <div className="space-y-3">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Confirm New Password</label>
                     <input 
                       type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      minLength={6}
                       className="w-full px-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-100 focus:border-mainetti-300 outline-none transition-all"
-                      placeholder="••••••••"
+                      placeholder="Re-enter new password"
                     />
                   </div>
-                  <button className="w-full py-5 bg-mainetti-800 text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-xl shadow-mainetti-950/20 mt-4 cursor-pointer">
-                    Update Security Credentials
+                  <button 
+                    type="submit"
+                    disabled={updatingPassword}
+                    className="w-full py-5 bg-mainetti-800 text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-xl shadow-mainetti-950/20 mt-4 cursor-pointer disabled:opacity-50"
+                  >
+                    {updatingPassword ? "Updating Credentials..." : "Update Security Credentials"}
                   </button>
                 </form>
               </Card>
@@ -530,14 +711,22 @@ function SettingsContent() {
                   <Activity size={20} className="text-green-400" />
                 </div>
                 <div>
-                  <p className="text-sm font-black">System Health</p>
-                  <p className="text-xs text-gray-400 font-bold mt-1">All systems operational. Last backup 2h ago.</p>
+                  <p className="text-sm font-black">System Health &amp; Backups</p>
+                  <p className="text-xs text-gray-400 font-bold mt-1">
+                    Cloud Firestore real-time sync active.{" "}
+                    <a href="/api/database/export" className="text-emerald-300 underline hover:text-emerald-200">
+                      Download JSON Backup
+                    </a>
+                  </p>
                 </div>
               </div>
             </div>
-            <button className="w-full mt-8 py-4 bg-white/10 hover:bg-white/20 rounded-2xl text-sm font-black transition-all">
-              View Audit Logs
-            </button>
+            <Link
+              href="/audit"
+              className="w-full mt-8 py-4 bg-white/10 hover:bg-white/20 rounded-2xl text-sm font-black transition-all flex items-center justify-center"
+            >
+              View Physical Audit Logs
+            </Link>
           </Card>
 
           {/* Google Sheets Integration Card */}
@@ -573,7 +762,9 @@ function SettingsContent() {
                 {saving ? "Saving Changes..." : "Save All Settings"}
               </button>
               <p className="text-center text-[10px] font-black text-gray-400 uppercase tracking-widest mt-4">
-                Last saved: Today at 10:45 AM
+                {ctxSettings.updatedAt
+                  ? `Last saved: ${new Date(ctxSettings.updatedAt).toLocaleString()}`
+                  : "Synced with Cloud Firestore"}
               </p>
             </div>
           )}

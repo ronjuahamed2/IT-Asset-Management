@@ -249,6 +249,8 @@ function AssetScanContent() {
         return <Badge variant="info">In Stock / Available</Badge>;
       case "In Repair":
         return <Badge variant="warning">Under Repair</Badge>;
+      case "Damaged / Store":
+        return <Badge variant="danger">Damaged / In Store</Badge>;
       case "Archived":
         return <Badge variant="info">Archived</Badge>;
       default:
@@ -277,7 +279,7 @@ function AssetScanContent() {
         </Link>
         <div className="flex items-center gap-1.5 text-xs font-black text-mainetti-800">
           <Building2 size={16} />
-          <span>Mainetti IT Helpdesk</span>
+          <span>{settings.companyName || "Mainetti IT"} Helpdesk</span>
         </div>
       </div>
 

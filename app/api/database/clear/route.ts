@@ -15,6 +15,11 @@ const collectionsToClear = [
   "licenses",
   "support_logs",
   "asset_history",
+  "asset_audits",
+  "handover_slips",
+  "email_accounts",
+  "accessories",
+  "accessory_logs",
 ];
 
 const DEFAULT_SUPER_ADMIN = "ronjuahamed24@gmail.com";
@@ -76,7 +81,9 @@ export async function POST(req: NextRequest) {
     // Reset default settings
     await setDoc(doc(db, "settings", "default"), {
       companyName: "Mainetti IT",
-      currency: "USD",
+      portalSubtitle: "IT Portal",
+      divisionName: "Enterprise Technology & Infrastructure",
+      currency: "BDT",
       dateFormat: "MM/DD/YYYY",
       timezone: "UTC",
       emailNotifications: true,

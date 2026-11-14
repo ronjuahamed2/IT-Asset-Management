@@ -27,10 +27,11 @@ function toCsvString(headers: string[], rows: (string | number)[][]): string {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const target = searchParams.get("collection") || "assets";
+    const rawTarget = searchParams.get("collection") || "assets";
+    const target = rawTarget === "software" ? "licenses" : rawTarget;
     const format = searchParams.get("format") || "json";
 
-    const allowed = ["assets", "employees", "tickets", "departments", "locations", "software", "vendors"];
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories"];
     if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection. Allowed: ${allowed.join(", ")}` }, { status: 400 });
     }
@@ -83,6 +84,44 @@ export async function GET(req: NextRequest) {
           t.requesterEmail || "",
           t.assignedTo || "Unassigned",
         ]);
+      } else if (target === "licenses") {
+        headers = ["ID", "Software Name", "License Key", "Compliance", "Seats Used", "Max Seats", "Annual Cost", "Expiry Date"];
+        rows = items.map((l: any) => [
+          l.id,
+          l.name || "",
+          l.licenseKey || "",
+          l.complianceStatus || "Compliant",
+          Array.isArray(l.assignedUsers) ? l.assignedUsers.length : Number(l.installations || 0),
+          Number(l.maxInstallations || 0),
+          Number(l.cost || 0),
+          l.expiryDate || "",
+        ]);
+      } else if (target === "email_accounts") {
+        headers = ["ID", "Email", "Display Name", "Provider", "Status", "Duo MFA", "Signet Security", "FortiClient VPN", "Hardware Token"];
+        rows = items.map((m: any) => [
+          m.id,
+          m.email || "",
+          m.displayName || "",
+          m.provider || "",
+          m.accountStatus || "",
+          m.duoStatus || "",
+          m.signetStatus || "",
+          m.vpnStatus || "Not Enrolled",
+          m.hardwareTokenType || "None",
+        ]);
+      } else if (target === "accessories") {
+        headers = ["ID", "Item Name", "SKU", "Category", "Location", "Total Qty", "Issued Qty", "Available Qty", "Unit Cost"];
+        rows = items.map((x: any) => [
+          x.id,
+          x.name || "",
+          x.sku || "",
+          x.category || "",
+          x.location || "",
+          Number(x.totalQty || 0),
+          Number(x.issuedQty || 0),
+          Math.max(0, Number(x.totalQty || 0) - Number(x.issuedQty || 0)),
+          Number(x.unitCost || 0),
+        ]);
       } else {
         headers = ["ID", "Name"];
         rows = items.map((item: any) => [item.id, item.name || ""]);
@@ -92,7 +131,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(csvData, {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="mainetti_${target}.csv"`,
+          "Content-Disposition": `attachment; filename="itam_${target}.csv"`,
           "Access-Control-Allow-Origin": "*",
         },
       });
@@ -128,8 +167,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const allowed = ["assets", "employees", "tickets", "departments", "locations"];
-    if (!allowed.includes(targetCol)) {
+    const target = targetCol === "software" ? "licenses" : targetCol;
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories"];
+    if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection: ${targetCol}` }, { status: 400 });
     }
 
@@ -142,13 +182,13 @@ export async function POST(req: NextRequest) {
       cleanData.updatedAt = serverTimestamp();
       cleanData.syncSource = "Google Sheets Webhook";
 
-      await addDoc(collection(db, targetCol), cleanData);
+      await addDoc(collection(db, target), cleanData);
       insertedCount++;
     }
 
     return NextResponse.json({
       success: true,
-      message: `Successfully synchronized ${insertedCount} records into Firebase ${targetCol}`,
+      message: `Successfully synchronized ${insertedCount} records into Firebase ${target}`,
       insertedCount,
     });
   } catch (err: any) {

@@ -174,13 +174,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      // 1. Built-in Admin quick check
+      // 1. Check Firestore users collection by username or email first (supports updated passwords)
+      const usersRef = collection(db, "users");
+      const [byUsernameSnap, byEmailSnap] = await Promise.all([
+        getDocs(query(usersRef, where("username", "==", cleanId), limit(1))),
+        getDocs(query(usersRef, where("email", "==", cleanId), limit(1))),
+      ]);
+
+      const foundDoc = byUsernameSnap.docs[0] || byEmailSnap.docs[0];
+
+      if (foundDoc) {
+        const userData = foundDoc.data();
+
+        // Check status
+        if (userData.status === "Inactive") {
+          setAuthError("Your account has been deactivated. Please contact your system administrator.");
+          return false;
+        }
+
+        const storedPassword = userData.password || "admin123456";
+        const isBuiltInAdminAlias =
+          (cleanId === "admin" || cleanId === "admin@mainetti.com" || cleanId === DEFAULT_ADMIN_EMAIL) &&
+          foundDoc.id === "admin_super";
+
+        // Match stored password (or allow legacy fallback only if password wasn't changed from default)
+        const passwordMatches =
+          storedPassword === cleanPass ||
+          (isBuiltInAdminAlias && storedPassword === "admin123456" && cleanPass === "mainetti@2026");
+
+        if (!passwordMatches) {
+          setAuthError("Incorrect password. Please verify your credentials and try again.");
+          return false;
+        }
+
+        const isUserAdmin =
+          userData.role === "Admin" ||
+          (userData.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL ||
+          cleanId === "admin";
+        const sessionUser: CustomAppUser = {
+          uid: foundDoc.id,
+          email: userData.email || `${cleanId}@mainetti.com`,
+          displayName: userData.name || cleanId,
+          username: userData.username || cleanId,
+          role: userData.role || "User",
+          status: userData.status || "Active",
+        };
+
+        setUser(sessionUser);
+        setIsAdmin(isUserAdmin);
+        setIsAuthorized(true);
+
+        if (typeof window !== "undefined") {
+          localStorage.setItem("mainetti_auth_session", JSON.stringify(sessionUser));
+        }
+
+        return true;
+      }
+
+      // 2. Fallback built-in Admin check only if admin_super doc does not exist yet
       if (
         (cleanId === "admin" || cleanId === "admin@mainetti.com" || cleanId === DEFAULT_ADMIN_EMAIL) &&
         (cleanPass === "admin123456" || cleanPass === "mainetti@2026")
       ) {
         const adminSession: CustomAppUser = {
-          uid: "super_admin_ronju",
+          uid: "admin_super",
           email: DEFAULT_ADMIN_EMAIL,
           displayName: "Ronju Ahamed (Admin)",
           username: "admin",
@@ -196,55 +253,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
-      // 2. Query Firestore users collection by username or email
-      const usersRef = collection(db, "users");
-      const [byUsernameSnap, byEmailSnap] = await Promise.all([
-        getDocs(query(usersRef, where("username", "==", cleanId), limit(1))),
-        getDocs(query(usersRef, where("email", "==", cleanId), limit(1))),
-      ]);
-
-      const foundDoc = byUsernameSnap.docs[0] || byEmailSnap.docs[0];
-
-      if (!foundDoc) {
-        setAuthError("Account not found. Please contact Administrator to create your username & password.");
-        return false;
-      }
-
-      const userData = foundDoc.data();
-
-      // Check status
-      if (userData.status === "Inactive") {
-        setAuthError("Your account has been deactivated. Please contact your system administrator.");
-        return false;
-      }
-
-      // Check password
-      const storedPassword = userData.password || "admin123456";
-      if (storedPassword !== cleanPass) {
-        setAuthError("Incorrect password. Please verify your credentials and try again.");
-        return false;
-      }
-
-      // Successful login
-      const isUserAdmin = userData.role === "Admin" || (userData.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL || cleanId === "admin";
-      const sessionUser: CustomAppUser = {
-        uid: foundDoc.id,
-        email: userData.email || `${cleanId}@mainetti.com`,
-        displayName: userData.name || cleanId,
-        username: userData.username || cleanId,
-        role: userData.role || "User",
-        status: userData.status || "Active",
-      };
-
-      setUser(sessionUser);
-      setIsAdmin(isUserAdmin);
-      setIsAuthorized(true);
-
-      if (typeof window !== "undefined") {
-        localStorage.setItem("mainetti_auth_session", JSON.stringify(sessionUser));
-      }
-
-      return true;
+      setAuthError("Account not found. Please contact Administrator to create your username & password.");
+      return false;
     } catch (err: any) {
       console.error("Credentials login error:", err);
       setAuthError(err?.message || "Failed to log in. Please try again.");

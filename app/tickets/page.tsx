@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { 
   Ticket, 
   Plus, 
@@ -155,7 +156,9 @@ const COMMON_ISSUE_PRESETS = [
   }
 ];
 
-export default function TicketingSystemPage() {
+function TicketingSystemContent() {
+  const searchParams = useSearchParams();
+  const assetIdParam = searchParams.get("assetId");
   const { formatDate, settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user, isAdmin } = useAuth();
   
@@ -163,6 +166,8 @@ export default function TicketingSystemPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exportBanner, setExportBanner] = useState<string | null>(null);
+  const handledAssetParamRef = useRef<string | null>(null);
   
   // Search & Filter state
   const [search, setSearch] = useState("");
@@ -191,6 +196,7 @@ export default function TicketingSystemPage() {
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [autoPopulatedNotice, setAutoPopulatedNotice] = useState<string | null>(null);
 
+  const brandName = settings.companyName || "Mainetti IT";
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   const [newTicketForm, setNewTicketForm] = useState({
@@ -259,6 +265,44 @@ export default function TicketingSystemPage() {
       unsubscribeEmployees();
     };
   }, [user]);
+
+  // Auto-open Create Ticket modal when navigated via QR scan (/tickets?assetId=...)
+  useEffect(() => {
+    if (!assetIdParam || assets.length === 0) return;
+    if (handledAssetParamRef.current === assetIdParam) return;
+    const selectedAsset = assets.find(a => a.id === assetIdParam);
+    if (!selectedAsset) return;
+
+    handledAssetParamRef.current = assetIdParam;
+    const assetCompany = selectedAsset.sisterConcern || defaultCompany;
+    const enrolledEmp =
+      selectedAsset.employee ||
+      (selectedAsset.employeeId ? employees.find(e => e.id === selectedAsset.employeeId) : null);
+
+    if (enrolledEmp && enrolledEmp.name) {
+      setNewTicketForm(prev => ({
+        ...prev,
+        assetId: selectedAsset.id,
+        requesterName: enrolledEmp.name,
+        requesterEmail: enrolledEmp.email || prev.requesterEmail,
+        requesterDepartment: (enrolledEmp as any).department || prev.requesterDepartment || "",
+        sisterConcern: assetCompany,
+      }));
+      setAutoPopulatedNotice(
+        `Scanned device detected: ${selectedAsset.name} (${selectedAsset.serialNumber}) — enrolled to ${enrolledEmp.name}.`
+      );
+    } else {
+      setNewTicketForm(prev => ({
+        ...prev,
+        assetId: selectedAsset.id,
+        sisterConcern: assetCompany,
+      }));
+      setAutoPopulatedNotice(
+        `Scanned device selected: ${selectedAsset.name} (${selectedAsset.serialNumber}) — currently unassigned.`
+      );
+    }
+    setIsCreateModalOpen(true);
+  }, [assetIdParam, assets, employees, defaultCompany]);
 
   // Realtime comments subscription when activeTicket changes
   useEffect(() => {
@@ -542,9 +586,10 @@ export default function TicketingSystemPage() {
   // Export tickets CSV
   const handleExportTicketsCSV = () => {
     if (filteredTickets.length === 0) {
-      alert("No tickets to export.");
+      setExportBanner("No tickets available to export for the current filters.");
       return;
     }
+    setExportBanner(null);
 
     const headers = [
       "Ticket Number",
@@ -577,8 +622,9 @@ export default function TicketingSystemPage() {
     const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
+    const brandSlug = brandName.replace(/[^a-zA-Z0-9]/g, "_");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Mainetti_Tickets_Report_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `${brandSlug}_Tickets_Report_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -647,7 +693,7 @@ export default function TicketingSystemPage() {
         
         <div className="relative z-10 space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 border border-white/20 rounded-full text-xs font-semibold text-rose-100 backdrop-blur-md">
-            <Sparkles size={14} /> Mainetti Enterprise IT Service Desk
+            <Sparkles size={14} /> {brandName} Service Desk
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Support Tickets & Service Desk</h1>
           <p className="text-rose-100/90 text-xs sm:text-sm max-w-xl font-medium">
@@ -675,6 +721,22 @@ export default function TicketingSystemPage() {
           </button>
         </div>
       </div>
+
+      {exportBanner && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-3 text-xs font-bold text-amber-800">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+            <span>{exportBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportBanner(null)}
+            className="p-1 text-amber-700 hover:bg-amber-100 rounded-lg cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
@@ -1510,5 +1572,17 @@ export default function TicketingSystemPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+export default function TicketingSystemPage() {
+  return (
+    <Suspense fallback={
+      <div className="py-20 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-mainetti-800" />
+      </div>
+    }>
+      <TicketingSystemContent />
+    </Suspense>
   );
 }

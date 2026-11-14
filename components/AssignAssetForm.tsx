@@ -38,6 +38,7 @@ interface Employee {
   employeeId?: string;
   sisterConcern?: string;
   designation?: string;
+  status?: string;
 }
 
 interface AssignAssetFormProps {
@@ -57,6 +58,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterByCompanyOnly, setFilterByCompanyOnly] = useState(true);
+  const [hideInactive, setHideInactive] = useState(true);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
@@ -95,8 +97,11 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
   const assetCompany = asset?.sisterConcern || defaultCompany;
 
-  // Filter employees according to company toggle and search
+  // Filter employees according to company toggle, active status, and search
   const filteredEmployees = employees.filter(emp => {
+    if (hideInactive && emp.status === "Inactive") {
+      return false;
+    }
     const empCompany = emp.sisterConcern || defaultCompany;
     if (filterByCompanyOnly && empCompany !== assetCompany) {
       return false;
@@ -300,22 +305,31 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
       {/* Filter and Search Bar */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
             Select Employee to Assign
           </label>
-          <button
-            type="button"
-            onClick={() => setFilterByCompanyOnly(!filterByCompanyOnly)}
-            className="text-[11px] font-bold text-mainetti-800 hover:text-mainetti-950 flex items-center gap-1 cursor-pointer"
-          >
-            <Filter size={12} />
-            <span>
-              {filterByCompanyOnly
-                ? `Showing only "${assetCompany}" staff`
-                : "Showing staff from ALL companies"}
-            </span>
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setHideInactive(!hideInactive)}
+              className="text-[11px] font-bold text-gray-500 hover:text-gray-800 cursor-pointer"
+            >
+              {hideInactive ? "Show Inactive" : "Hide Inactive"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterByCompanyOnly(!filterByCompanyOnly)}
+              className="text-[11px] font-bold text-mainetti-800 hover:text-mainetti-950 flex items-center gap-1 cursor-pointer"
+            >
+              <Filter size={12} />
+              <span>
+                {filterByCompanyOnly
+                  ? `Showing "${assetCompany}" staff`
+                  : "Showing ALL companies"}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="relative">
@@ -369,6 +383,11 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-xs font-bold text-gray-900 truncate">{emp.name}</p>
                     <span className="text-[10px] text-gray-400 font-mono">({emp.employeeId || "Staff"})</span>
+                    {emp.status === "Inactive" && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
+                        Inactive
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-gray-500 mt-0.5">
                     <span>{emp.department}</span>

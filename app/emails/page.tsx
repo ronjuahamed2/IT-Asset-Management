@@ -1,0 +1,1337 @@
+"use client";
+
+import { useState, useEffect, useMemo } from "react";
+import {
+  MailCheck,
+  Plus,
+  Search,
+  ShieldCheck,
+  ShieldAlert,
+  SmartphoneNfc,
+  AlertTriangle,
+  Users,
+  Laptop,
+  Edit,
+  Trash2,
+  Download,
+  FileSpreadsheet,
+  RefreshCw,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Building2,
+  UserX,
+  Lock,
+  GlobeLock,
+  KeyRound,
+} from "lucide-react";
+import Card from "@/components/Card";
+import Modal from "@/components/Modal";
+import EmailSecurityBulkModal from "@/components/EmailSecurityBulkModal";
+import { useSettings } from "@/context/SettingsContext";
+import { useAuth } from "@/context/AuthContext";
+import {
+  collection,
+  onSnapshot,
+  query,
+  orderBy,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  writeBatch,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
+import { cn } from "@/lib/utils";
+
+interface EmailAccount {
+  id: string;
+  email: string;
+  displayName?: string;
+  accountType: string;
+  provider: string;
+  licensePlan?: string;
+  monthlyCost?: number;
+  quotaGB?: number;
+  accountStatus: string;
+  sisterConcern?: string;
+  employeeId?: string | null;
+  employeeName?: string | null;
+  employeeStatus?: string | null;
+  department?: string | null;
+  linkedAssetId?: string | null;
+  linkedAssetName?: string | null;
+  duoStatus: string;
+  duoMethod?: string;
+  duoDevice?: string;
+  duoLastSync?: string;
+  hardwareTokenType?: string;
+  hardwareTokenSerial?: string;
+  signetStatus: string;
+  signetPolicy?: string;
+  signetLastCheck?: string;
+  vpnStatus?: string;
+  vpnClient?: string;
+  vpnProfile?: string;
+  notes?: string;
+}
+
+type FilterTab =
+  | "all"
+  | "vpn_enrolled"
+  | "hardware_tokens"
+  | "missing_duo"
+  | "missing_signet"
+  | "offboarded"
+  | "shared";
+
+const emptyForm = {
+  email: "",
+  displayName: "",
+  accountType: "User Mailbox",
+  provider: "Microsoft 365",
+  licensePlan: "M365 Business Standard",
+  monthlyCost: "12",
+  quotaGB: "50",
+  accountStatus: "Active",
+  sisterConcern: "",
+  employeeId: "",
+  linkedAssetId: "",
+  duoStatus: "Enrolled",
+  duoMethod: "Duo Push App",
+  duoDevice: "",
+  duoLastSync: new Date().toISOString().split("T")[0],
+  hardwareTokenType: "None",
+  hardwareTokenSerial: "",
+  signetStatus: "Protected",
+  signetPolicy: "Corporate Standard Policy",
+  signetLastCheck: new Date().toISOString().split("T")[0],
+  vpnStatus: "Not Enrolled",
+  vpnClient: "FortiClient SSO VPN",
+  vpnProfile: "Corporate SSO Tunnel",
+  notes: "",
+};
+
+export default function EmailSecurityInventory() {
+  const { settings, formatCurrency, activeSisterConcern, setActiveSisterConcern } = useSettings();
+  const { user } = useAuth();
+
+  const [accounts, setAccounts] = useState<EmailAccount[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [assets, setAssets] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+
+  // Modal & Form State
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<EmailAccount | null>(null);
+  const [formData, setFormData] = useState(emptyForm);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Bulk Importer & Auto-link
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
+  const [isAutoLinking, setIsAutoLinking] = useState(false);
+
+  // Delete confirmation & banners
+  const [deletingAccount, setDeletingAccount] = useState<EmailAccount | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const defaultCompany =
+    settings.sisterConcerns?.[0]?.name ||
+    settings.companyName ||
+    "Mainetti Bangladesh Ltd.";
+
+  useEffect(() => {
+    const qEmails = query(collection(db, "email_accounts"), orderBy("updatedAt", "desc"));
+    const unsubEmails = onSnapshot(
+      qEmails,
+      (snap) => {
+        setAccounts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as EmailAccount)));
+        setLoading(false);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, "email_accounts");
+        setLoading(false);
+      }
+    );
+
+    const unsubEmployees = onSnapshot(collection(db, "employees"), (snap) => {
+      setEmployees(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+
+    const unsubAssets = onSnapshot(collection(db, "assets"), (snap) => {
+      setAssets(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+
+    return () => {
+      unsubEmails();
+      unsubEmployees();
+      unsubAssets();
+    };
+  }, []);
+
+  // Resolve live employee status & linked asset
+  const enrichedAccounts = useMemo(() => {
+    const empMap = new Map(employees.map((e) => [e.id, e]));
+    const empByEmail = new Map(
+      employees
+        .filter((e) => e.email)
+        .map((e) => [e.email.toLowerCase().trim(), e])
+    );
+    const assetMap = new Map(assets.map((a) => [a.id, a]));
+
+    return accounts.map((acc) => {
+      const emp =
+        (acc.employeeId && empMap.get(acc.employeeId)) ||
+        empByEmail.get((acc.email || "").toLowerCase().trim());
+      const liveAsset = acc.linkedAssetId ? assetMap.get(acc.linkedAssetId) : null;
+
+      const resolvedEmpStatus = emp?.status || acc.employeeStatus || null;
+      const isOffboarded =
+        resolvedEmpStatus === "Inactive" || resolvedEmpStatus === "Terminated";
+      const isOffboardedWaste =
+        isOffboarded && (acc.accountStatus === "Active" || acc.vpnStatus === "Enrolled");
+
+      const isDuoMissing =
+        acc.accountStatus === "Active" &&
+        acc.accountType === "User Mailbox" &&
+        acc.duoStatus !== "Enrolled";
+
+      const isSignetMissing =
+        acc.accountStatus === "Active" &&
+        acc.accountType === "User Mailbox" &&
+        acc.signetStatus !== "Protected";
+
+      const hasHardwareToken =
+        !!acc.hardwareTokenType && acc.hardwareTokenType !== "None";
+
+      return {
+        ...acc,
+        vpnStatus: acc.vpnStatus || "Not Enrolled",
+        vpnClient: acc.vpnClient || "FortiClient SSO VPN",
+        hardwareTokenType: acc.hardwareTokenType || "None",
+        resolvedEmployeeName: emp?.name || acc.employeeName || null,
+        resolvedEmployeeStatus: resolvedEmpStatus,
+        resolvedDepartment: emp?.department || acc.department || null,
+        resolvedAssetLabel: liveAsset
+          ? `${liveAsset.name} (${liveAsset.serialNumber})`
+          : acc.linkedAssetName || null,
+        isOffboardedWaste,
+        isDuoMissing,
+        isSignetMissing,
+        hasHardwareToken,
+      };
+    });
+  }, [accounts, employees, assets]);
+
+  const scopedAccounts = useMemo(() => {
+    return enrichedAccounts.filter((acc) => {
+      const comp = acc.sisterConcern || defaultCompany;
+      return activeSisterConcern === "All" || comp === activeSisterConcern;
+    });
+  }, [enrichedAccounts, activeSisterConcern, defaultCompany]);
+
+  const filteredAccounts = useMemo(() => {
+    return scopedAccounts.filter((acc) => {
+      if (activeTab === "vpn_enrolled" && acc.vpnStatus !== "Enrolled") return false;
+      if (activeTab === "hardware_tokens" && !acc.hasHardwareToken) return false;
+      if (activeTab === "missing_duo" && !acc.isDuoMissing) return false;
+      if (activeTab === "missing_signet" && !acc.isSignetMissing) return false;
+      if (activeTab === "offboarded" && !acc.isOffboardedWaste) return false;
+      if (activeTab === "shared" && acc.accountType === "User Mailbox") return false;
+
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return (
+          acc.email?.toLowerCase().includes(q) ||
+          acc.displayName?.toLowerCase().includes(q) ||
+          acc.resolvedEmployeeName?.toLowerCase().includes(q) ||
+          acc.duoDevice?.toLowerCase().includes(q) ||
+          acc.hardwareTokenType?.toLowerCase().includes(q) ||
+          acc.hardwareTokenSerial?.toLowerCase().includes(q) ||
+          acc.vpnProfile?.toLowerCase().includes(q) ||
+          acc.signetPolicy?.toLowerCase().includes(q) ||
+          acc.resolvedAssetLabel?.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [scopedAccounts, activeTab, search]);
+
+  // Metrics
+  const metrics = useMemo(() => {
+    const activeUserMailboxes = scopedAccounts.filter(
+      (a) => a.accountStatus === "Active" && a.accountType === "User Mailbox"
+    );
+    const duoEnrolled = activeUserMailboxes.filter((a) => a.duoStatus === "Enrolled").length;
+    const signetProtected = activeUserMailboxes.filter((a) => a.signetStatus === "Protected").length;
+    const vpnEnrolledCount = scopedAccounts.filter((a) => a.vpnStatus === "Enrolled").length;
+    const hardwareTokenCount = scopedAccounts.filter((a) => a.hasHardwareToken).length;
+    const missingDuoCount = scopedAccounts.filter((a) => a.isDuoMissing).length;
+    const missingSignetCount = scopedAccounts.filter((a) => a.isSignetMissing).length;
+    const offboardedCount = scopedAccounts.filter((a) => a.isOffboardedWaste).length;
+    const monthlySpend = scopedAccounts
+      .filter((a) => a.accountStatus === "Active")
+      .reduce((sum, a) => sum + (Number(a.monthlyCost) || 0), 0);
+
+    const duoPct =
+      activeUserMailboxes.length > 0
+        ? Math.round((duoEnrolled / activeUserMailboxes.length) * 100)
+        : 0;
+    const signetPct =
+      activeUserMailboxes.length > 0
+        ? Math.round((signetProtected / activeUserMailboxes.length) * 100)
+        : 0;
+
+    return {
+      total: scopedAccounts.length,
+      activeUserCount: activeUserMailboxes.length,
+      duoEnrolled,
+      duoPct,
+      signetProtected,
+      signetPct,
+      vpnEnrolledCount,
+      hardwareTokenCount,
+      missingDuoCount,
+      missingSignetCount,
+      offboardedCount,
+      monthlySpend,
+    };
+  }, [scopedAccounts]);
+
+  const openAddModal = () => {
+    setEditingAccount(null);
+    setFormData({
+      ...emptyForm,
+      sisterConcern: activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany,
+    });
+    setIsFormOpen(true);
+  };
+
+  const openEditModal = (acc: EmailAccount) => {
+    setEditingAccount(acc);
+    setFormData({
+      email: acc.email || "",
+      displayName: acc.displayName || "",
+      accountType: acc.accountType || "User Mailbox",
+      provider: acc.provider || "Microsoft 365",
+      licensePlan: acc.licensePlan || "",
+      monthlyCost: String(acc.monthlyCost ?? "0"),
+      quotaGB: String(acc.quotaGB ?? "50"),
+      accountStatus: acc.accountStatus || "Active",
+      sisterConcern: acc.sisterConcern || defaultCompany,
+      employeeId: acc.employeeId || "",
+      linkedAssetId: acc.linkedAssetId || "",
+      duoStatus: acc.duoStatus || "Not Enrolled",
+      duoMethod: acc.duoMethod || "Duo Push App",
+      duoDevice: acc.duoDevice || "",
+      duoLastSync: acc.duoLastSync || new Date().toISOString().split("T")[0],
+      hardwareTokenType: acc.hardwareTokenType || "None",
+      hardwareTokenSerial: acc.hardwareTokenSerial || "",
+      signetStatus: acc.signetStatus || "Unprotected",
+      signetPolicy: acc.signetPolicy || "",
+      signetLastCheck: acc.signetLastCheck || new Date().toISOString().split("T")[0],
+      vpnStatus: acc.vpnStatus || "Not Enrolled",
+      vpnClient: acc.vpnClient || "FortiClient SSO VPN",
+      vpnProfile: acc.vpnProfile || "Corporate SSO Tunnel",
+      notes: acc.notes || "",
+    });
+    setIsFormOpen(true);
+  };
+
+  const handleEmployeeSelect = (empId: string) => {
+    const emp = employees.find((e) => e.id === empId);
+    const empAsset = emp
+      ? assets.find(
+          (a) =>
+            a.employeeId === emp.id ||
+            a.employee?.email?.toLowerCase() === emp.email?.toLowerCase()
+        )
+      : null;
+
+    setFormData((prev) => ({
+      ...prev,
+      employeeId: empId,
+      email: prev.email || emp?.email || "",
+      displayName: prev.displayName || emp?.name || "",
+      sisterConcern: emp?.sisterConcern || prev.sisterConcern,
+      linkedAssetId: empAsset?.id || prev.linkedAssetId,
+    }));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.email.trim()) return;
+    setIsSaving(true);
+    setBanner(null);
+
+    try {
+      const emp = employees.find((em) => em.id === formData.employeeId);
+      const asset = assets.find((as) => as.id === formData.linkedAssetId);
+
+      const payload = {
+        email: formData.email.trim().toLowerCase(),
+        displayName: formData.displayName.trim() || emp?.name || formData.email.split("@")[0],
+        accountType: formData.accountType,
+        provider: formData.provider,
+        licensePlan: formData.licensePlan.trim(),
+        monthlyCost: Number(formData.monthlyCost) || 0,
+        quotaGB: Number(formData.quotaGB) || 50,
+        accountStatus: formData.accountStatus,
+        sisterConcern: formData.sisterConcern || defaultCompany,
+        employeeId: emp?.id || null,
+        employeeName: emp?.name || null,
+        employeeStatus: emp?.status || null,
+        department: emp?.department || null,
+        linkedAssetId: asset?.id || null,
+        linkedAssetName: asset ? `${asset.name} (${asset.serialNumber})` : null,
+        duoStatus: formData.duoStatus,
+        duoMethod: formData.duoMethod,
+        duoDevice: formData.duoDevice.trim(),
+        duoLastSync: formData.duoLastSync,
+        hardwareTokenType: formData.hardwareTokenType,
+        hardwareTokenSerial: formData.hardwareTokenSerial.trim(),
+        signetStatus: formData.signetStatus,
+        signetPolicy: formData.signetPolicy.trim(),
+        signetLastCheck: formData.signetLastCheck,
+        vpnStatus: formData.vpnStatus,
+        vpnClient: formData.vpnClient.trim() || "FortiClient SSO VPN",
+        vpnProfile: formData.vpnProfile.trim(),
+        notes: formData.notes.trim(),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (editingAccount) {
+        await updateDoc(doc(db, "email_accounts", editingAccount.id), payload);
+        setBanner({ type: "success", text: `Updated ${payload.email}` });
+      } else {
+        await addDoc(collection(db, "email_accounts"), {
+          ...payload,
+          createdAt: serverTimestamp(),
+          createdBy: user?.email || "Admin",
+        });
+        setBanner({ type: "success", text: `Added ${payload.email} to inventory.` });
+      }
+
+      setIsFormOpen(false);
+    } catch (err: any) {
+      setBanner({ type: "error", text: err?.message || "Failed to save account." });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleAutoLinkStaffAndAssets = async () => {
+    setIsAutoLinking(true);
+    setBanner(null);
+    try {
+      const empByEmail = new Map(
+        employees
+          .filter((e) => e.email)
+          .map((e) => [e.email.toLowerCase().trim(), e])
+      );
+      const batch = writeBatch(db);
+      let linkedCount = 0;
+
+      accounts.forEach((acc) => {
+        const key = (acc.email || "").toLowerCase().trim();
+        const emp = empByEmail.get(key);
+        if (!emp) return;
+
+        const empAsset = assets.find(
+          (a) =>
+            a.employeeId === emp.id ||
+            a.employee?.email?.toLowerCase().trim() === key
+        );
+
+        const needsUpdate =
+          acc.employeeId !== emp.id ||
+          acc.employeeStatus !== emp.status ||
+          (empAsset && acc.linkedAssetId !== empAsset.id);
+
+        if (needsUpdate) {
+          batch.update(doc(db, "email_accounts", acc.id), {
+            employeeId: emp.id,
+            employeeName: emp.name,
+            employeeStatus: emp.status,
+            department: emp.department || null,
+            sisterConcern: emp.sisterConcern || acc.sisterConcern || defaultCompany,
+            linkedAssetId: empAsset?.id || acc.linkedAssetId || null,
+            linkedAssetName: empAsset
+              ? `${empAsset.name} (${empAsset.serialNumber})`
+              : acc.linkedAssetName || null,
+            updatedAt: serverTimestamp(),
+          });
+          linkedCount++;
+        }
+      });
+
+      if (linkedCount > 0) {
+        await batch.commit();
+        setBanner({
+          type: "success",
+          text: `Auto-linked ${linkedCount} email accounts with matching Employees & Hardware Assets.`,
+        });
+      } else {
+        setBanner({
+          type: "success",
+          text: "All matching email accounts are already synchronized with Employees & Hardware Assets.",
+        });
+      }
+    } catch (err: any) {
+      setBanner({ type: "error", text: err?.message || "Auto-link failed." });
+    } finally {
+      setIsAutoLinking(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingAccount) return;
+    setIsDeleting(true);
+    try {
+      await deleteDoc(doc(db, "email_accounts", deletingAccount.id));
+      setDeletingAccount(null);
+      setBanner({ type: "success", text: `Removed ${deletingAccount.email}` });
+    } catch (err: any) {
+      setBanner({ type: "error", text: err?.message || "Delete failed." });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "Email",
+      "Display Name",
+      "Type",
+      "Provider",
+      "Plan",
+      "Monthly Cost",
+      "Status",
+      "Assigned Staff",
+      "Staff Status",
+      "Linked Hardware",
+      "Duo MFA Status",
+      "Duo Method",
+      "Duo Device",
+      "Hardware Token Type",
+      "Hardware Token Serial",
+      "Signet Security",
+      "Signet Policy",
+      "FortiClient VPN Status",
+      "VPN Client",
+      "VPN Profile",
+      "Sister Concern",
+    ];
+    const rows = filteredAccounts.map((a) => [
+      a.email,
+      a.displayName || "",
+      a.accountType,
+      a.provider,
+      a.licensePlan || "",
+      a.monthlyCost ?? 0,
+      a.accountStatus,
+      a.resolvedEmployeeName || "Unassigned",
+      a.resolvedEmployeeStatus || "N/A",
+      a.resolvedAssetLabel || "None",
+      a.duoStatus,
+      a.duoMethod || "",
+      a.duoDevice || "",
+      a.hardwareTokenType || "None",
+      a.hardwareTokenSerial || "",
+      a.signetStatus,
+      a.signetPolicy || "",
+      a.vpnStatus || "Not Enrolled",
+      a.vpnClient || "FortiClient SSO VPN",
+      a.vpnProfile || "",
+      a.sisterConcern || defaultCompany,
+    ]);
+
+    const csv = [headers, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `Mainetti_Email_Duo_Signet_VPN_${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+              Email &amp; Security Inventory
+            </h2>
+            <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-1 rounded-full">
+              Duo MFA • YubiKey • Signet • FortiClient SSO VPN
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-gray-500 font-bold mt-1">
+            Track corporate email mailboxes, Cisco Duo / YubiKey hardware tokens, Signet Security, and FortiClient SSO VPN enrollment.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleAutoLinkStaffAndAssets}
+            disabled={isAutoLinking}
+            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:border-mainetti-300 text-gray-700 hover:text-mainetti-800 rounded-2xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={isAutoLinking ? "animate-spin" : ""} />
+            <span>{isAutoLinking ? "Linking..." : "Auto-Link Staff & Assets"}</span>
+          </button>
+
+          <button
+            onClick={() => setIsBulkOpen(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-2xl text-xs font-bold transition-all cursor-pointer"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Import / Merge CSV</span>
+          </button>
+
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition-all cursor-pointer"
+          >
+            <Download size={15} />
+            <span>Export CSV</span>
+          </button>
+
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 cursor-pointer"
+          >
+            <Plus size={16} />
+            <span>Add Email</span>
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={cn(
+            "p-3.5 rounded-2xl border flex items-center justify-between text-xs font-bold",
+            banner.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-700"
+          )}
+        >
+          <div className="flex items-center gap-2">
+            {banner.type === "success" ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            <span>{banner.text}</span>
+          </div>
+          <button onClick={() => setBanner(null)} className="text-current opacity-70 hover:opacity-100 cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="p-2.5 bg-mainetti-50 text-mainetti-800 rounded-2xl">
+              <MailCheck size={20} />
+            </div>
+            <span className="text-[10px] font-black text-gray-500 bg-gray-100 px-2 py-0.5 rounded-xl">
+              {formatCurrency(metrics.monthlySpend)} / mo
+            </span>
+          </div>
+          <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
+            Email Accounts
+          </p>
+          <p className="text-3xl font-black text-gray-900">{metrics.total}</p>
+        </Card>
+
+        <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-2xl">
+              <SmartphoneNfc size={20} />
+            </div>
+            <span
+              className={cn(
+                "text-[10px] font-black px-2 py-0.5 rounded-xl",
+                metrics.duoPct === 100
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-700"
+              )}
+            >
+              {metrics.duoPct}% MFA
+            </span>
+          </div>
+          <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
+            Duo Enrolled
+          </p>
+          <p className="text-3xl font-black text-gray-900">
+            {metrics.duoEnrolled}{" "}
+            <span className="text-xs font-bold text-gray-400">/ {metrics.activeUserCount}</span>
+          </p>
+        </Card>
+
+        <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="p-2.5 bg-sky-50 text-sky-600 rounded-2xl">
+              <GlobeLock size={20} />
+            </div>
+            <span className="text-[10px] font-black text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-xl">
+              {metrics.hardwareTokenCount} HW Tokens
+            </span>
+          </div>
+          <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
+            FortiClient VPN
+          </p>
+          <p className="text-3xl font-black text-gray-900">{metrics.vpnEnrolledCount}</p>
+        </Card>
+
+        <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="p-2.5 bg-purple-50 text-purple-600 rounded-2xl">
+              <ShieldCheck size={20} />
+            </div>
+            <span
+              className={cn(
+                "text-[10px] font-black px-2 py-0.5 rounded-xl",
+                metrics.signetPct === 100
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-purple-50 text-purple-700"
+              )}
+            >
+              {metrics.signetPct}% Covered
+            </span>
+          </div>
+          <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
+            Signet Security
+          </p>
+          <p className="text-3xl font-black text-gray-900">
+            {metrics.signetProtected}{" "}
+            <span className="text-xs font-bold text-gray-400">/ {metrics.activeUserCount}</span>
+          </p>
+        </Card>
+
+        <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div
+              className={cn(
+                "p-2.5 rounded-2xl",
+                metrics.missingDuoCount + metrics.missingSignetCount + metrics.offboardedCount > 0
+                  ? "bg-rose-50 text-rose-600"
+                  : "bg-emerald-50 text-emerald-600"
+              )}
+            >
+              <ShieldAlert size={20} />
+            </div>
+            <span className="text-[10px] font-black text-rose-700 bg-rose-50 px-2 py-0.5 rounded-xl">
+              {metrics.offboardedCount} Offboarded
+            </span>
+          </div>
+          <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
+            Gap Alerts
+          </p>
+          <p className="text-3xl font-black text-gray-900">
+            {metrics.missingDuoCount + metrics.missingSignetCount + metrics.offboardedCount}
+          </p>
+        </Card>
+      </div>
+
+      {/* Filters & Search Bar */}
+      <Card className="p-5 border-none shadow-sm bg-white rounded-3xl space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "all", label: `All (${scopedAccounts.length})` },
+              { id: "vpn_enrolled", label: `VPN Enrolled (${metrics.vpnEnrolledCount})` },
+              { id: "hardware_tokens", label: `YubiKey / HW Tokens (${metrics.hardwareTokenCount})` },
+              { id: "missing_duo", label: `Missing Duo (${metrics.missingDuoCount})` },
+              { id: "missing_signet", label: `Missing Signet (${metrics.missingSignetCount})` },
+              { id: "offboarded", label: `Offboarded Waste (${metrics.offboardedCount})` },
+              {
+                id: "shared",
+                label: `Shared / Service (${scopedAccounts.filter((a) => a.accountType !== "User Mailbox").length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as FilterTab)}
+                className={cn(
+                  "px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                  activeTab === tab.id
+                    ? "bg-mainetti-800 text-white shadow-sm"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 sm:w-72">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search email, VPN profile, YubiKey S/N..."
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800 focus:bg-white"
+              />
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-gray-50 border border-gray-200 rounded-2xl">
+              <Building2 size={14} className="text-mainetti-800" />
+              <select
+                value={activeSisterConcern}
+                onChange={(e) => setActiveSisterConcern(e.target.value)}
+                className="bg-transparent text-xs font-bold text-gray-800 outline-none cursor-pointer max-w-[160px]"
+              >
+                <option value="All">All Companies</option>
+                {(settings.sisterConcerns || []).map((sc) => (
+                  <option key={sc.id} value={sc.name}>
+                    {sc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Table */}
+        {loading ? (
+          <div className="py-16 flex flex-col items-center justify-center text-gray-400 gap-2">
+            <Loader2 size={28} className="animate-spin text-mainetti-800" />
+            <p className="text-xs font-bold">Loading email, Duo, Signet &amp; VPN accounts...</p>
+          </div>
+        ) : filteredAccounts.length === 0 ? (
+          <div className="py-16 text-center border-2 border-dashed border-gray-100 rounded-3xl space-y-3">
+            <MailCheck size={40} className="mx-auto text-gray-300" />
+            <div>
+              <p className="text-sm font-black text-gray-800">No Matching Email / VPN Accounts</p>
+              <p className="text-xs text-gray-500 mt-1">
+                Click &quot;Add Email&quot; or &quot;Import / Merge CSV&quot; to bring your email users, FortiClient SSO VPN, and hardware tokens here.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-gray-100 text-[11px] font-black uppercase tracking-wider text-gray-400">
+                  <th className="py-3.5 px-3">Email Identity</th>
+                  <th className="py-3.5 px-3">Employee &amp; Device</th>
+                  <th className="py-3.5 px-3">Duo MFA &amp; Hardware Token</th>
+                  <th className="py-3.5 px-3">FortiClient SSO VPN</th>
+                  <th className="py-3.5 px-3">Signet Security</th>
+                  <th className="py-3.5 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-xs">
+                {filteredAccounts.map((acc) => (
+                  <tr
+                    key={acc.id}
+                    className={cn(
+                      "hover:bg-gray-50/70 transition-colors",
+                      acc.isOffboardedWaste && "bg-rose-50/40"
+                    )}
+                  >
+                    <td className="py-3.5 px-3">
+                      <div className="font-bold text-gray-900 font-mono">{acc.email}</div>
+                      <div className="text-[11px] text-gray-500 font-medium flex items-center gap-1.5 mt-0.5">
+                        <span>{acc.displayName || "—"}</span>
+                        <span>•</span>
+                        <span className="px-1.5 py-0.5 bg-gray-100 rounded text-[10px] font-bold text-gray-600">
+                          {acc.provider}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-3 space-y-1">
+                      <div className="flex items-center gap-1.5 font-bold text-gray-800">
+                        <Users size={13} className="text-gray-400 shrink-0" />
+                        <span>{acc.resolvedEmployeeName || "Unassigned"}</span>
+                        {acc.isOffboardedWaste && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-rose-100 text-rose-700 rounded text-[10px] font-black">
+                            <UserX size={10} /> Staff {acc.resolvedEmployeeStatus}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                        <Laptop size={12} className="text-gray-400 shrink-0" />
+                        <span className="truncate max-w-[180px]">
+                          {acc.resolvedAssetLabel || "No linked hardware"}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-3 space-y-1">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl text-[11px] font-black",
+                          acc.duoStatus === "Enrolled"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : acc.duoStatus === "Bypass" || acc.duoStatus === "Pending"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200"
+                        )}
+                      >
+                        {acc.duoStatus === "Enrolled" ? (
+                          <CheckCircle2 size={11} />
+                        ) : (
+                          <XCircle size={11} />
+                        )}
+                        {acc.duoStatus}
+                      </span>
+                      <div className="text-[11px] text-gray-500 truncate max-w-[190px]">
+                        {acc.duoMethod || "—"}
+                        {acc.duoDevice ? ` • ${acc.duoDevice}` : ""}
+                      </div>
+                      {acc.hasHardwareToken && (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-black">
+                          <KeyRound size={10} />
+                          <span>
+                            {acc.hardwareTokenType}
+                            {acc.hardwareTokenSerial ? `: ${acc.hardwareTokenSerial}` : ""}
+                          </span>
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 px-3">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black",
+                          acc.vpnStatus === "Enrolled"
+                            ? "bg-sky-50 text-sky-700 border border-sky-200"
+                            : acc.vpnStatus === "Pending"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200"
+                            : acc.vpnStatus === "Revoked"
+                            ? "bg-rose-50 text-rose-700 border border-rose-200"
+                            : "bg-gray-100 text-gray-600 border border-gray-200"
+                        )}
+                      >
+                        <GlobeLock size={11} />
+                        {acc.vpnStatus}
+                      </span>
+                      <div className="text-[11px] text-gray-500 mt-1 truncate max-w-[170px]">
+                        {acc.vpnStatus === "Enrolled"
+                          ? acc.vpnProfile || acc.vpnClient
+                          : "No active tunnel"}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-3">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black",
+                          acc.signetStatus === "Protected"
+                            ? "bg-purple-50 text-purple-700 border border-purple-200"
+                            : acc.signetStatus === "Pending" || acc.signetStatus === "Outdated"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200"
+                        )}
+                      >
+                        <Lock size={11} />
+                        {acc.signetStatus}
+                      </span>
+                      <div className="text-[11px] text-gray-500 mt-1 truncate max-w-[160px]">
+                        {acc.signetPolicy || "No policy assigned"}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEditModal(acc)}
+                          className="p-2 text-gray-500 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-colors cursor-pointer"
+                          title="Edit Account"
+                        >
+                          <Edit size={15} />
+                        </button>
+                        <button
+                          onClick={() => setDeletingAccount(acc)}
+                          className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
+                          title="Delete Account"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* Add / Edit Modal */}
+      <Modal
+        isOpen={isFormOpen}
+        onClose={() => setIsFormOpen(false)}
+        title={editingAccount ? "Edit Email, VPN & Security Profile" : "Add Email, VPN & Security Account"}
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          {/* Basic Email Info */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Corporate Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="user@mainetti.com"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Display Name</label>
+              <input
+                type="text"
+                value={formData.displayName}
+                onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
+                placeholder="e.g. Md. Karim Ahmed"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Assigned Employee
+              </label>
+              <select
+                value={formData.employeeId}
+                onChange={(e) => handleEmployeeSelect(e.target.value)}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              >
+                <option value="">-- Unassigned / Shared --</option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} ({emp.department || "Staff"}) — {emp.status}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Linked Endpoint Hardware
+              </label>
+              <select
+                value={formData.linkedAssetId}
+                onChange={(e) => setFormData({ ...formData, linkedAssetId: e.target.value })}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              >
+                <option value="">-- None Selected --</option>
+                {assets.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.serialNumber})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Account Type</label>
+              <select
+                value={formData.accountType}
+                onChange={(e) => setFormData({ ...formData, accountType: e.target.value })}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+              >
+                <option value="User Mailbox">User Mailbox</option>
+                <option value="Shared Mailbox">Shared Mailbox</option>
+                <option value="Group / Alias">Group / Alias</option>
+                <option value="Service Account">Service Account</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Mail Provider</label>
+              <select
+                value={formData.provider}
+                onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+              >
+                <option value="Microsoft 365">Microsoft 365</option>
+                <option value="Google Workspace">Google Workspace</option>
+                <option value="Zimbra / cPanel">Zimbra / cPanel</option>
+                <option value="Exchange On-Prem">Exchange On-Prem</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">License Plan</label>
+              <input
+                type="text"
+                value={formData.licensePlan}
+                onChange={(e) => setFormData({ ...formData, licensePlan: e.target.value })}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Monthly Cost</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formData.monthlyCost}
+                  onChange={(e) => setFormData({ ...formData, monthlyCost: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
+                <select
+                  value={formData.accountStatus}
+                  onChange={(e) => setFormData({ ...formData, accountStatus: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Suspended">Suspended</option>
+                  <option value="Archive">Archive</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Duo Authenticator & Hardware Token Block */}
+          <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+              <SmartphoneNfc size={15} />
+              Cisco Duo MFA &amp; YubiKey / Hardware Token
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Duo Status</label>
+                <select
+                  value={formData.duoStatus}
+                  onChange={(e) => setFormData({ ...formData, duoStatus: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                >
+                  <option value="Enrolled">Enrolled</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Bypass">Bypass</option>
+                  <option value="Not Enrolled">Not Enrolled</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Auth Method</label>
+                <select
+                  value={formData.duoMethod}
+                  onChange={(e) => setFormData({ ...formData, duoMethod: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                >
+                  <option value="Duo Push App">Duo Push App</option>
+                  <option value="YubiKey Hardware Key">YubiKey Hardware Key</option>
+                  <option value="Cisco Duo Hardware Token">Cisco Duo Hardware Token</option>
+                  <option value="YubiKey + Duo Push">YubiKey + Duo Push</option>
+                  <option value="SMS / Phone">SMS / Phone</option>
+                  <option value="Biometric / Passkey">Biometric / Passkey</option>
+                  <option value="None">None</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  Registered Mobile Device
+                </label>
+                <input
+                  type="text"
+                  value={formData.duoDevice}
+                  onChange={(e) => setFormData({ ...formData, duoDevice: e.target.value })}
+                  placeholder="e.g. iPhone 15 / Samsung"
+                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  Hardware Token Type
+                </label>
+                <select
+                  value={formData.hardwareTokenType}
+                  onChange={(e) => setFormData({ ...formData, hardwareTokenType: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                >
+                  <option value="None">None (App Only)</option>
+                  <option value="YubiKey (FIDO2/OTP)">YubiKey (FIDO2 / OTP)</option>
+                  <option value="Cisco Duo Hardware Token">Cisco Duo Hardware Token</option>
+                  <option value="YubiKey + Duo Token">Both (YubiKey + Duo Token)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  Hardware Token Serial / Key ID
+                </label>
+                <input
+                  type="text"
+                  value={formData.hardwareTokenSerial}
+                  onChange={(e) => setFormData({ ...formData, hardwareTokenSerial: e.target.value })}
+                  placeholder="e.g. YK-2489120 or DUO-HT-441"
+                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-mono font-medium outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* FortiClient SSO VPN Block */}
+          <div className="p-4 bg-sky-50/50 border border-sky-200 rounded-2xl space-y-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-sky-800 flex items-center gap-1.5">
+              <GlobeLock size={15} />
+              FortiClient SSO VPN Enrollment
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  VPN Status
+                </label>
+                <select
+                  value={formData.vpnStatus}
+                  onChange={(e) => setFormData({ ...formData, vpnStatus: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-bold outline-none"
+                >
+                  <option value="Enrolled">Enrolled</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Revoked">Revoked</option>
+                  <option value="Not Enrolled">Not Enrolled</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  VPN Client
+                </label>
+                <input
+                  type="text"
+                  value={formData.vpnClient}
+                  onChange={(e) => setFormData({ ...formData, vpnClient: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  VPN Portal / Group Profile
+                </label>
+                <input
+                  type="text"
+                  value={formData.vpnProfile}
+                  onChange={(e) => setFormData({ ...formData, vpnProfile: e.target.value })}
+                  placeholder="e.g. Corporate SSO Tunnel"
+                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Signet Security Block */}
+          <div className="p-4 bg-purple-50/50 border border-purple-200 rounded-2xl space-y-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-purple-800 flex items-center gap-1.5">
+              <ShieldCheck size={15} />
+              Signet Security Protection
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  Signet Status
+                </label>
+                <select
+                  value={formData.signetStatus}
+                  onChange={(e) => setFormData({ ...formData, signetStatus: e.target.value })}
+                  className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-bold outline-none"
+                >
+                  <option value="Protected">Protected</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Outdated">Outdated</option>
+                  <option value="Unprotected">Unprotected</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  Signet Policy / Tier
+                </label>
+                <input
+                  type="text"
+                  value={formData.signetPolicy}
+                  onChange={(e) => setFormData({ ...formData, signetPolicy: e.target.value })}
+                  placeholder="e.g. Corporate Zero-Trust / EDR"
+                  className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-6 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+            >
+              {isSaving && <Loader2 size={14} className="animate-spin" />}
+              <span>{editingAccount ? "Save Changes" : "Create Account"}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Bulk CSV / Merge Importer */}
+      <EmailSecurityBulkModal
+        isOpen={isBulkOpen}
+        onClose={() => setIsBulkOpen(false)}
+        existingAccounts={accounts}
+        employees={employees}
+        assets={assets}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={!!deletingAccount}
+        onClose={() => setDeletingAccount(null)}
+        title="Remove Email Account"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-700 font-medium">
+            Remove <strong className="font-mono">{deletingAccount?.email}</strong> from the Email &amp; Security inventory?
+          </p>
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={() => setDeletingAccount(null)}
+              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {isDeleting ? "Removing..." : "Confirm Remove"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

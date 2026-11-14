@@ -199,113 +199,89 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
 /**
  * Generate Google Apps Script code for 2-way sync
  */
-export function generateAppsScriptCode(originUrl: string = "https://your-mainetti-domain.com"): string {
+export function generateAppsScriptCode(originUrl: string = "https://your-company-domain.com", companyName: string = "Mainetti IT"): string {
   return `/**
- * Mainetti IT Asset Management - Google Apps Script 2-Way Sync
+ * ${companyName} Asset Management - Google Apps Script 2-Way Sync
  * Paste this into Google Sheets: Extensions > Apps Script > Replace code > Save
  */
 
-const MAINETTI_API_BASE = "${originUrl}";
+const PORTAL_API_BASE = "${originUrl}";
 
 /**
  * Custom Menu inside Google Sheets
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('Mainetti IT Sync')
-    .addItem('Pull Latest Hardware Assets', 'pullAssetsFromMainetti')
-    .addItem('Pull Latest Employees', 'pullEmployeesFromMainetti')
+  ui.createMenu('${companyName} Sync')
+    .addItem('Pull Hardware Assets', 'pullAssetsFromPortal')
+    .addItem('Pull Staff & Employees', 'pullEmployeesFromPortal')
+    .addItem('Pull Email, Duo, Signet & VPN', 'pullEmailsFromPortal')
+    .addItem('Pull IT & Network Accessories', 'pullAccessoriesFromPortal')
+    .addItem('Pull Software Licenses', 'pullLicensesFromPortal')
     .addSeparator()
-    .addItem('Push Current Sheet to Mainetti IT', 'pushSheetToMainetti')
+    .addItem('Push Current Asset Sheet to Portal', 'pushSheetToPortal')
     .addToUi();
 }
 
-/**
- * Pulls assets from Mainetti IT Firebase into the active sheet
- */
-function pullAssetsFromMainetti() {
+function pullCollectionCsv(collectionName, label) {
   const sheet = SpreadsheetApp.getActiveSheet();
-  const url = MAINETTI_API_BASE + '/api/sheets/sync?collection=assets&format=csv';
-  
+  const url = PORTAL_API_BASE + '/api/sheets/sync?collection=' + collectionName + '&format=csv';
   try {
     const response = UrlFetchApp.fetch(url);
     const csvData = Utilities.parseCsv(response.getContentText());
-    
+    if (!csvData || csvData.length === 0) {
+      SpreadsheetApp.getUi().alert('Notice', 'No records found in ' + label, SpreadsheetApp.getUi().ButtonSet.OK);
+      return;
+    }
     sheet.clear();
     sheet.getRange(1, 1, csvData.length, csvData[0].length).setValues(csvData);
     sheet.getRange(1, 1, 1, csvData[0].length).setFontWeight("bold").setBackground("#851435").setFontColor("#FFFFFF");
     sheet.autoResizeColumns(1, csvData[0].length);
-    
-    SpreadsheetApp.getUi().alert('Success', 'Successfully updated ' + (csvData.length - 1) + ' assets from Mainetti IT!', SpreadsheetApp.getUi().ButtonSet.OK);
+    SpreadsheetApp.getUi().alert('Success', 'Updated ' + (csvData.length - 1) + ' ' + label + ' records!', SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (err) {
-    SpreadsheetApp.getUi().alert('Error', 'Failed to pull assets: ' + err.toString(), SpreadsheetApp.getUi().ButtonSet.OK);
+    SpreadsheetApp.getUi().alert('Error', 'Failed to pull ' + label + ': ' + err.toString(), SpreadsheetApp.getUi().ButtonSet.OK);
   }
 }
 
-/**
- * Pulls employees from Mainetti IT Firebase into the active sheet
- */
-function pullEmployeesFromMainetti() {
-  const sheet = SpreadsheetApp.getActiveSheet();
-  const url = MAINETTI_API_BASE + '/api/sheets/sync?collection=employees&format=csv';
-  
-  try {
-    const response = UrlFetchApp.fetch(url);
-    const csvData = Utilities.parseCsv(response.getContentText());
-    
-    sheet.clear();
-    sheet.getRange(1, 1, csvData.length, csvData[0].length).setValues(csvData);
-    sheet.getRange(1, 1, 1, csvData[0].length).setFontWeight("bold").setBackground("#851435").setFontColor("#FFFFFF");
-    sheet.autoResizeColumns(1, csvData[0].length);
-    
-    SpreadsheetApp.getUi().alert('Success', 'Successfully updated ' + (csvData.length - 1) + ' employees from Mainetti IT!', SpreadsheetApp.getUi().ButtonSet.OK);
-  } catch (err) {
-    SpreadsheetApp.getUi().alert('Error', 'Failed to pull employees: ' + err.toString(), SpreadsheetApp.getUi().ButtonSet.OK);
-  }
-}
+function pullAssetsFromPortal() { pullCollectionCsv('assets', 'Hardware Assets'); }
+function pullEmployeesFromPortal() { pullCollectionCsv('employees', 'Employees'); }
+function pullEmailsFromPortal() { pullCollectionCsv('email_accounts', 'Email & VPN Accounts'); }
+function pullAccessoriesFromPortal() { pullCollectionCsv('accessories', 'IT Accessories'); }
+function pullLicensesFromPortal() { pullCollectionCsv('licenses', 'Software Licenses'); }
 
 /**
- * Pushes rows from the current active sheet into Mainetti IT Firebase
+ * Pushes rows from the current active sheet into Firestore
  */
-function pushSheetToMainetti() {
+function pushSheetToPortal() {
   const sheet = SpreadsheetApp.getActiveSheet();
   const data = sheet.getDataRange().getValues();
   if (data.length < 2) {
     SpreadsheetApp.getUi().alert('Notice', 'Sheet must have a header row and at least 1 data row.', SpreadsheetApp.getUi().ButtonSet.OK);
     return;
   }
-  
-  const headers = data[0];
+
   const rows = data.slice(1);
   const items = [];
-  
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     items.push({
       name: r[1] || r[0] || 'Asset Item',
       serialNumber: r[2] || 'SN-' + Math.floor(Math.random() * 899999 + 100000),
       category: r[3] || 'Hardware',
-      status: r[4] || 'In Use',
-      location: r[5] || 'Dhaka HQ',
+      status: r[4] || 'Purchased',
+      location: r[5] || 'HQ',
       vendor: r[6] || 'General',
       purchaseCost: Number(r[7] || 0),
     });
   }
-  
-  const payload = {
-    collection: 'assets',
-    items: items
-  };
-  
-  const options = {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload)
-  };
-  
+
   try {
-    const response = UrlFetchApp.fetch(MAINETTI_API_BASE + '/api/sheets/sync', options);
-    SpreadsheetApp.getUi().alert('Success', 'Pushed ' + items.length + ' rows to Mainetti IT Firestore database!', SpreadsheetApp.getUi().ButtonSet.OK);
+    UrlFetchApp.fetch(PORTAL_API_BASE + '/api/sheets/sync', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ collection: 'assets', items: items })
+    });
+    SpreadsheetApp.getUi().alert('Success', 'Pushed ' + items.length + ' rows to Firestore!', SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (err) {
     SpreadsheetApp.getUi().alert('Error', 'Failed to push rows: ' + err.toString(), SpreadsheetApp.getUi().ButtonSet.OK);
   }

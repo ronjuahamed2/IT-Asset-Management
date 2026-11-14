@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import { 
   ShieldCheck, 
   Lock, 
@@ -19,6 +20,8 @@ import {
 
 export default function LoginScreen() {
   const { loginWithCredentials, signIn, authError, clearAuthError } = useAuth();
+  const { settings } = useSettings();
+  const brandName = settings.companyName || "Mainetti IT";
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -64,7 +67,7 @@ export default function LoginScreen() {
           <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-md border border-white/20 flex items-center justify-center overflow-hidden">
             <Image 
               src="/assets/aistudio/download_98cde22c.jpg" 
-              alt="Mainetti IT Logo" 
+              alt={`${brandName} Logo`} 
               width={34} 
               height={34} 
               className="object-contain"
@@ -72,8 +75,10 @@ export default function LoginScreen() {
             />
           </div>
           <div>
-            <span className="text-white font-black text-sm tracking-tight block">Mainetti IT</span>
-            <span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Enterprise Systems</span>
+            <span className="text-white font-black text-sm tracking-tight block">{brandName}</span>
+            <span className="text-[10px] font-black uppercase tracking-widest text-rose-300">
+              {settings.portalSubtitle || "Enterprise Systems"}
+            </span>
           </div>
         </div>
 
@@ -91,7 +96,7 @@ export default function LoginScreen() {
             <div className="w-16 h-16 mx-auto rounded-2xl bg-white border border-gray-100 p-2 shadow-lg shadow-mainetti-950/10 flex items-center justify-center">
               <Image 
                 src="/assets/aistudio/download_98cde22c.jpg" 
-                alt="Mainetti IT" 
+                alt={brandName} 
                 width={52} 
                 height={52} 
                 className="object-contain"
@@ -260,7 +265,7 @@ export default function LoginScreen() {
       {/* Footer */}
       <footer className="w-full max-w-6xl mx-auto text-center z-10 py-2">
         <p className="text-[11px] text-white/50 font-medium">
-          &copy; {new Date().getFullYear()} Mainetti Corporate IT Infrastructure. Authorized Personnel Only.
+          &copy; {new Date().getFullYear()} {brandName} Corporate Infrastructure. Authorized Personnel Only.
         </p>
       </footer>
     </div>

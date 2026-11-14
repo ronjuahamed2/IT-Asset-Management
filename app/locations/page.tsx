@@ -4,7 +4,10 @@ import LocationManagement from "@/components/LocationManagement";
 import { MapPin, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
+import { useSettings } from "@/context/SettingsContext";
+
 export default function LocationsPage() {
+  const { settings } = useSettings();
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Breadcrumb / Header */}
@@ -21,7 +24,7 @@ export default function LocationsPage() {
             <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-2.5">
               <span>Office & Plant Locations</span>
               <span className="text-xs px-2.5 py-1 bg-mainetti-50 text-mainetti-800 border border-mainetti-200 rounded-lg font-bold">
-                Mainetti IT
+                {settings.companyName || "Mainetti IT"}
               </span>
             </h1>
             <p className="text-sm text-gray-500 font-medium">

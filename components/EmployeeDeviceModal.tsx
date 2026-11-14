@@ -26,10 +26,13 @@ import {
   Calendar,
   Briefcase,
   FileText,
-  Key
+  Key,
+  PenTool
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import AssetQRModal from "@/components/AssetQRModal";
+import HandoverSignatureModal from "@/components/HandoverSignatureModal";
+import { printHtmlDocument } from "@/lib/print-helper";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { 
@@ -106,22 +109,30 @@ export default function EmployeeDeviceModal({
   // Software license tab state
   const [activeModalTab, setActiveModalTab] = useState<"hardware" | "software">("hardware");
   const [licenses, setLicenses] = useState<any[]>([]);
+  const [emailAccounts, setEmailAccounts] = useState<any[]>([]);
   const [selectedLicenseToAssign, setSelectedLicenseToAssign] = useState<string>("");
   const [assigningLicense, setAssigningLicense] = useState(false);
   const [unassigningLicenseId, setUnassigningLicenseId] = useState<string | null>(null);
   const [showAssignLicenseDropdown, setShowAssignLicenseDropdown] = useState(false);
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const employeeCompany = employee?.sisterConcern || defaultCompany;
 
-  // Real-time listener for software licenses
+  // Real-time listener for software licenses and email security accounts
   useEffect(() => {
     if (!isOpen) return;
     const q = query(collection(db, "licenses"));
     const unsub = onSnapshot(q, (snapshot) => {
       setLicenses(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-    return () => unsub();
+    const unsubEmails = onSnapshot(collection(db, "email_accounts"), (snapshot) => {
+      setEmailAccounts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => {
+      unsub();
+      unsubEmails();
+    };
   }, [isOpen]);
 
   // Find all devices currently assigned to this employee
@@ -135,6 +146,19 @@ export default function EmployeeDeviceModal({
       return matchId || matchName || matchAssignedName || matchInEmployeeArray;
     });
   }, [employee, assets]);
+
+  // Find linked Email & Security Account
+  const employeeEmailProfile = useMemo(() => {
+    if (!employee) return null;
+    const targetEmail = (employee.email || "").toLowerCase().trim();
+    return (
+      emailAccounts.find(
+        (acc) =>
+          acc.employeeId === employee.id ||
+          (targetEmail && (acc.email || "").toLowerCase().trim() === targetEmail)
+      ) || null
+    );
+  }, [employee, emailAccounts]);
 
   // Find all software licenses assigned to this employee
   const assignedLicenses = useMemo(() => {
@@ -167,6 +191,8 @@ export default function EmployeeDeviceModal({
   const availableDevices = useMemo(() => {
     if (!employee) return [];
     return assets.filter(asset => {
+      const isBlockedStatus = ["Damaged / Store", "In Repair", "Archived", "Deployed"].includes(asset.status);
+      if (isBlockedStatus) return false;
       const isUnassigned = !asset.employeeId && !asset.employee?.name;
       const isAvailableStatus = asset.status === "Purchased" || asset.status === "Available" || isUnassigned;
       
@@ -391,14 +417,8 @@ export default function EmployeeDeviceModal({
     }
   };
 
-  // Print Handover Slip
+  // Quick Print Blank Handover Slip (iframe-safe)
   const handlePrintHandoverSlip = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-
     const itemsRows = assignedDevices.map((d, index) => `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
@@ -420,7 +440,7 @@ export default function EmployeeDeviceModal({
       </tr>
     `).join("");
 
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
@@ -438,7 +458,7 @@ export default function EmployeeDeviceModal({
             .sig-line { width: 220px; border-top: 1px solid #333; text-align: center; font-size: 12px; padding-top: 5px; font-weight: bold; }
           </style>
         </head>
-        <body onload="window.print(); window.close();">
+        <body>
           <div class="header">
             <h1 class="title">${employeeCompany}</h1>
             <p class="subtitle">IT ASSET & SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
@@ -493,19 +513,22 @@ export default function EmployeeDeviceModal({
           </div>
 
           <div class="signatures">
-            <div class="sig-line">
-              <p style="margin: 0; font-weight: bold; font-size: 13px;">${employee.name}</p>
-              Employee Signature & Date
+            <div class="sig-box">
+              <div class="sig-line">
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${employee.name}</p>
+                Employee Signature & Date
+              </div>
             </div>
-            <div class="sig-line">
-              <p style="margin: 0; font-weight: bold; font-size: 13px;">${user?.displayName || "IT Engineer"}</p>
-              IT Department Custodian
+            <div class="sig-box">
+              <div class="sig-line">
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${user?.displayName || "IT Engineer"}</p>
+                IT Department Custodian
+              </div>
             </div>
           </div>
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   return (
@@ -574,9 +597,58 @@ export default function EmployeeDeviceModal({
                     </span>
                   )}
                 </div>
+
+                {employeeEmailProfile && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                    <span className={cn(
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border",
+                      employeeEmailProfile.duoStatus === "Enrolled"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-rose-50 text-rose-700 border-rose-200"
+                    )}>
+                      <ShieldCheck size={11} />
+                      Duo MFA: {employeeEmailProfile.duoStatus}
+                    </span>
+                    <span className={cn(
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border",
+                      employeeEmailProfile.signetStatus === "Protected"
+                        ? "bg-purple-50 text-purple-700 border-purple-200"
+                        : "bg-amber-50 text-amber-700 border-amber-200"
+                    )}>
+                      <ShieldCheck size={11} />
+                      Signet: {employeeEmailProfile.signetStatus}
+                    </span>
+                    <span className={cn(
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border",
+                      employeeEmailProfile.vpnStatus === "Enrolled"
+                        ? "bg-sky-50 text-sky-700 border-sky-200"
+                        : "bg-gray-100 text-gray-600 border-gray-200"
+                    )}>
+                      <ShieldCheck size={11} />
+                      FortiClient VPN: {employeeEmailProfile.vpnStatus || "Not Enrolled"}
+                    </span>
+                    {employeeEmailProfile.hardwareTokenType && employeeEmailProfile.hardwareTokenType !== "None" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border bg-indigo-50 text-indigo-700 border-indigo-200">
+                        <Key size={11} />
+                        {employeeEmailProfile.hardwareTokenType}
+                        {employeeEmailProfile.hardwareTokenSerial ? ` (${employeeEmailProfile.hardwareTokenSerial})` : ""}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
+
+          {/* Inactive Employee Notice */}
+          {employee.status === "Inactive" && (
+            <div className="p-3.5 rounded-2xl border bg-rose-50 text-rose-900 border-rose-200 flex items-center gap-2.5 text-xs font-bold">
+              <AlertCircle size={16} className="text-rose-600 shrink-0" />
+              <span>
+                This employee is marked <strong>Inactive</strong>. Verify all assigned devices and software seats are returned or revoked.
+              </span>
+            </div>
+          )}
 
           {/* Feedback Status Alert */}
           {statusMessage && (
@@ -644,10 +716,21 @@ export default function EmployeeDeviceModal({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setIsSignatureModalOpen(true)}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                    title="Open interactive Digital Signature Pad and print signed slip"
+                  >
+                    <PenTool size={14} />
+                    <span>Digital Sign & Print</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handlePrintHandoverSlip}
                     disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
                     className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
-                    title="Print official Handover Slip with signature line"
+                    title="Print blank Handover Slip with manual signature line"
                   >
                     <Printer size={15} />
                     <span>Handover Slip</span>
@@ -834,6 +917,16 @@ export default function EmployeeDeviceModal({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setIsSignatureModalOpen(true)}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                  >
+                    <PenTool size={14} />
+                    <span>Digital Sign & Print</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handlePrintHandoverSlip}
                     disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
                     className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
@@ -996,6 +1089,21 @@ export default function EmployeeDeviceModal({
           asset={qrAsset}
         />
       )}
+
+      {/* Interactive Digital Signature Pad & Handover Modal */}
+      <HandoverSignatureModal
+        isOpen={isSignatureModalOpen}
+        onClose={() => setIsSignatureModalOpen(false)}
+        employee={employee}
+        assignedDevices={assignedDevices}
+        assignedLicenses={assignedLicenses}
+        onSignedSuccess={() => {
+          setStatusMessage({
+            type: "success",
+            text: `Digital handover slip signed by ${employee.name} and archived in Firestore.`
+          });
+        }}
+      />
     </>
   );
 }

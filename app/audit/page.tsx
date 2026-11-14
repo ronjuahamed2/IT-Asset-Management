@@ -37,6 +37,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
+import { printHtmlDocument } from "@/lib/print-helper";
 import { Html5QrcodeScanner } from "html5-qrcode";
 
 interface Asset {
@@ -213,20 +214,14 @@ export default function PhysicalAuditPage() {
       setScannedAsset(null);
       setSearchInput("");
     } catch (err: any) {
-      alert("Failed to record audit verification: " + err?.message);
+      setScanError("Failed to record audit verification: " + (err?.message || "Unknown error"));
     } finally {
       setIsVerifying(false);
     }
   };
 
-  // Print Physical Audit Variance Report
+  // Print Physical Audit Variance Report (iframe-safe)
   const handlePrintAuditReport = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-
     const rows = pendingAssets.map((a, i) => `
       <tr>
         <td style="padding: 6px; border: 1px solid #ddd; text-align: center;">${i + 1}</td>
@@ -239,7 +234,7 @@ export default function PhysicalAuditPage() {
       </tr>
     `).join("");
 
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
@@ -255,9 +250,9 @@ export default function PhysicalAuditPage() {
             .sig-line { width: 220px; border-top: 1px solid #333; text-align: center; padding-top: 5px; }
           </style>
         </head>
-        <body onload="window.print(); window.close();">
+        <body>
           <div class="header">
-            <h1 class="title">${activeSisterConcern !== "All" ? activeSisterConcern : "MAINETTI GROUP"}</h1>
+            <h1 class="title">${activeSisterConcern !== "All" ? activeSisterConcern : (settings.companyName || "Mainetti IT").toUpperCase()}</h1>
             <p style="margin: 4px 0; font-size: 13px; font-weight: bold;">PHYSICAL ASSET VERIFICATION & VARIANCE AUDIT REPORT</p>
             <p style="margin: 0; font-size: 11px; color: #666;">Generated on: ${new Date().toLocaleString()} by ${user?.displayName || "IT Auditor"}</p>
           </div>
@@ -295,7 +290,6 @@ export default function PhysicalAuditPage() {
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   const auditCompletionPct = companyAssets.length > 0 

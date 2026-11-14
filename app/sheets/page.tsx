@@ -22,10 +22,14 @@ import {
   Table,
   Check,
   HelpCircle,
-  FolderOpen
+  FolderOpen,
+  MailCheck,
+  Boxes,
+  KeyRound
 } from "lucide-react";
 import Card from "@/components/Card";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 import { 
@@ -40,6 +44,7 @@ import {
 
 export default function GoogleSheetsSyncPage() {
   const { user, accessToken, hasSheetsAccess, signIn } = useAuth();
+  const { settings } = useSettings();
   const [activeTab, setActiveTab] = useState<"export" | "import" | "live_sync" | "drive_files">("export");
   const [connecting, setConnecting] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -55,12 +60,13 @@ export default function GoogleSheetsSyncPage() {
 
   // Import state
   const [importSheetUrl, setImportSheetUrl] = useState("");
-  const [importType, setImportType] = useState<"assets" | "employees" | "departments" | "locations">("assets");
+  const [importType, setImportType] = useState<"assets" | "employees" | "email_accounts" | "accessories" | "departments" | "locations">("assets");
   const [importPreview, setImportPreview] = useState<{ headers: string[]; rows: string[][] } | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
+  const brandName = settings.companyName || "Mainetti IT";
   // App host origin for webhook instructions
-  const [appOrigin, setAppOrigin] = useState("https://your-mainetti-domain.com");
+  const [appOrigin, setAppOrigin] = useState("https://your-company-domain.com");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -128,12 +134,15 @@ export default function GoogleSheetsSyncPage() {
     setCreatedUrl(null);
 
     try {
-      const [assetsSnap, employeesSnap, ticketsSnap, deptsSnap, locsSnap] = await Promise.all([
+      const [assetsSnap, employeesSnap, ticketsSnap, deptsSnap, locsSnap, emailsSnap, accSnap, licSnap] = await Promise.all([
         getDocs(collection(db, "assets")),
         getDocs(collection(db, "employees")),
         getDocs(collection(db, "tickets")),
         getDocs(collection(db, "departments")),
         getDocs(collection(db, "locations")),
+        getDocs(collection(db, "email_accounts")),
+        getDocs(collection(db, "accessories")),
+        getDocs(collection(db, "licenses")),
       ]);
 
       const assetRows = assetsSnap.docs.map((d) => {
@@ -181,21 +190,72 @@ export default function GoogleSheetsSyncPage() {
         ];
       });
 
+      const emailRows = emailsSnap.docs.map((d) => {
+        const data = d.data();
+        return [
+          data.email || "",
+          data.displayName || "",
+          data.provider || "",
+          data.licensePlan || "",
+          data.accountStatus || "",
+          data.employeeName || "Unassigned",
+          data.duoStatus || "",
+          data.signetStatus || "",
+          data.vpnStatus || "Not Enrolled",
+          data.vpnClient || "FortiClient SSO VPN",
+          data.hardwareTokenType || "None",
+          data.hardwareTokenSerial || "",
+        ];
+      });
+
+      const accessoryRows = accSnap.docs.map((d) => {
+        const data = d.data();
+        const total = Number(data.totalQty || 0);
+        const issued = Number(data.issuedQty || 0);
+        return [
+          data.name || "",
+          data.sku || "",
+          data.category || "",
+          data.sisterConcern || "",
+          data.location || "",
+          total,
+          issued,
+          Math.max(0, total - issued),
+          Number(data.minStockLevel || 0),
+          Number(data.unitCost || 0),
+        ];
+      });
+
+      const licenseRows = licSnap.docs.map((d) => {
+        const data = d.data();
+        const used = Array.isArray(data.assignedUsers) ? data.assignedUsers.length : Number(data.installations || 0);
+        return [
+          data.name || "",
+          data.licenseKey || "",
+          data.sisterConcern || "",
+          data.complianceStatus || "Compliant",
+          used,
+          Number(data.maxInstallations || 0),
+          Number(data.cost || 0),
+          data.expiryDate || "",
+        ];
+      });
+
       const deptRows = deptsSnap.docs.map((d) => [d.data().name || ""]);
       const locRows = locsSnap.docs.map((d) => [d.data().name || ""]);
 
-      const title = `Mainetti IT Master Export - ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+      const brandSlug = brandName.replace(/\s+/g, "_");
+      const title = `${brandName} Master Export - ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
 
       if (mode === "drive") {
         const token = await ensureToken();
         if (!token) {
-          // Fallback to instant download if user cannot sign in popup
           downloadCsv(
-            "Mainetti_IT_Master_Assets.csv",
+            `${brandSlug}_Master_Assets.csv`,
             ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation Life"],
             assetRows
           );
-          setSuccessMessage("Downloaded IT Master CSV. (Sign in with Google to create directly in Google Drive).");
+          setSuccessMessage("Downloaded IT Master CSV. (Sign in with Google to create all 8 tabs directly in Google Drive).");
           return;
         }
 
@@ -211,6 +271,21 @@ export default function GoogleSheetsSyncPage() {
               title: "Staff & Employees",
               headers: ["Employee ID", "Full Name", "Email", "Phone", "Designation", "Department", "Location", "Status", "Joining Date"],
               rows: employeeRows,
+            },
+            {
+              title: "Email Duo & VPN",
+              headers: ["Email", "Display Name", "Provider", "Plan", "Status", "Employee", "Duo MFA", "Signet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial"],
+              rows: emailRows,
+            },
+            {
+              title: "Accessories Stock",
+              headers: ["Item Name", "SKU", "Category", "Company", "Location", "Total Qty", "Issued Qty", "Available Qty", "Min Alert", "Unit Cost"],
+              rows: accessoryRows,
+            },
+            {
+              title: "Software Licenses",
+              headers: ["Software Name", "License Key", "Company", "Compliance", "Seats Used", "Max Seats", "Cost", "Expiry Date"],
+              rows: licenseRows,
             },
             {
               title: "Support Tickets",
@@ -232,13 +307,12 @@ export default function GoogleSheetsSyncPage() {
         );
 
         setCreatedUrl(spreadsheetUrl);
-        setSuccessMessage("Master Google Sheet created in your Google Drive!");
+        setSuccessMessage("Master 8-tab Google Sheet created in your Google Drive!");
         const files = await listGoogleSpreadsheets(token);
         setRecentSheets(files);
       } else {
-        // Instant CSV download (opens directly in Google Sheets / Excel)
         downloadCsv(
-          `Mainetti_IT_Master_Export_${new Date().toISOString().split("T")[0]}.csv`,
+          `${brandSlug}_Master_Export_${new Date().toISOString().split("T")[0]}.csv`,
           ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)"],
           assetRows
         );
@@ -253,7 +327,10 @@ export default function GoogleSheetsSyncPage() {
   };
 
   // 2. Export Single Collection
-  const handleExportSingle = async (type: "assets" | "employees" | "tickets", mode: "drive" | "csv") => {
+  const handleExportSingle = async (
+    type: "assets" | "employees" | "tickets" | "email_accounts" | "accessories" | "licenses",
+    mode: "drive" | "csv"
+  ) => {
     setExporting(`${type}_${mode}`);
     setErrorMessage("");
     setCreatedUrl(null);
@@ -263,9 +340,11 @@ export default function GoogleSheetsSyncPage() {
       let headers: string[] = [];
       let rows: (string | number)[][] = [];
       let sheetName = "";
+      let tabTitle = type.toUpperCase();
 
       if (type === "assets") {
-        sheetName = "Mainetti IT Hardware Assets";
+        sheetName = `${brandName} Hardware Assets`;
+        tabTitle = "IT Assets";
         headers = ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry"];
         rows = snap.docs.map((d) => {
           const data = d.data();
@@ -282,7 +361,8 @@ export default function GoogleSheetsSyncPage() {
           ];
         });
       } else if (type === "employees") {
-        sheetName = "Mainetti IT Staff Directory";
+        sheetName = `${brandName} Staff Directory`;
+        tabTitle = "Staff Directory";
         headers = ["Employee ID", "Name", "Email", "Phone", "Designation", "Department", "Location", "Status"];
         rows = snap.docs.map((d) => {
           const data = d.data();
@@ -297,8 +377,74 @@ export default function GoogleSheetsSyncPage() {
             data.status || "",
           ];
         });
+      } else if (type === "email_accounts") {
+        sheetName = `${brandName} Email Duo Signet & VPN`;
+        tabTitle = "Email Security & VPN";
+        headers = ["Email", "Display Name", "Type", "Provider", "Plan", "Account Status", "Assigned Staff", "Sister Concern", "Duo MFA", "Duo Method", "Signet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial", "Notes"];
+        rows = snap.docs.map((d) => {
+          const data = d.data();
+          return [
+            data.email || "",
+            data.displayName || "",
+            data.accountType || "User Mailbox",
+            data.provider || "",
+            data.licensePlan || "",
+            data.accountStatus || "Active",
+            data.employeeName || "Unassigned",
+            data.sisterConcern || "",
+            data.duoStatus || "",
+            data.duoMethod || "",
+            data.signetStatus || "",
+            data.vpnStatus || "Not Enrolled",
+            data.vpnClient || "FortiClient SSO VPN",
+            data.hardwareTokenType || "None",
+            data.hardwareTokenSerial || "",
+            data.notes || "",
+          ];
+        });
+      } else if (type === "accessories") {
+        sheetName = `${brandName} IT & Network Accessories`;
+        tabTitle = "Accessories Stock";
+        headers = ["Item Name", "SKU", "Category", "Company / Sister Concern", "Location", "Total Qty", "Issued Qty", "Available Qty", "Min Alert Level", "Unit Cost", "Vendor"];
+        rows = snap.docs.map((d) => {
+          const data = d.data();
+          const total = Number(data.totalQty || 0);
+          const issued = Number(data.issuedQty || 0);
+          return [
+            data.name || "",
+            data.sku || "",
+            data.category || "",
+            data.sisterConcern || "",
+            data.location || "",
+            total,
+            issued,
+            Math.max(0, total - issued),
+            Number(data.minStockLevel || 0),
+            Number(data.unitCost || 0),
+            data.vendor || "",
+          ];
+        });
+      } else if (type === "licenses") {
+        sheetName = `${brandName} Software Licenses`;
+        tabTitle = "Software Licenses";
+        headers = ["Software Name", "License Key", "Company / Sister Concern", "Compliance", "Seats Used", "Max Seats", "Annual Cost", "Expiry Date"];
+        rows = snap.docs.map((d) => {
+          const data = d.data();
+          const used = Array.isArray(data.assignedUsers) ? data.assignedUsers.length : Number(data.installations || 0);
+          return [
+            data.name || "",
+            data.licenseKey || "",
+            data.sisterConcern || "",
+            data.complianceStatus || "Compliant",
+            used,
+            Number(data.maxInstallations || 0),
+            Number(data.cost || 0),
+            data.expiryDate || "",
+          ];
+        });
       } else {
-        sheetName = "Mainetti IT Support Tickets";
+        sheetName = `${brandName} Support Tickets`;
+        tabTitle = "Support Tickets";
         headers = ["Ticket ID", "Title", "Category", "Priority", "Status", "Requester", "Requester Email", "Assigned To"];
         rows = snap.docs.map((d) => {
           const data = d.data();
@@ -326,7 +472,7 @@ export default function GoogleSheetsSyncPage() {
         const title = `${sheetName} - ${new Date().toISOString().split("T")[0]}`;
         const { spreadsheetUrl } = await createGoogleSpreadsheet(
           title,
-          [{ title: type.toUpperCase(), headers, rows }],
+          [{ title: tabTitle, headers, rows }],
           token
         );
         setCreatedUrl(spreadsheetUrl);
@@ -443,6 +589,48 @@ export default function GoogleSheetsSyncPage() {
           count++;
         }
         setSuccessMessage(`Successfully imported ${count} employees from Google Sheets into Firebase!`);
+      } else if (importType === "email_accounts") {
+        for (const row of rows) {
+          const email = (row[0] || "").trim();
+          if (!email) continue;
+          await addDoc(collection(db, "email_accounts"), {
+            email,
+            displayName: row[1] || email.split("@")[0],
+            provider: row[2] || "Microsoft 365",
+            accountStatus: row[3] || "Active",
+            duoStatus: row[4] || "Enrolled",
+            signetStatus: row[5] || "Protected",
+            vpnStatus: row[6] || "Not Enrolled",
+            vpnClient: "FortiClient SSO VPN",
+            hardwareTokenType: row[7] || "None",
+            accountType: "User Mailbox",
+            importSource: "Google Sheets",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          count++;
+        }
+        setSuccessMessage(`Successfully imported ${count} email/VPN security accounts from Google Sheets!`);
+      } else if (importType === "accessories") {
+        for (const row of rows) {
+          const name = (row[0] || "").trim();
+          if (!name) continue;
+          await addDoc(collection(db, "accessories"), {
+            name,
+            sku: row[1] || "",
+            category: row[2] || "Network Accessories",
+            location: row[3] || "IT Store Room",
+            totalQty: Number(row[4] || 10) || 10,
+            issuedQty: Number(row[5] || 0) || 0,
+            minStockLevel: Number(row[6] || 5) || 5,
+            unitCost: parseFloat(row[7] || "0") || 0,
+            importSource: "Google Sheets",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          count++;
+        }
+        setSuccessMessage(`Successfully imported ${count} IT accessory items from Google Sheets!`);
       } else if (importType === "departments") {
         for (const row of rows) {
           const name = row[0] || "New Department";
@@ -476,7 +664,7 @@ export default function GoogleSheetsSyncPage() {
   };
 
   const copyAppsScript = () => {
-    const code = generateAppsScriptCode(appOrigin);
+    const code = generateAppsScriptCode(appOrigin, brandName);
     navigator.clipboard.writeText(code);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 3000);
@@ -498,7 +686,7 @@ export default function GoogleSheetsSyncPage() {
             <span>Google Sheets Integration</span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-            Export, import, and sync your Mainetti IT assets, staff, and service records with Google Sheets.
+            Export, import, and sync your {brandName} assets, staff, email/VPN security, accessories, and licenses with Google Sheets.
           </p>
         </div>
 
@@ -652,21 +840,24 @@ export default function GoogleSheetsSyncPage() {
                 Export Complete IT Database to Google Sheets
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/80 max-w-2xl leading-relaxed">
-                Creates a comprehensive corporate workbook with 5 dedicated tabs: Hardware Assets, Employee Staff, Service Tickets, Departments, and Office Locations.
+                Creates a comprehensive corporate workbook with 8 dedicated tabs covering Hardware, Staff, Email/Duo/VPN Security, Accessories, Software Licenses, Tickets, Departments, and Locations.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-2">
               {[
                 { title: "IT Assets", sub: "Hardware & Cost" },
-                { title: "Staff Directory", sub: "Assignments" },
-                { title: "Service Tickets", sub: "Helpdesk" },
+                { title: "Staff Directory", sub: "Active/Inactive" },
+                { title: "Email & VPN", sub: "Duo/Signet/Token" },
+                { title: "Accessories", sub: "Stock & Network" },
+                { title: "Licenses", sub: "SaaS & Seats" },
+                { title: "Tickets", sub: "Service Desk" },
                 { title: "Departments", sub: "Org Units" },
                 { title: "Locations", sub: "Offices" },
               ].map((tab, idx) => (
                 <div key={idx} className="p-3 bg-white/10 rounded-2xl border border-white/10 backdrop-blur-xs">
-                  <p className="text-xs font-bold text-white">{tab.title}</p>
-                  <p className="text-[10px] text-emerald-200/70">{tab.sub}</p>
+                  <p className="text-xs font-bold text-white truncate">{tab.title}</p>
+                  <p className="text-[10px] text-emerald-200/70 truncate">{tab.sub}</p>
                 </div>
               ))}
             </div>
@@ -797,6 +988,114 @@ export default function GoogleSheetsSyncPage() {
                 </button>
               </div>
             </Card>
+
+            {/* Email Security, Duo, Signet & FortiClient VPN Export Card */}
+            <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center font-bold">
+                  <MailCheck size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">Email, Duo & VPN Security</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    Corporate emails, Duo 2FA, Signet policies, FortiClient SSO VPN & Cisco/YubiKey tokens.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("email_accounts", "drive")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {exporting === "email_accounts_drive" ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  <span>Export to Google Drive</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("email_accounts", "csv")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2 px-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-gray-400" />
+                  <span>Download Email & VPN CSV</span>
+                </button>
+              </div>
+            </Card>
+
+            {/* IT & Network Accessories Export Card */}
+            <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 bg-amber-50 text-amber-700 rounded-2xl flex items-center justify-center font-bold">
+                  <Boxes size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">IT & Network Accessories</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    SFP modules, patch cords, peripherals, stock quantities, and unit costs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("accessories", "drive")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {exporting === "accessories_drive" ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  <span>Export to Google Drive</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("accessories", "csv")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2 px-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-gray-400" />
+                  <span>Download Accessories CSV</span>
+                </button>
+              </div>
+            </Card>
+
+            {/* Software Licenses Export Card */}
+            <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 bg-indigo-50 text-indigo-700 rounded-2xl flex items-center justify-center font-bold">
+                  <KeyRound size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">Software & SaaS Licenses</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    License keys, seat allocation, compliance status, renewal dates, and spend.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("licenses", "drive")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2.5 px-4 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {exporting === "licenses_drive" ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  <span>Export to Google Drive</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("licenses", "csv")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2 px-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-gray-400" />
+                  <span>Download Licenses CSV</span>
+                </button>
+              </div>
+            </Card>
           </div>
         </div>
       )}
@@ -864,6 +1163,8 @@ export default function GoogleSheetsSyncPage() {
                   {[
                     { id: "assets", label: "IT Assets" },
                     { id: "employees", label: "Employees" },
+                    { id: "email_accounts", label: "Email & VPN" },
+                    { id: "accessories", label: "Accessories" },
                     { id: "departments", label: "Departments" },
                     { id: "locations", label: "Locations" },
                   ].map((target) => (
@@ -881,6 +1182,14 @@ export default function GoogleSheetsSyncPage() {
                     </button>
                   ))}
                 </div>
+                <p className="text-[11px] text-gray-500 font-medium bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">
+                  {importType === "assets" && "Columns: Name, Serial Number, Category, Status, Location, Cost, Vendor"}
+                  {importType === "employees" && "Columns: Employee ID, Name, Email, Phone, Designation, Department, Location"}
+                  {importType === "email_accounts" && "Columns: Email, Display Name, Provider, Status, Duo MFA, Signet, VPN Status, Hardware Token"}
+                  {importType === "accessories" && "Columns: Item Name, SKU, Category, Location, Total Qty, Issued Qty, Min Alert, Unit Cost"}
+                  {importType === "departments" && "Column: Department Name"}
+                  {importType === "locations" && "Column: Location Name"}
+                </p>
               </div>
             </div>
 
@@ -996,7 +1305,7 @@ export default function GoogleSheetsSyncPage() {
                 <div>
                   <h2 className="text-lg font-black text-gray-900">Google Apps Script Live Two-Way Sync</h2>
                   <p className="text-xs text-gray-500 font-medium">
-                    Add a custom &quot;Mainetti IT Sync&quot; menu inside your Google Spreadsheet to pull or push data anytime.
+                    Add a custom &quot;{brandName} Sync&quot; menu inside your Google Spreadsheet to pull or push data anytime.
                   </p>
                 </div>
               </div>
@@ -1037,9 +1346,9 @@ export default function GoogleSheetsSyncPage() {
                 <div className="w-7 h-7 bg-blue-600 text-white rounded-lg flex items-center justify-center text-xs font-black">
                   3
                 </div>
-                <h4 className="text-xs font-bold text-gray-900">Use Mainetti IT Menu</h4>
+                <h4 className="text-xs font-bold text-gray-900">Use {brandName} Menu</h4>
                 <p className="text-[11px] text-gray-500 leading-relaxed">
-                  Refresh the sheet. A custom <strong>&quot;Mainetti IT Sync&quot;</strong> menu will appear to Pull or Push records with 1 click!
+                  Refresh the sheet. A custom <strong>&quot;{brandName} Sync&quot;</strong> menu will appear to Pull or Push records with 1 click!
                 </p>
               </div>
             </div>
@@ -1053,7 +1362,7 @@ export default function GoogleSheetsSyncPage() {
                 </span>
               </div>
               <pre className="p-4 bg-slate-900 text-slate-100 rounded-2xl text-xs font-mono overflow-x-auto max-h-96 leading-relaxed border border-slate-800">
-                {generateAppsScriptCode(appOrigin)}
+                {generateAppsScriptCode(appOrigin, brandName)}
               </pre>
             </div>
           </Card>
