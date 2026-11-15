@@ -276,23 +276,26 @@ export default function LoginScreen() {
         <div className="absolute inset-0 bg-gradient-to-br from-black/45 via-[#1e0710]/25 to-black/65" />
       </div>
 
-      {/* Minimal Top Header Bar (Clean brand mark only) */}
-      <header className="w-full max-w-6xl mx-auto flex items-center justify-start z-10 py-1">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-white p-1 shadow-md border border-white/20 flex items-center justify-center overflow-hidden">
-            <BrandLogo size={30} />
+      {/* Top Spacer to keep card vertically centered */}
+      <div className="h-1 z-10" aria-hidden="true" />
+
+      {/* Center Compact Auth Card with Brand Header Directly Above */}
+      <main className="w-full max-w-[392px] mx-auto my-auto z-10 py-2 space-y-3.5">
+        {/* Centered Brand Mark, Company Name & IT Subtitle above Login Card */}
+        <div className="flex items-center justify-center gap-3 px-2">
+          <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-lg border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+            <BrandLogo size={32} />
           </div>
-          <div className="leading-tight">
-            <span className="text-white font-bold text-sm tracking-tight block">{brandName}</span>
-            <span className="text-[9.5px] font-medium lowercase tracking-[0.04em] text-rose-200/85 block mt-0.5">
+          <div className="leading-tight text-left">
+            <span className="text-white font-bold text-sm sm:text-base tracking-tight block drop-shadow-sm">
+              {brandName}
+            </span>
+            <span className="text-[10px] font-medium lowercase tracking-[0.05em] text-rose-200/90 block mt-0.5">
               {settings.portalSubtitle || "information technology"}
             </span>
           </div>
         </div>
-      </header>
 
-      {/* Center Compact Auth Card */}
-      <main className="w-full max-w-[392px] mx-auto my-auto z-10 py-3">
         <div className="bg-white/95 backdrop-blur-xl rounded-[26px] p-6 sm:p-7 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] border border-white/30 space-y-4 animate-in fade-in zoom-in-95 duration-200">
           {/* ------------------------------------------------------------- */}
           {/* VIEW A: 2FA CHALLENGE STEP (When 2FA is active for logging user) */}
@@ -827,9 +830,17 @@ export default function LoginScreen() {
             /* ------------------------------------------------------------- */
             <>
               {/* Logo & Headline */}
-              <div className="text-center space-y-1.5">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-gray-100 p-1.5 shadow-md shadow-mainetti-950/10 flex items-center justify-center">
-                  <BrandLogo size={36} />
+              <div className="text-center space-y-2.5">
+                <div className="mx-auto inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#6e102a] to-[#8f1637] px-4 py-2.5 shadow-md shadow-mainetti-950/15 border border-mainetti-900/20">
+                  <Image
+                    src="/assets/aistudio/login-logo_1a8bdc78.png"
+                    alt="Mainetti Retail Solutions Worldwide"
+                    width={431}
+                    height={76}
+                    priority
+                    referrerPolicy="no-referrer"
+                    className="h-9 w-auto object-contain select-none"
+                  />
                 </div>
                 <div>
                   <h1 className="text-lg font-extrabold text-gray-900 tracking-tight">
