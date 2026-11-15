@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
+import BrandLogo from "@/components/BrandLogo";
 import { 
   ShieldCheck, 
   Lock, 
@@ -14,8 +15,7 @@ import {
   CheckCircle2, 
   Loader2, 
   LogIn, 
-  KeyRound,
-  Sparkles
+  KeyRound
 } from "lucide-react";
 
 export default function LoginScreen() {
@@ -56,23 +56,25 @@ export default function LoginScreen() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-slate-900 via-[#1e0710] to-slate-950 flex flex-col justify-between p-4 sm:p-6 lg:p-8 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-mainetti-900/20 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-96 h-96 bg-emerald-900/10 rounded-full blur-[100px] pointer-events-none" />
+    <div className="min-h-screen w-full bg-[#1a050b] flex flex-col justify-between p-4 sm:p-6 lg:p-8 relative overflow-hidden">
+      {/* Uploaded Background Image */}
+      <Image
+        src="/assets/aistudio/login-bg_7d92768b.jpg"
+        alt="Corporate Hanger Background"
+        fill
+        priority
+        sizes="100vw"
+        referrerPolicy="no-referrer"
+        className="object-cover object-center pointer-events-none select-none"
+      />
+      {/* Subtle scrim & vignette for text/card contrast */}
+      <div className="absolute inset-0 bg-gradient-to-br from-black/45 via-[#1e0710]/25 to-black/65 pointer-events-none" />
 
       {/* Top Header Bar */}
       <header className="w-full max-w-6xl mx-auto flex items-center justify-between z-10 py-2">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-md border border-white/20 flex items-center justify-center overflow-hidden">
-            <Image 
-              src="/assets/aistudio/download_98cde22c.jpg" 
-              alt={`${brandName} Logo`} 
-              width={34} 
-              height={34} 
-              className="object-contain"
-              referrerPolicy="no-referrer"
-            />
+            <BrandLogo size={34} />
           </div>
           <div>
             <span className="text-white font-black text-sm tracking-tight block">{brandName}</span>
@@ -90,18 +92,11 @@ export default function LoginScreen() {
 
       {/* Center Auth Card */}
       <main className="w-full max-w-md mx-auto my-auto z-10 py-6">
-        <div className="bg-white/95 backdrop-blur-xl rounded-[36px] p-7 sm:p-9 shadow-2xl shadow-black/50 border border-white/20 space-y-6 animate-in fade-in zoom-in-95 duration-200">
+        <div className="bg-white/95 backdrop-blur-xl rounded-3xl p-7 sm:p-9 shadow-2xl shadow-black/50 border border-white/20 space-y-6 animate-in fade-in zoom-in-95 duration-200">
           {/* Logo & Headline */}
           <div className="text-center space-y-2">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-white border border-gray-100 p-2 shadow-lg shadow-mainetti-950/10 flex items-center justify-center">
-              <Image 
-                src="/assets/aistudio/download_98cde22c.jpg" 
-                alt={brandName} 
-                width={52} 
-                height={52} 
-                className="object-contain"
-                referrerPolicy="no-referrer"
-              />
+              <BrandLogo size={52} />
             </div>
             <div>
               <h1 className="text-2xl font-black text-gray-900 tracking-tight">
@@ -194,23 +189,25 @@ export default function LoginScreen() {
             </button>
           </form>
 
-          {/* Quick Admin Helper Box */}
-          <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 text-gray-600">
-              <KeyRound size={15} className="text-mainetti-800 shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold text-gray-900">Initial Super Admin Login</p>
-                <p className="text-[10px] text-gray-400">User: <code className="font-mono text-gray-700 font-bold">admin</code> | Pass: <code className="font-mono text-gray-700 font-bold">admin123456</code></p>
+          {/* Optional Quick Admin Helper Box (Only shown if explicitly enabled in Settings) */}
+          {settings.showDemoLoginHelper && (
+            <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 text-gray-600">
+                <KeyRound size={15} className="text-mainetti-800 shrink-0" />
+                <div>
+                  <p className="text-[11px] font-bold text-gray-900">Initial Super Admin Helper</p>
+                  <p className="text-[10px] text-gray-400">Can be disabled in Settings → General</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={fillDefaultAdmin}
+                className="text-[10px] font-black uppercase text-mainetti-800 hover:text-mainetti-950 bg-white px-2.5 py-1 rounded-lg border border-gray-200 shadow-2xs hover:border-mainetti-300 transition-all cursor-pointer"
+              >
+                Auto Fill
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={fillDefaultAdmin}
-              className="text-[10px] font-black uppercase text-mainetti-800 hover:text-mainetti-950 bg-white px-2.5 py-1 rounded-lg border border-gray-200 shadow-2xs hover:border-mainetti-300 transition-all cursor-pointer"
-            >
-              Auto Fill
-            </button>
-          </div>
+          )}
 
           {/* Divider */}
           <div className="relative flex items-center justify-center">
@@ -264,7 +261,7 @@ export default function LoginScreen() {
 
       {/* Footer */}
       <footer className="w-full max-w-6xl mx-auto text-center z-10 py-2">
-        <p className="text-[11px] text-white/50 font-medium">
+        <p className="text-[11px] text-white/75 font-medium drop-shadow-xs">
           &copy; {new Date().getFullYear()} {brandName} Corporate Infrastructure. Authorized Personnel Only.
         </p>
       </footer>

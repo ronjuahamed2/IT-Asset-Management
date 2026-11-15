@@ -22,9 +22,13 @@ import {
   Database,
   Trash2,
   RefreshCw,
-  Tag
+  Tag,
+  Upload,
+  Palette,
+  RotateCcw
 } from "lucide-react";
 import Link from "next/link";
+import BrandLogo from "@/components/BrandLogo";
 import Card from "@/components/Card";
 import { useSettings } from "@/context/SettingsContext";
 import UserManagement from "@/components/UserManagement";
@@ -62,6 +66,9 @@ function SettingsContent() {
     companyName: "Mainetti IT",
     portalSubtitle: "IT Portal",
     divisionName: "Enterprise Technology & Infrastructure",
+    logoDataUrl: "",
+    sidebarTheme: "light" as "light" | "slate" | "burgundy",
+    showDemoLoginHelper: false,
     currency: "BDT",
     dateFormat: "MM/DD/YYYY",
     timezone: "UTC",
@@ -213,6 +220,9 @@ function SettingsContent() {
       companyName: ctxSettings.companyName || "Mainetti IT",
       portalSubtitle: ctxSettings.portalSubtitle || "IT Portal",
       divisionName: ctxSettings.divisionName || "Enterprise Technology & Infrastructure",
+      logoDataUrl: ctxSettings.logoDataUrl || "",
+      sidebarTheme: ctxSettings.sidebarTheme || "light",
+      showDemoLoginHelper: ctxSettings.showDemoLoginHelper ?? false,
       currency: ctxSettings.currency || "BDT",
       dateFormat: ctxSettings.dateFormat || "MM/DD/YYYY",
       timezone: ctxSettings.timezone || "UTC",
@@ -224,6 +234,42 @@ function SettingsContent() {
     setLoading(false);
   }, [ctxSettings]);
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMessage({ type: "error", text: "Please select a valid image file (PNG, JPG, WebP, or SVG)." });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxDim = 256;
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const resizedUrl = canvas.toDataURL("image/png");
+          setSettings((prev) => ({ ...prev, logoDataUrl: resizedUrl }));
+          setMessage({ type: "success", text: "Logo loaded! Click 'Save Configuration' to apply across the portal." });
+        }
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmedName = settings.companyName.trim() || "Mainetti IT";
@@ -234,6 +280,9 @@ function SettingsContent() {
         companyName: trimmedName,
         portalSubtitle: settings.portalSubtitle.trim() || "IT Portal",
         divisionName: settings.divisionName.trim() || "Enterprise Technology & Infrastructure",
+        logoDataUrl: settings.logoDataUrl || "",
+        sidebarTheme: settings.sidebarTheme,
+        showDemoLoginHelper: settings.showDemoLoginHelper,
         currency: settings.currency,
         dateFormat: settings.dateFormat,
         timezone: settings.timezone,
@@ -322,11 +371,16 @@ function SettingsContent() {
                   </div>
                 </div>
 
-                {/* Live Brand Preview */}
-                <div className="mb-8 p-4 bg-gray-50 rounded-2xl border border-gray-200/70 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-mainetti-800 text-white font-black flex items-center justify-center text-sm shadow-xs">
-                      {(settings.companyName || "M").slice(0, 2).toUpperCase()}
+                {/* Live Brand Preview + Logo Uploader */}
+                <div className="mb-8 p-4 bg-gray-50 rounded-2xl border border-gray-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-gray-200 p-1 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
+                      {settings.logoDataUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={settings.logoDataUrl} alt="Custom Logo Preview" className="w-full h-full object-contain" />
+                      ) : (
+                        <BrandLogo size={40} />
+                      )}
                     </div>
                     <div>
                       <p className="text-base font-black text-gray-900 leading-tight">
@@ -337,9 +391,28 @@ function SettingsContent() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-gray-500">
-                    Live Sidebar Preview
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-mainetti-50 border border-gray-200 hover:border-mainetti-300 text-xs font-bold text-gray-800 rounded-xl cursor-pointer transition-colors shadow-2xs">
+                      <Upload size={14} className="text-mainetti-800" />
+                      <span>Upload Logo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {settings.logoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setSettings((prev) => ({ ...prev, logoDataUrl: "" }))}
+                        className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-rose-50 border border-gray-200 hover:border-rose-200 text-xs font-bold text-rose-700 rounded-xl cursor-pointer transition-colors"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Reset Logo</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -373,6 +446,61 @@ function SettingsContent() {
                       placeholder="e.g. Enterprise Technology & Infrastructure"
                     />
                   </div>
+
+                  {/* Sidebar Theme Picker */}
+                  <div className="space-y-2 md:col-span-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-1.5">
+                      <Palette size={12} /> Sidebar Navigation Theme
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[
+                        { id: "light", label: "Classic Light", preview: "bg-white border-gray-200 text-gray-900" },
+                        { id: "slate", label: "Dark Slate", preview: "bg-slate-950 border-slate-800 text-white" },
+                        { id: "burgundy", label: "Brand Burgundy", preview: "bg-[#450719] border-rose-900 text-white" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSettings({ ...settings, sidebarTheme: opt.id as any })}
+                          className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
+                            settings.sidebarTheme === opt.id
+                              ? "border-mainetti-800 ring-2 ring-mainetti-100 bg-mainetti-50/40"
+                              : "border-gray-200 hover:border-gray-300 bg-white"
+                          }`}
+                        >
+                          <span className={`w-7 h-7 rounded-lg border shrink-0 ${opt.preview}`} />
+                          <div>
+                            <p className="text-xs font-bold text-gray-900">{opt.label}</p>
+                            <p className="text-[10px] text-gray-500">
+                              {settings.sidebarTheme === opt.id ? "Selected" : "Click to apply"}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Login Helper Toggle */}
+                  <div className="md:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/60">
+                    <div>
+                      <p className="text-xs font-bold text-gray-900">Show Quick Admin Helper on Login Screen</p>
+                      <p className="text-[11px] text-gray-500">Keep disabled in live production so default credentials aren&apos;t shown publicly.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSettings({ ...settings, showDemoLoginHelper: !settings.showDemoLoginHelper })}
+                      className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
+                        settings.showDemoLoginHelper ? "bg-mainetti-800" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                          settings.showDemoLoginHelper ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   <div className="space-y-2 md:col-span-2">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Currency</label>
                     <div className="relative">
@@ -390,6 +518,18 @@ function SettingsContent() {
                       </select>
                     </div>
                   </div>
+                </div>
+
+                <div className="mt-6 pt-6 border-t border-gray-100 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => handleSave()}
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    <Save size={15} />
+                    <span>{saving ? "Saving..." : "Save Branding & Theme"}</span>
+                  </button>
                 </div>
               </Card>
 

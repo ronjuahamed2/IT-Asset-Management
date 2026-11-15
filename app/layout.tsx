@@ -1,17 +1,30 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import Image from "next/image";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import LoadingBar from "@/components/LoadingBar";
 import LoginScreen from "@/components/LoginScreen";
+import BrandLogo from "@/components/BrandLogo";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import "./globals.css";
 import { usePathname } from "next/navigation";
 import { Loader2, Lock } from "lucide-react";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-mono",
+});
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading, isAuthorized, logout } = useAuth();
@@ -30,14 +43,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center p-4 space-y-4">
         <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-2xl flex items-center justify-center animate-pulse">
-          <Image 
-            src="/assets/aistudio/download_98cde22c.jpg" 
-            alt="Mainetti IT Logo" 
-            width={48} 
-            height={48} 
-            className="object-contain"
-            referrerPolicy="no-referrer"
-          />
+          <BrandLogo size={48} />
         </div>
         <div className="flex items-center gap-2 text-white/70 text-xs font-bold">
           <Loader2 size={16} className="animate-spin text-mainetti-400" />
@@ -110,13 +116,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <title>Mainetti IT - Asset & Service Management Portal</title>
         <link rel="icon" href="/assets/aistudio/download_98cde22c.jpg" />
         <meta name="description" content="Mainetti IT comprehensive enterprise asset management, hardware tracking, software licensing, and ticketing service desk." />
       </head>
-      <body className="font-sans antialiased bg-gray-50 text-gray-900 flex h-screen overflow-hidden" suppressHydrationWarning>
+      <body className="font-sans antialiased bg-slate-50 text-slate-900 flex h-screen overflow-hidden" suppressHydrationWarning>
         <AuthProvider>
           <SettingsProvider>
             <ErrorBoundary>

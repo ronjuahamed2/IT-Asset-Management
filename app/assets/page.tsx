@@ -28,18 +28,28 @@ import {
   Upload,
   Network,
   Printer,
-  ArchiveRestore
+  ArchiveRestore,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  CheckSquare,
+  Square,
+  Eye
 } from "lucide-react";
+import QRCode from "qrcode";
+import { downloadCsv } from "@/lib/google-sheets";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
 import AssetQRModal from "@/components/AssetQRModal";
 import BulkImportModal from "@/components/BulkImportModal";
+import AssetDetailDrawer from "@/components/AssetDetailDrawer";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { DEFAULT_LOCATIONS } from "@/components/LocationManagement";
@@ -80,6 +90,17 @@ function AssetListContent() {
   const [categoryGroupTab, setCategoryGroupTab] = useState<"all" | "computers" | "network" | "peripherals">("all");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
+
+  // Power UX states: Detail Drawer, Multi-select, Bulk Actions, Density & Pagination
+  const [detailAsset, setDetailAsset] = useState<Asset | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkStatusTarget, setBulkStatusTarget] = useState("Damaged / Store");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const [isPrintingBatchQR, setIsPrintingBatchQR] = useState(false);
+  const [tableDensity, setTableDensity] = useState<"comfortable" | "compact">("comfortable");
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const paramSearch = searchParams.get("search");
@@ -281,50 +302,271 @@ function AssetListContent() {
     return matchesSearch && matchesStatus;
   });
 
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, categoryGroupTab, activeSisterConcern, pageSize]);
+
+  const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filteredAssets.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedAssets =
+    pageSize === 0
+      ? filteredAssets
+      : filteredAssets.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize);
+
+  const selectedAssets = assets.filter((a) => selectedIds.includes(a.id));
+  const allOnPageSelected =
+    paginatedAssets.length > 0 && paginatedAssets.every((a) => selectedIds.includes(a.id));
+
+  const toggleSelectAsset = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllOnPage = () => {
+    if (allOnPageSelected) {
+      const pageIds = new Set(paginatedAssets.map((a) => a.id));
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...paginatedAssets.map((a) => a.id)]);
+      setSelectedIds(Array.from(merged));
+    }
+  };
+
+  const handleBulkStatusApply = async () => {
+    if (selectedAssets.length === 0) return;
+    setIsBulkUpdating(true);
+    try {
+      const shouldUnassign =
+        bulkStatusTarget === "Damaged / Store" ||
+        bulkStatusTarget === "Archived" ||
+        bulkStatusTarget === "Purchased";
+
+      for (let i = 0; i < selectedAssets.length; i += 400) {
+        const chunk = selectedAssets.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach((asset) => {
+          batch.update(doc(db, "assets", asset.id), {
+            status: bulkStatusTarget,
+            ...(shouldUnassign
+              ? { employeeId: null, employee: null, assignedEmployeeName: null }
+              : {}),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+      setToastMsg(`Updated ${selectedAssets.length} assets to "${bulkStatusTarget}".`);
+      setTimeout(() => setToastMsg(null), 4000);
+      setSelectedIds([]);
+    } catch (err: any) {
+      setToastMsg(err?.message || "Failed to update selected assets.");
+      setTimeout(() => setToastMsg(null), 4000);
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  const handleBatchPrintQR = async () => {
+    if (selectedAssets.length === 0) return;
+    setIsPrintingBatchQR(true);
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const cardsHtml = await Promise.all(
+        selectedAssets.map(async (asset) => {
+          const url = `${origin}/assets/scan?id=${asset.id}`;
+          const qrUrl = await QRCode.toDataURL(url, {
+            width: 240,
+            margin: 1,
+            color: { dark: "#851435", light: "#FFFFFF" },
+            errorCorrectionLevel: "M",
+          });
+          const comp = asset.sisterConcern || defaultCompany;
+          return `
+            <div class="sticker">
+              <div class="header">
+                <span>${comp}</span>
+                <span class="tag">IT ASSET</span>
+              </div>
+              <div class="content">
+                <div class="meta">
+                  <div class="name">${asset.name}</div>
+                  <div class="sn">S/N: ${asset.serialNumber || "N/A"}</div>
+                  <div class="line">Cat: ${asset.category || "-"}</div>
+                  <div class="line">Loc: ${asset.location || "-"}</div>
+                  ${asset.ipAddress ? `<div class="line">IP: ${asset.ipAddress}</div>` : ""}
+                </div>
+                <img class="qr" src="${qrUrl}" alt="QR" />
+              </div>
+            </div>
+          `;
+        })
+      );
+
+      let iframe = document.getElementById("hidden-batch-qr-iframe") as HTMLIFrameElement;
+      if (!iframe) {
+        iframe = document.createElement("iframe");
+        iframe.id = "hidden-batch-qr-iframe";
+        iframe.style.position = "fixed";
+        iframe.style.right = "0";
+        iframe.style.bottom = "0";
+        iframe.style.width = "0";
+        iframe.style.height = "0";
+        iframe.style.border = "0";
+        document.body.appendChild(iframe);
+      }
+
+      const html = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>Batch Asset QR Stickers (${selectedAssets.length})</title>
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 8mm; background: #fff; }
+              .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5mm; }
+              .sticker { border: 1.5px solid #111827; border-radius: 4px; overflow: hidden; page-break-inside: avoid; }
+              .header { background: #851435; color: #fff; padding: 2mm 3mm; font-size: 8pt; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+              .tag { background: #fff; color: #851435; padding: 1px 4px; border-radius: 2px; font-size: 6.5pt; }
+              .content { display: flex; align-items: center; justify-content: space-between; gap: 3mm; padding: 3mm; }
+              .meta { flex: 1; min-width: 0; }
+              .name { font-size: 9pt; font-weight: 800; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1.5mm; }
+              .sn { font-family: monospace; font-size: 8pt; font-weight: 700; background: #f3f4f6; padding: 1px 4px; border: 1px solid #d1d5db; display: inline-block; margin-bottom: 1.5mm; }
+              .line { font-size: 7pt; color: #374151; line-height: 1.35; }
+              .qr { width: 22mm; height: 22mm; border: 1px solid #e5e7eb; padding: 1mm; }
+              @media print { body { padding: 4mm; } }
+            </style>
+          </head>
+          <body>
+            <div class="grid">${cardsHtml.join("")}</div>
+            <script>
+              window.onload = function() { setTimeout(function() { window.focus(); window.print(); }, 200); };
+            </script>
+          </body>
+        </html>
+      `;
+
+      const frameDoc = iframe.contentWindow?.document;
+      if (frameDoc) {
+        frameDoc.open();
+        frameDoc.write(html);
+        frameDoc.close();
+      }
+      setToastMsg(`Prepared ${selectedAssets.length} QR asset labels for printing.`);
+      setTimeout(() => setToastMsg(null), 4000);
+    } finally {
+      setIsPrintingBatchQR(false);
+    }
+  };
+
+  const exportAssetRows = (list: Asset[], suffix: string) => {
+    const headers = [
+      "Asset Name",
+      "Serial Number",
+      "Category",
+      "Sister Concern",
+      "Status",
+      "Location",
+      "Assigned Employee",
+      "IP Address",
+      "MAC Address",
+      "Rack / Uplink Port",
+      "Vendor",
+      "Purchase Cost",
+      "Purchase Date",
+      "Warranty Expiry",
+      "Notes"
+    ];
+    const rows = list.map((a) => [
+      a.name || "",
+      a.serialNumber || "",
+      a.category || "",
+      a.sisterConcern || defaultCompany,
+      a.status || "",
+      a.location || "",
+      a.employee?.name || "In Stock / Unassigned",
+      a.ipAddress || "",
+      a.macAddress || "",
+      a.rackPort || "",
+      a.vendor || "",
+      Number(a.purchaseCost || 0),
+      a.purchaseDate || "",
+      a.warrantyExpiry || "",
+      a.notes || ""
+    ]);
+    const brandSlug = (settings.companyName || "Mainetti_IT").replace(/[^a-zA-Z0-9]/g, "_");
+    downloadCsv(`${brandSlug}_${suffix}_${new Date().toISOString().split("T")[0]}.csv`, headers, rows);
+  };
+
+  const handleExportAssetsCsv = () => {
+    exportAssetRows(filteredAssets, "Hardware_Assets");
+  };
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-gray-900 tracking-tight">Assets Inventory</h1>
-          <p className="text-gray-500 font-medium mt-1">Manage, sync, and track your hardware resources company-wise</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Assets Inventory</h1>
+          <p className="text-gray-500 font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
           <Link
             href="/assets/scan"
-            className="flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-200 text-gray-800 rounded-2xl font-bold hover:bg-gray-50 transition-all shadow-xs text-xs sm:text-sm"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold hover:bg-gray-50 transition-all shadow-2xs text-xs whitespace-nowrap shrink-0"
             title="Scan QR tag on physical asset using camera or lookup"
           >
-            <Camera size={18} className="text-mainetti-800" />
+            <Camera size={16} className="text-mainetti-800" />
             <span>Scan Tag</span>
           </Link>
           <button
-            onClick={() => setIsBulkImportOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-50 border border-purple-200 text-purple-900 rounded-2xl font-bold hover:bg-purple-100 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
-            title="Bulk import assets from Excel or CSV spreadsheet"
-          >
-            <Upload size={18} className="text-purple-700" />
-            <span>Bulk Import</span>
-          </button>
-          <Link
-            href="/sheets"
-            className="flex items-center justify-center gap-2 px-5 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl font-bold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
-            title="Export or sync assets with Google Sheets"
-          >
-            <FileSpreadsheet size={18} />
-            <span>Google Sheets</span>
-          </Link>
-          <button 
+            type="button"
             onClick={() => {
               setModalType("add");
               setSelectedAsset(null);
               setIsModalOpen(true);
             }}
-            className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs whitespace-nowrap shrink-0"
           >
-            <Plus size={20} />
+            <Plus size={17} />
             <span>Add Asset</span>
           </button>
+        </div>
+      </div>
+
+      {/* Data Import / Export Quick Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-2xl border border-gray-100 shadow-2xs">
+        <span className="text-xs font-semibold text-gray-500">
+          Spreadsheet & Sync Tools
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportAssetsCsv}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-200 text-gray-800 rounded-xl font-bold hover:bg-gray-100 transition-all text-xs whitespace-nowrap cursor-pointer"
+            title="Download filtered hardware assets CSV including IP, MAC, and Rack/Port"
+          >
+            <Download size={14} className="text-emerald-700" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsBulkImportOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl font-bold hover:bg-purple-100 transition-all text-xs whitespace-nowrap cursor-pointer"
+            title="Bulk import assets from Excel or CSV spreadsheet"
+          >
+            <Upload size={14} className="text-purple-700" />
+            <span>Bulk Import</span>
+          </button>
+          <Link
+            href="/sheets"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-bold hover:bg-emerald-100 transition-all text-xs whitespace-nowrap"
+            title="Export or sync assets with Google Sheets"
+          >
+            <FileSpreadsheet size={14} />
+            <span>Google Sheets</span>
+          </Link>
         </div>
       </div>
 
@@ -606,7 +848,115 @@ function AssetListContent() {
         </div>
       </Modal>
 
-      {/* Asset List Table */}
+      {/* Toast feedback */}
+      {toastMsg && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-3">
+          <span>{toastMsg}</span>
+          <button type="button" onClick={() => setToastMsg(null)} className="text-emerald-700 hover:text-emerald-950 cursor-pointer">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Table Toolbar: Density Toggle + Page Size + Multi-Select Bulk Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border border-gray-100 shadow-2xs">
+        <div className="flex items-center gap-3 flex-wrap">
+          {selectedIds.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-mainetti-900 bg-mainetti-50 border border-mainetti-200 px-2.5 py-1 rounded-xl tabular-nums">
+                {selectedIds.length} selected
+              </span>
+              <select
+                value={bulkStatusTarget}
+                onChange={(e) => setBulkStatusTarget(e.target.value)}
+                className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
+              >
+                <option value="Damaged / Store">Move to Damaged / Store</option>
+                <option value="In Repair">Set In Repair</option>
+                <option value="Purchased">Set Good In Stock</option>
+                <option value="Deployed">Set Deployed</option>
+                <option value="Archived">Archive Selected</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleBulkStatusApply}
+                disabled={isBulkUpdating}
+                className="px-3 py-1.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isBulkUpdating ? "Updating..." : "Apply Status"}
+              </button>
+              <button
+                type="button"
+                onClick={handleBatchPrintQR}
+                disabled={isPrintingBatchQR}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <Printer size={13} />
+                <span>{isPrintingBatchQR ? "Preparing..." : "Print QR Batch"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => exportAssetRows(selectedAssets, "Selected_Assets")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                <Download size={13} />
+                <span>Export Selected</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2 cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs font-medium text-gray-500">
+              Click any asset name to inspect network specs, warranty countdown & lifecycle logs.
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+          <div className="hidden md:flex items-center gap-1 p-1 bg-gray-100 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setTableDensity("comfortable")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer",
+                tableDensity === "comfortable" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+              )}
+            >
+              Comfortable
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableDensity("compact")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer",
+                tableDensity === "compact" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+              )}
+            >
+              Compact
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+            <SlidersHorizontal size={13} className="text-gray-400" />
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none cursor-pointer"
+            >
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+              <option value={0}>All ({filteredAssets.length})</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Asset List: Mobile Card View + Desktop Sticky Table */}
       {loading ? (
         <div className="space-y-4">
           {[1, 2, 3, 4, 5].map((i) => (
@@ -614,163 +964,372 @@ function AssetListContent() {
           ))}
         </div>
       ) : (
-        <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50/70 border-b border-gray-100">
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Asset Details</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern / Company</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Category</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned To</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Location</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Cost</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filteredAssets.map((asset) => {
-                  const company = asset.sisterConcern || defaultCompany;
-                  return (
-                    <tr key={asset.id} className="hover:bg-gray-50/50 transition-colors group">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-gray-50 rounded-2xl flex items-center justify-center text-gray-500 group-hover:bg-mainetti-50 group-hover:text-mainetti-800 transition-colors border border-gray-100">
-                            {getCategoryIcon(asset.category)}
-                          </div>
-                          <div>
-                            <p className="font-bold text-gray-900 text-sm">{asset.name}</p>
-                            <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-widest mt-0.5">
-                              {asset.serialNumber}
-                            </p>
-                            {(asset.ipAddress || asset.rackPort) && (
-                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                {asset.ipAddress && (
-                                  <span className="px-1.5 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[10px] font-mono font-bold">
-                                    IP: {asset.ipAddress}
-                                  </span>
-                                )}
-                                {asset.rackPort && (
-                                  <span className="px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[10px] font-bold">
-                                    {asset.rackPort}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {asset.notes && (
-                              <p className="text-[10px] text-rose-700 font-medium mt-1 max-w-[230px] truncate" title={asset.notes}>
-                                {asset.notes}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
-                          <Building2 size={12} className="text-mainetti-800 shrink-0" />
-                          <span>{company}</span>
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-xs font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-lg">{asset.category}</span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest border whitespace-nowrap ${getStatusColor(asset.status)}`}>
-                          {asset.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2 text-xs font-bold text-gray-700">
-                          <User size={13} className={asset.employee?.name ? "text-mainetti-800" : "text-gray-300"} />
-                          <span className={asset.employee?.name ? "text-gray-900 font-bold" : "text-gray-400 font-medium"}>
-                            {asset.employee?.name || "In Stock / Unassigned"}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                          <MapPin size={13} className="text-gray-400 shrink-0" />
-                          <span>{asset.location}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-xs font-black text-gray-900">{formatCurrency(asset.purchaseCost || 0)}</span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button 
-                            onClick={() => setQrAsset(asset)}
-                            title="Generate QR Code & Print Sticker Tag"
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <QrCode size={16} />
-                          </button>
-                          <button 
-                            onClick={() => {
-                              setSelectedAsset(asset);
-                              setModalType("assign");
-                              setIsModalOpen(true);
-                            }}
-                            title="Assign to Employee"
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <UserPlus size={16} />
-                          </button>
-                          <button 
-                            onClick={() => openQuickStatusModal(asset)}
-                            title="Move to Damaged Store / Update Status"
-                            className="p-2 text-gray-400 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <ArchiveRestore size={16} />
-                          </button>
-                          <button 
-                            onClick={() => {
-                              setSelectedAsset(asset);
-                              setModalType("edit");
-                              setIsModalOpen(true);
-                            }}
-                            title="Edit Asset"
-                            className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button 
-                            onClick={() => setAssetToDelete(asset)}
-                            title="Delete Asset"
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {!loading && filteredAssets.length === 0 && (
-            <div className="py-20 text-center text-gray-400 font-medium space-y-2">
-              <Package size={36} className="mx-auto text-gray-300" />
-              <p className="text-sm font-bold text-gray-600">No assets found</p>
-              <p className="text-xs text-gray-400">
-                {activeSisterConcern !== "All" 
-                  ? `There are no assets recorded under "${activeSisterConcern}".`
-                  : "Try clearing your search query or add a new asset."}
-              </p>
-              {activeSisterConcern !== "All" && (
-                <button
-                  onClick={() => setActiveSisterConcern("All")}
-                  className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors"
+        <>
+          {/* Mobile Responsive Card View */}
+          <div className="grid grid-cols-1 gap-3 md:hidden">
+            {paginatedAssets.map((asset) => {
+              const company = asset.sisterConcern || defaultCompany;
+              const isSelected = selectedIds.includes(asset.id);
+              return (
+                <div
+                  key={asset.id}
+                  className={cn(
+                    "bg-white border rounded-2xl p-4 space-y-3 shadow-2xs transition-colors",
+                    isSelected ? "border-mainetti-600 bg-mainetti-50/20" : "border-gray-200/80"
+                  )}
                 >
-                  View All Companies
-                </button>
-              )}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSelectAsset(asset.id)}
+                        className="mt-0.5 text-gray-400 hover:text-mainetti-800 cursor-pointer shrink-0"
+                        aria-label="Select asset"
+                      >
+                        {isSelected ? <CheckSquare size={18} className="text-mainetti-800" /> : <Square size={18} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailAsset(asset)}
+                        className="text-left min-w-0 cursor-pointer"
+                      >
+                        <p className="font-bold text-gray-900 text-sm truncate hover:text-mainetti-800">
+                          {asset.name}
+                        </p>
+                        <p className="text-[11px] font-mono font-semibold text-gray-500 mt-0.5">
+                          S/N: {asset.serialNumber || "N/A"} · {asset.category}
+                        </p>
+                      </button>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap ${getStatusColor(asset.status)}`}>
+                      {asset.status}
+                    </span>
+                  </div>
+
+                  {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                      {asset.ipAddress && (
+                        <span className="px-2 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded font-semibold">
+                          IP: {asset.ipAddress}
+                        </span>
+                      )}
+                      {asset.macAddress && (
+                        <span className="px-2 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded font-semibold">
+                          MAC: {asset.macAddress}
+                        </span>
+                      )}
+                      {asset.rackPort && (
+                        <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded font-sans font-semibold">
+                          {asset.rackPort}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 pt-2 border-t border-gray-100">
+                    <span className="truncate"><strong>Company:</strong> {company}</span>
+                    <span className="truncate text-right font-bold text-gray-900 tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
+                    <span className="truncate"><strong>User:</strong> {asset.employee?.name || "In Stock"}</span>
+                    <span className="truncate text-right"><strong>Loc:</strong> {asset.location}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setDetailAsset(asset)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-mainetti-800 hover:underline cursor-pointer"
+                    >
+                      <Eye size={14} /> View Details
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => setQrAsset(asset)} className="p-2 text-gray-500 hover:text-mainetti-800 rounded-lg cursor-pointer" title="QR Sticker">
+                        <QrCode size={16} />
+                      </button>
+                      <button onClick={() => { setSelectedAsset(asset); setModalType("assign"); setIsModalOpen(true); }} className="p-2 text-gray-500 hover:text-mainetti-800 rounded-lg cursor-pointer" title="Assign">
+                        <UserPlus size={16} />
+                      </button>
+                      <button onClick={() => openQuickStatusModal(asset)} className="p-2 text-gray-500 hover:text-rose-700 rounded-lg cursor-pointer" title="Update Status">
+                        <ArchiveRestore size={16} />
+                      </button>
+                      <button onClick={() => { setSelectedAsset(asset); setModalType("edit"); setIsModalOpen(true); }} className="p-2 text-gray-500 hover:text-green-600 rounded-lg cursor-pointer" title="Edit">
+                        <Pencil size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table with Sticky Header */}
+          <div className="hidden md:block bg-white border border-gray-200/80 rounded-3xl overflow-hidden shadow-xs">
+            <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs border-b border-gray-200/80">
+                  <tr>
+                    <th className="pl-5 pr-2 py-3.5 w-10">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllOnPage}
+                        aria-label="Select all assets on page"
+                        className="text-gray-400 hover:text-mainetti-800 cursor-pointer flex items-center"
+                      >
+                        {allOnPageSelected ? (
+                          <CheckSquare size={17} className="text-mainetti-800" />
+                        ) : (
+                          <Square size={17} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Asset Details</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Sister Concern</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Category</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Status</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Assigned To</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Location</th>
+                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">Cost</th>
+                    <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {paginatedAssets.map((asset) => {
+                    const company = asset.sisterConcern || defaultCompany;
+                    const isSelected = selectedIds.includes(asset.id);
+                    const cellPad = tableDensity === "compact" ? "py-2.5" : "py-4";
+                    return (
+                      <tr
+                        key={asset.id}
+                        className={cn(
+                          "transition-colors group",
+                          isSelected ? "bg-mainetti-50/40" : "hover:bg-gray-50/70"
+                        )}
+                      >
+                        <td className={`pl-5 pr-2 ${cellPad} align-top`}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectAsset(asset.id)}
+                            aria-label={`Select ${asset.name}`}
+                            className="mt-1 text-gray-400 hover:text-mainetti-800 cursor-pointer flex items-center"
+                          >
+                            {isSelected ? (
+                              <CheckSquare size={17} className="text-mainetti-800" />
+                            ) : (
+                              <Square size={17} />
+                            )}
+                          </button>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 bg-gray-50 rounded-xl flex items-center justify-center text-gray-500 group-hover:bg-mainetti-50 group-hover:text-mainetti-800 transition-colors border border-gray-100 shrink-0">
+                              {getCategoryIcon(asset.category)}
+                            </div>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setDetailAsset(asset)}
+                                className="font-bold text-gray-900 hover:text-mainetti-800 text-sm text-left cursor-pointer transition-colors"
+                              >
+                                {asset.name}
+                              </button>
+                              <p className="text-[11px] font-mono font-semibold text-gray-400 mt-0.5 tabular-nums">
+                                {asset.serialNumber}
+                              </p>
+                              {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {asset.ipAddress && (
+                                    <span className="px-1.5 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[10px] font-mono font-bold tabular-nums">
+                                      IP: {asset.ipAddress}
+                                    </span>
+                                  )}
+                                  {asset.macAddress && (
+                                    <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded text-[10px] font-mono font-bold tabular-nums">
+                                      MAC: {asset.macAddress}
+                                    </span>
+                                  )}
+                                  {asset.rackPort && (
+                                    <span className="px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[10px] font-semibold">
+                                      {asset.rackPort}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              {asset.notes && tableDensity === "comfortable" && (
+                                <p className="text-[10px] text-rose-700 font-medium mt-1 max-w-[230px] truncate" title={asset.notes}>
+                                  {asset.notes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <span className="text-xs font-semibold text-gray-700 inline-flex items-center gap-1.5">
+                            <Building2 size={13} className="text-mainetti-800 shrink-0" />
+                            <span>{company}</span>
+                          </span>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <span className="text-xs font-semibold text-gray-700">{asset.category}</span>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${getStatusColor(asset.status)}`}>
+                            {asset.status}
+                          </span>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                            <User size={13} className={asset.employee?.name ? "text-mainetti-800 shrink-0" : "text-gray-300 shrink-0"} />
+                            <span className={asset.employee?.name ? "text-gray-900 font-bold" : "text-gray-400 font-medium"}>
+                              {asset.employee?.name || "In Stock"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className={`px-4 ${cellPad}`}>
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                            <MapPin size={13} className="text-gray-400 shrink-0" />
+                            <span>{asset.location}</span>
+                          </div>
+                        </td>
+                        <td className={`px-4 ${cellPad} text-right`}>
+                          <span className="text-xs font-bold text-gray-900 tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
+                        </td>
+                        <td className={`px-5 ${cellPad} text-right`}>
+                          <div className="flex items-center justify-end gap-0.5">
+                            <button
+                              onClick={() => setDetailAsset(asset)}
+                              title="Quick View Asset Details"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <Eye size={16} />
+                            </button>
+                            <button 
+                              onClick={() => setQrAsset(asset)}
+                              title="Generate QR Code & Print Sticker Tag"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <QrCode size={16} />
+                            </button>
+                            <button 
+                              onClick={() => {
+                                setSelectedAsset(asset);
+                                setModalType("assign");
+                                setIsModalOpen(true);
+                              }}
+                              title="Assign to Employee"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <UserPlus size={16} />
+                            </button>
+                            <button 
+                              onClick={() => openQuickStatusModal(asset)}
+                              title="Move to Damaged Store / Update Status"
+                              className="p-1.5 text-gray-400 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <ArchiveRestore size={16} />
+                            </button>
+                            <button 
+                              onClick={() => {
+                                setSelectedAsset(asset);
+                                setModalType("edit");
+                                setIsModalOpen(true);
+                              }}
+                              title="Edit Asset"
+                              className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <Pencil size={16} />
+                            </button>
+                            <button 
+                              onClick={() => setAssetToDelete(asset)}
+                              title="Delete Asset"
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!loading && filteredAssets.length === 0 && (
+              <div className="py-20 text-center text-gray-400 font-medium space-y-2">
+                <Package size={36} className="mx-auto text-gray-300" />
+                <p className="text-sm font-bold text-gray-600">No assets found</p>
+                <p className="text-xs text-gray-400">
+                  {activeSisterConcern !== "All" 
+                    ? `There are no assets recorded under "${activeSisterConcern}".`
+                    : "Try clearing your search query or add a new asset."}
+                </p>
+                {activeSisterConcern !== "All" && (
+                  <button
+                    onClick={() => setActiveSisterConcern("All")}
+                    className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors"
+                  >
+                    View All Companies
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Empty state for Mobile when filteredAssets === 0 */}
+          {!loading && filteredAssets.length === 0 && (
+            <div className="md:hidden py-16 text-center bg-white rounded-2xl border border-gray-100 text-gray-400 font-medium space-y-2">
+              <Package size={32} className="mx-auto text-gray-300" />
+              <p className="text-sm font-bold text-gray-600">No assets found</p>
             </div>
           )}
-        </div>
+
+          {/* Pagination Footer */}
+          {filteredAssets.length > 0 && pageSize > 0 && totalPages > 1 && (
+            <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-gray-100 shadow-2xs text-xs">
+              <span className="text-gray-500 font-semibold tabular-nums">
+                Showing {(safeCurrentPage - 1) * pageSize + 1}–{Math.min(safeCurrentPage * pageSize, filteredAssets.length)} of {filteredAssets.length} assets
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safeCurrentPage <= 1}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft size={14} /> Prev
+                </button>
+                <span className="px-3 py-1 font-bold text-gray-800 tabular-nums">
+                  Page {safeCurrentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safeCurrentPage >= totalPages}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
+
+      {/* Slide-over Asset Detail Drawer */}
+      <AssetDetailDrawer
+        asset={detailAsset}
+        onClose={() => setDetailAsset(null)}
+        onOpenQR={(a) => setQrAsset(a)}
+        onOpenAssign={(a) => {
+          setSelectedAsset(a);
+          setModalType("assign");
+          setIsModalOpen(true);
+        }}
+        onOpenStatus={(a) => openQuickStatusModal(a)}
+        onOpenEdit={(a) => {
+          setSelectedAsset(a);
+          setModalType("edit");
+          setIsModalOpen(true);
+        }}
+      />
 
       {/* Modal for Add/Edit/Assign */}
       <Modal 

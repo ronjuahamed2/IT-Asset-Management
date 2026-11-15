@@ -51,6 +51,10 @@ interface Asset {
   warrantyExpiry?: string;
   purchaseCost?: number;
   vendor?: string;
+  ipAddress?: string;
+  macAddress?: string;
+  rackPort?: string;
+  notes?: string;
 }
 
 interface Employee {
@@ -217,9 +221,13 @@ export default function Reporting() {
         "Status",
         "Location",
         "Assigned Employee",
+        "IP Address",
+        "MAC Address",
+        "Rack / Uplink Port",
         "Purchase Cost",
         "Purchase Date",
-        "Warranty Expiry"
+        "Warranty Expiry",
+        "Notes"
       ];
 
       const rows = companyAssets.map(a => [
@@ -230,9 +238,13 @@ export default function Reporting() {
         `"${a.status || ""}"`,
         `"${(a.location || "").replace(/"/g, '""')}"`,
         `"${(a.employee?.name || "Unassigned").replace(/"/g, '""')}"`,
+        `"${(a.ipAddress || "").replace(/"/g, '""')}"`,
+        `"${(a.macAddress || "").replace(/"/g, '""')}"`,
+        `"${(a.rackPort || "").replace(/"/g, '""')}"`,
         a.purchaseCost || 0,
         `"${a.purchaseDate || ""}"`,
-        `"${a.warrantyExpiry || ""}"`
+        `"${a.warrantyExpiry || ""}"`,
+        `"${(a.notes || "").replace(/"/g, '""')}"`
       ]);
 
       const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");

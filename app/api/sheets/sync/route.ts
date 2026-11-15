@@ -45,18 +45,23 @@ export async function GET(req: NextRequest) {
       let rows: (string | number)[][] = [];
 
       if (target === "assets") {
-        headers = ["ID", "Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry"];
+        headers = ["ID", "Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Notes"];
         rows = items.map((a: any) => [
           a.id,
           a.name || "",
           a.serialNumber || "",
           a.category || "",
+          a.sisterConcern || "",
           a.status || "",
           a.location || "",
+          a.ipAddress || "",
+          a.macAddress || "",
+          a.rackPort || "",
           a.vendor || "",
           Number(a.purchaseCost || 0),
           a.purchaseDate || "",
           a.warrantyExpiry || "",
+          a.notes || "",
         ]);
       } else if (target === "employees") {
         headers = ["ID", "Employee ID", "Name", "Email", "Phone", "Designation", "Department", "Location", "Status"];

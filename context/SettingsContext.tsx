@@ -25,6 +25,9 @@ export interface Settings {
   companyName: string;
   portalSubtitle?: string;
   divisionName?: string;
+  logoDataUrl?: string;
+  sidebarTheme?: "light" | "slate" | "burgundy";
+  showDemoLoginHelper?: boolean;
   currency: string;
   dateFormat: string;
   timezone: string;
@@ -78,6 +81,9 @@ const defaultSettings: Settings = {
   companyName: "Mainetti IT",
   portalSubtitle: "IT Portal",
   divisionName: "Enterprise Technology & Infrastructure",
+  logoDataUrl: "",
+  sidebarTheme: "slate",
+  showDemoLoginHelper: false,
   currency: "BDT",
   dateFormat: "MM/DD/YYYY",
   timezone: "UTC",
@@ -113,6 +119,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             companyName: parsed.companyName || prev.companyName,
             portalSubtitle: parsed.portalSubtitle || prev.portalSubtitle,
             divisionName: parsed.divisionName || prev.divisionName,
+            logoDataUrl: parsed.logoDataUrl ?? prev.logoDataUrl,
+            sidebarTheme: parsed.sidebarTheme || prev.sidebarTheme,
           }));
         }
       } catch {}
@@ -141,6 +149,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
               companyName: normalized.companyName,
               portalSubtitle: normalized.portalSubtitle,
               divisionName: normalized.divisionName,
+              logoDataUrl: normalized.logoDataUrl || "",
+              sidebarTheme: normalized.sidebarTheme || "light",
             }));
           } catch {}
         }
@@ -179,6 +189,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           companyName: updated.companyName,
           portalSubtitle: updated.portalSubtitle,
           divisionName: updated.divisionName,
+          logoDataUrl: updated.logoDataUrl || "",
+          sidebarTheme: updated.sidebarTheme || "light",
         }));
       } catch {}
     }

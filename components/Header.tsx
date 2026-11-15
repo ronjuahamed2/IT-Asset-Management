@@ -1,14 +1,14 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes } from "lucide-react";
-import Image from "next/image";
-import { useState, useEffect, useMemo } from "react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import BrandLogo from "@/components/BrandLogo";
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -48,8 +48,34 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [searchAccessories, setSearchAccessories] = useState<any[]>([]);
 
   const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
-  const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
+  const { settings, activeSisterConcern, setActiveSisterConcern, updateSettings } = useSettings();
   const router = useRouter();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const cycleSidebarTheme = async () => {
+    const order: Array<"slate" | "light" | "burgundy"> = ["slate", "light", "burgundy"];
+    const current = (settings.sidebarTheme || "slate") as "slate" | "light" | "burgundy";
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    try {
+      await updateSettings({ sidebarTheme: next });
+    } catch {}
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setIsSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setIsSearchOpen(false);
+        setIsNotificationsOpen(false);
+        setIsProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // Real-time alert listener for warranties, licenses, maintenance, and tickets
   useEffect(() => {
@@ -340,16 +366,27 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       .filter(a =>
         a.name?.toLowerCase().includes(q) ||
         a.serialNumber?.toLowerCase().includes(q) ||
-        a.category?.toLowerCase().includes(q)
+        a.category?.toLowerCase().includes(q) ||
+        a.ipAddress?.toLowerCase().includes(q) ||
+        a.macAddress?.toLowerCase().includes(q) ||
+        a.rackPort?.toLowerCase().includes(q) ||
+        a.location?.toLowerCase().includes(q)
       )
-      .slice(0, 4)
-      .forEach(a => hits.push({
-        id: `asset-${a.id}`,
-        kind: "Asset",
-        title: a.name,
-        subtitle: `SN: ${a.serialNumber} • ${a.status}`,
-        href: `/assets/scan?id=${a.id}`
-      }));
+      .slice(0, 5)
+      .forEach(a => {
+        const netParts = [
+          a.ipAddress ? `IP: ${a.ipAddress}` : "",
+          a.macAddress ? `MAC: ${a.macAddress}` : "",
+          a.rackPort ? a.rackPort : "",
+        ].filter(Boolean);
+        hits.push({
+          id: `asset-${a.id}`,
+          kind: "Asset",
+          title: a.name,
+          subtitle: `SN: ${a.serialNumber} · ${a.status}${netParts.length ? ` · ${netParts.join(" · ")}` : ""}`,
+          href: `/assets?search=${encodeURIComponent(a.serialNumber || a.name)}`
+        });
+      });
 
     searchEmployees
       .filter(e =>
@@ -479,23 +516,17 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
         <div className="flex items-center gap-2 lg:hidden">
           <div className="w-8 h-8 rounded-lg border border-gray-100 bg-white p-0.5 shadow-xs flex items-center justify-center overflow-hidden">
-            <Image 
-              src="/assets/aistudio/download_98cde22c.jpg" 
-              alt={`${settings.companyName || "Mainetti IT"} Logo`} 
-              width={26} 
-              height={26} 
-              className="object-contain"
-              referrerPolicy="no-referrer"
-            />
+            <BrandLogo size={26} />
           </div>
           <span className="text-sm font-black text-gray-900 tracking-tight truncate max-w-[140px]">
             {settings.companyName || "Mainetti IT"}
           </span>
         </div>
 
-        <div className="relative hidden md:block w-72 lg:w-80">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+        <div className="relative hidden md:block w-72 lg:w-96">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
           <input 
+            ref={searchInputRef}
             type="text"
             value={searchTerm}
             onFocus={() => setIsSearchOpen(true)}
@@ -503,10 +534,10 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
               setSearchTerm(e.target.value);
               setIsSearchOpen(true);
             }}
-            placeholder="Quick search assets, staff, tickets..."
-            className="w-full pl-11 pr-8 py-2.5 bg-gray-50 border border-transparent rounded-2xl text-xs sm:text-sm font-medium focus:bg-white focus:border-mainetti-300 focus:ring-4 focus:ring-mainetti-50 outline-none transition-all"
+            placeholder="Search assets, IP, MAC, staff, tickets..."
+            className="w-full pl-11 pr-14 py-2.5 bg-gray-50 border border-gray-200/70 rounded-2xl text-xs sm:text-sm font-medium focus:bg-white focus:border-mainetti-300 focus:ring-4 focus:ring-mainetti-50 outline-none transition-all"
           />
-          {searchTerm && (
+          {searchTerm ? (
             <button
               type="button"
               onClick={() => {
@@ -517,6 +548,10 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             >
               <X size={14} />
             </button>
+          ) : (
+            <kbd className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-gray-400 bg-white border border-gray-200 rounded-md absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+              Ctrl K
+            </kbd>
           )}
 
           {isSearchOpen && searchTerm.trim().length > 0 && (
@@ -584,6 +619,17 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             </select>
           </div>
         </div>
+        {/* 1-Click Sidebar Theme Switcher */}
+        <button
+          type="button"
+          onClick={cycleSidebarTheme}
+          title={`Switch Sidebar Theme (Current: ${settings.sidebarTheme || "slate"})`}
+          className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-gray-200 bg-gray-50 hover:bg-mainetti-50 hover:border-mainetti-200 text-xs font-bold text-gray-700 hover:text-mainetti-800 transition-all cursor-pointer"
+        >
+          <Palette size={15} className="text-mainetti-800 shrink-0" />
+          <span className="capitalize hidden xl:inline">{settings.sidebarTheme || "slate"}</span>
+        </button>
+
         {/* Notifications Dropdown */}
         <div className="relative">
           <button 

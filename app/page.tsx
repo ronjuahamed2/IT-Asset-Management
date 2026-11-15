@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
 import {
   Package,
   Users,
   FileText,
   AlertCircle,
-  RefreshCw,
   ShieldCheck,
   LifeBuoy,
   CheckCircle2,
@@ -22,11 +20,14 @@ import {
   Boxes,
   Pencil,
   Loader2,
+  Plus,
+  QrCode,
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import LicenseForm from "@/components/LicenseForm";
+import BrandLogo from "@/components/BrandLogo";
 import { useRouter } from "next/navigation";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
@@ -92,7 +93,6 @@ export default function Dashboard() {
   const [accessoriesList, setAccessoriesList] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [modalType, setModalType] = useState<"asset" | "license" | null>(null);
 
   // Quick Brand Rename Modal
@@ -484,11 +484,6 @@ export default function Dashboard() {
     return list.sort((a, b) => (a.severity === "critical" && b.severity !== "critical" ? -1 : 1));
   }, [filteredAssets, filteredLicenses, filteredMaintenance, filteredTickets, filteredEmails, filteredAccessories, formatDate]);
 
-  const handleManualSync = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 600);
-  };
-
   const openBrandModal = () => {
     setBrandNameInput(settings.companyName || "Mainetti IT");
     setBrandSubtitleInput(settings.portalSubtitle || "IT Portal");
@@ -562,21 +557,14 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8 pb-12">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-white border border-gray-100 rounded-2xl flex items-center justify-center p-1.5 shadow-sm shrink-0">
-            <Image
-              src="/assets/aistudio/download_98cde22c.jpg"
-              alt="Mainetti IT Logo"
-              width={48}
-              height={48}
-              className="object-contain"
-              referrerPolicy="no-referrer"
-            />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-14 h-14 bg-white border border-gray-200/80 rounded-2xl flex items-center justify-center p-1.5 shadow-sm shrink-0 overflow-hidden">
+            <BrandLogo size={46} />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-2xl sm:text-4xl font-black text-gray-900 tracking-tighter">
+              <h2 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight truncate">
                 {activeSisterConcern !== "All"
                   ? activeSisterConcern
                   : settings.companyName || "Mainetti IT"}
@@ -586,29 +574,37 @@ export default function Dashboard() {
                   type="button"
                   onClick={openBrandModal}
                   title="Customize Company Name"
-                  className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                  className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer shrink-0"
                 >
-                  <Pencil size={16} />
+                  <Pencil size={15} />
                 </button>
               )}
-              <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-0.5 rounded-full shrink-0">
-                {activeSisterConcern !== "All" ? "Sister Concern" : "Enterprise Portal"}
+              <span className="text-xs font-semibold text-gray-500 whitespace-nowrap">
+                · {activeSisterConcern !== "All" ? "Sister Concern Scope" : "Enterprise Portal"}
               </span>
             </div>
-            <p className="text-gray-500 font-bold tracking-tight text-xs sm:text-sm">
+            <p className="text-gray-500 font-medium tracking-tight text-xs sm:text-sm mt-0.5 truncate">
               {settings.divisionName ||
                 "Real-time IT asset performance, inventory & distribution."}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
           <button
-            onClick={handleManualSync}
-            title="Refresh live data"
-            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-100 rounded-2xl text-gray-600 hover:text-mainetti-800 hover:bg-mainetti-50 transition-all shadow-sm text-xs font-black uppercase tracking-wider cursor-pointer"
+            type="button"
+            onClick={() => router.push("/assets/scan")}
+            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-700 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
           >
-            <RefreshCw size={16} className={refreshing ? "animate-spin text-mainetti-800" : ""} />
-            <span>{refreshing ? "Syncing..." : "Live Sync"}</span>
+            <QrCode size={15} className="text-mainetti-800" />
+            <span>Scan QR Tag</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalType("asset")}
+            className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl transition-all shadow-sm shadow-mainetti-950/20 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+          >
+            <Plus size={15} />
+            <span>Add Asset</span>
           </button>
         </div>
       </div>
@@ -733,26 +729,25 @@ export default function Dashboard() {
         </form>
       </Modal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
         {statCards.map((stat) => (
           <Card
             key={stat.label}
-            className="p-7 hover:shadow-2xl hover:shadow-mainetti-100/50 transition-all duration-500 border-none shadow-sm bg-white rounded-[32px] group overflow-hidden relative"
+            className="p-6 hover:shadow-lg transition-all duration-200 border border-gray-200/70 shadow-2xs bg-white rounded-3xl group overflow-hidden relative"
           >
-            <div className="absolute -right-4 -top-4 w-24 h-24 bg-gray-50 rounded-full group-hover:scale-150 transition-transform duration-700 opacity-50" />
             <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6 gap-2">
-                <div className={`p-3.5 rounded-2xl ${stat.bg} ${stat.color} shadow-sm`}>
-                  <stat.icon size={24} />
+              <div className="flex items-center justify-between mb-4 gap-2">
+                <div className={`p-3 rounded-2xl ${stat.bg} ${stat.color}`}>
+                  <stat.icon size={22} />
                 </div>
-                <span className="text-[10px] font-black bg-gray-50 text-gray-600 px-2.5 py-1 rounded-lg uppercase tracking-wider truncate">
+                <span className="text-[11px] font-semibold text-gray-500 truncate">
                   {stat.badge}
                 </span>
               </div>
-              <p className="text-xs text-gray-400 font-black uppercase tracking-[0.18em]">
+              <p className="text-xs text-gray-500 font-bold">
                 {stat.label}
               </p>
-              <h3 className="text-4xl sm:text-5xl font-black text-gray-900 mt-2 tracking-tighter">
+              <h3 className="text-3xl sm:text-4xl font-black text-gray-900 mt-1.5 tracking-tight tabular-nums">
                 {loading ? "..." : stat.value?.toLocaleString("en-US") || "0"}
               </h3>
             </div>
@@ -818,7 +813,7 @@ export default function Dashboard() {
       </div>
 
       {/* Live Action Required & Expiry Alerts Widget */}
-      <Card className="p-7 border-none shadow-sm bg-white rounded-[36px]">
+      <Card className="p-6 sm:p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-3">
             <div
@@ -895,8 +890,8 @@ export default function Dashboard() {
       </Card>
 
       {/* Real-Time Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <Card className="lg:col-span-2 p-8 border-none shadow-sm bg-white rounded-[40px] overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2 p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl overflow-hidden">
           <div className="flex items-center justify-between mb-8">
             <div>
               <h3 className="text-2xl font-black text-gray-900 tracking-tight">
@@ -974,7 +969,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <Card className="p-8 border-none shadow-sm bg-white rounded-[40px]">
+        <Card className="p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
           <h3 className="text-2xl font-black text-gray-900 tracking-tight mb-2">
             Distribution
           </h3>
@@ -1007,7 +1002,7 @@ export default function Dashboard() {
               </div>
             )}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-              <p className="text-3xl font-black text-gray-900">
+              <p className="text-3xl font-black text-gray-900 tabular-nums">
                 {stats.assetCount.toLocaleString("en-US")}
               </p>
               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -1030,7 +1025,7 @@ export default function Dashboard() {
                     {item.name}
                   </span>
                 </div>
-                <span className="text-sm font-black text-gray-900">
+                <span className="text-sm font-black text-gray-900 tabular-nums">
                   {item.value}
                 </span>
               </div>
@@ -1040,8 +1035,8 @@ export default function Dashboard() {
       </div>
 
       {/* Recent Activity & Audit Coverage */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <Card className="lg:col-span-2 p-8 border-none shadow-sm bg-white rounded-[40px]">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2 p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
           <div className="flex items-center justify-between mb-8">
             <div>
               <h3 className="text-2xl font-black text-gray-900 tracking-tight">
@@ -1122,8 +1117,8 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <div className="space-y-8">
-          <Card className="p-8 border-none shadow-sm bg-white rounded-[40px]">
+        <div className="space-y-6">
+          <Card className="p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
             <h3 className="text-2xl font-black text-gray-900 tracking-tight mb-6">
               Compliance Snapshot
             </h3>
@@ -1140,7 +1135,7 @@ export default function Dashboard() {
                     </p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-emerald-600">{auditCoveragePct}%</span>
+                <span className="text-sm font-black text-emerald-600 tabular-nums">{auditCoveragePct}%</span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
@@ -1152,7 +1147,7 @@ export default function Dashboard() {
                     <p className="text-xs text-gray-400 font-bold">Digital custody receipts</p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-mainetti-800">
+                <span className="text-sm font-black text-mainetti-800 tabular-nums">
                   {stats.signedSlipsCount}
                 </span>
               </div>
@@ -1166,7 +1161,7 @@ export default function Dashboard() {
                     <p className="text-xs text-gray-400 font-bold">Floor verification scans</p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-purple-600">
+                <span className="text-sm font-black text-purple-600 tabular-nums">
                   {stats.auditEventsCount}
                 </span>
               </div>
@@ -1185,7 +1180,7 @@ export default function Dashboard() {
                     </p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-amber-600">
+                <span className="text-sm font-black text-amber-600 tabular-nums">
                   {stats.activeMailboxCount > 0
                     ? Math.round((stats.duoSignetCompliantCount / stats.activeMailboxCount) * 100)
                     : 0}%
@@ -1194,7 +1189,7 @@ export default function Dashboard() {
             </div>
           </Card>
 
-          <Card className="p-8 border-none shadow-sm bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] rounded-[40px] text-white relative overflow-hidden group">
+          <Card className="p-7 border-none shadow-sm bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] rounded-3xl text-white relative overflow-hidden group">
             <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full group-hover:scale-150 transition-transform duration-700" />
             <div className="relative z-10">
               <h3 className="text-2xl font-black tracking-tight mb-2">Need Help?</h3>

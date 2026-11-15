@@ -151,13 +151,19 @@ export default function GoogleSheetsSyncPage() {
           data.name || "",
           data.serialNumber || "",
           data.category || "",
+          data.sisterConcern || "",
           data.status || "",
           data.location || "",
+          data.employee?.name || data.assignedEmployeeName || "Unassigned",
+          data.ipAddress || "",
+          data.macAddress || "",
+          data.rackPort || "",
           data.vendor || "",
           Number(data.purchaseCost || 0),
           data.purchaseDate || "",
           data.warrantyExpiry || "",
           data.depreciationLife || 5,
+          data.notes || "",
         ];
       });
 
@@ -252,7 +258,7 @@ export default function GoogleSheetsSyncPage() {
         if (!token) {
           downloadCsv(
             `${brandSlug}_Master_Assets.csv`,
-            ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation Life"],
+            ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation Life", "Notes"],
             assetRows
           );
           setSuccessMessage("Downloaded IT Master CSV. (Sign in with Google to create all 8 tabs directly in Google Drive).");
@@ -264,7 +270,7 @@ export default function GoogleSheetsSyncPage() {
           [
             {
               title: "IT Assets",
-              headers: ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)"],
+              headers: ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
               rows: assetRows,
             },
             {
@@ -313,7 +319,7 @@ export default function GoogleSheetsSyncPage() {
       } else {
         downloadCsv(
           `${brandSlug}_Master_Export_${new Date().toISOString().split("T")[0]}.csv`,
-          ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)"],
+          ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
           assetRows
         );
         setSuccessMessage("Exported IT Assets CSV! Ready to open in Google Sheets.");
@@ -345,19 +351,25 @@ export default function GoogleSheetsSyncPage() {
       if (type === "assets") {
         sheetName = `${brandName} Hardware Assets`;
         tabTitle = "IT Assets";
-        headers = ["Asset Name", "Serial Number", "Category", "Status", "Location", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry"];
+        headers = ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Notes"];
         rows = snap.docs.map((d) => {
           const data = d.data();
           return [
             data.name || "",
             data.serialNumber || "",
             data.category || "",
+            data.sisterConcern || "",
             data.status || "",
             data.location || "",
+            data.employee?.name || data.assignedEmployeeName || "Unassigned",
+            data.ipAddress || "",
+            data.macAddress || "",
+            data.rackPort || "",
             data.vendor || "",
             Number(data.purchaseCost || 0),
             data.purchaseDate || "",
             data.warrantyExpiry || "",
+            data.notes || "",
           ];
         });
       } else if (type === "employees") {

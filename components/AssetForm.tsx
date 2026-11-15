@@ -17,6 +17,17 @@ interface AssetFormProps {
   assetId?: string;
 }
 
+const formatMacAddress = (value: string, isDeleting = false): string => {
+  const cleanHex = value.replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
+  if (!cleanHex) return "";
+  const pairs = cleanHex.match(/.{1,2}/g) || [];
+  let formatted = pairs.join(":");
+  if (!isDeleting && cleanHex.length < 12 && cleanHex.length % 2 === 0) {
+    formatted += ":";
+  }
+  return formatted;
+};
+
 export default function AssetForm({ onSuccess, onCancel, initialData, assetId }: AssetFormProps) {
   const { user } = useAuth();
   const { settings, activeSisterConcern } = useSettings();
@@ -24,6 +35,15 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialData?.category || "Laptop");
+  const [macAddress, setMacAddress] = useState<string>(
+    initialData?.macAddress ? formatMacAddress(String(initialData.macAddress), true) : ""
+  );
+
+  const handleMacChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawValue = e.target.value;
+    const isDeleting = rawValue.length < macAddress.length;
+    setMacAddress(formatMacAddress(rawValue, isDeleting));
+  };
 
   useEffect(() => {
     const fetchLocations = async () => {
@@ -65,6 +85,13 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     const formData = new FormData(e.currentTarget);
     const data = Object.fromEntries(formData.entries());
 
+    const trimmedMac = macAddress.replace(/:+$/, "").trim();
+    if (trimmedMac && !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(trimmedMac)) {
+      setError("Invalid MAC Address. Please enter 12 hex characters (e.g. 74:AC:B9:11:22:33) or leave blank.");
+      setLoading(false);
+      return;
+    }
+
     try {
       const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
       const assetData = {
@@ -80,7 +107,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         vendor: (data.vendor as string)?.trim() || "Mainetti IT Sourcing",
         depreciationLife: parseInt(data.depreciationLife as string) || 5,
         ipAddress: (data.ipAddress as string)?.trim() || "",
-        macAddress: (data.macAddress as string)?.trim() || "",
+        macAddress: trimmedMac,
         rackPort: (data.rackPort as string)?.trim() || "",
         notes: (data.notes as string)?.trim() || "",
         updatedAt: serverTimestamp(),
@@ -364,10 +391,19 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
               <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">MAC Address</label>
               <input
                 name="macAddress"
-                defaultValue={initialData?.macAddress || ""}
-                placeholder="e.g. 74:AC:B9:xx:xx:xx"
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={17}
+                value={macAddress}
+                onChange={handleMacChange}
+                placeholder="AA:BB:CC:DD:EE:FF"
+                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-mono font-bold uppercase tracking-wider text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
               />
+              <p className="text-[10px] text-gray-400 font-medium mt-1">
+                Hex only (0-9, A-F) — auto-formats XX:XX:XX:XX:XX:XX
+              </p>
             </div>
             <div>
               <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">Rack / Floor / Uplink Port</label>
