@@ -409,13 +409,18 @@ function SettingsContent() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-10 pb-20">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-2">
-        <div>
-          <h1 className="text-5xl font-black text-gray-900 tracking-tighter">Settings</h1>
-          <p className="text-gray-500 font-bold tracking-tight mt-2 text-lg">Manage your workspace preferences and system configuration.</p>
+    <div className="max-w-6xl mx-auto space-y-6 pb-20">
+      <div className="space-y-4">
+        <div className="px-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+            Settings
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
+            Manage your workspace preferences and system configuration.
+          </p>
         </div>
-        <div className="flex items-center gap-2 p-1.5 bg-white border border-gray-100 rounded-[24px] shadow-sm overflow-x-auto no-scrollbar">
+
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl shadow-xs">
           {[
             { id: "general", icon: SettingsIcon, label: "General" },
             { id: "companies", icon: Building2, label: "Sister Concerns" },
@@ -427,14 +432,17 @@ function SettingsContent() {
             { id: "notifications", icon: Bell, label: "Alerts" },
             { id: "advanced", icon: Globe, label: "Advanced" },
           ].map((tab) => (
-            <button 
+            <button
               key={tab.id}
+              type="button"
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-6 py-3.5 rounded-[18px] font-black text-xs uppercase tracking-widest transition-all shrink-0 cursor-pointer ${
-                activeTab === tab.id ? "bg-mainetti-800 text-white shadow-xl shadow-mainetti-950/20" : "text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                activeTab === tab.id
+                  ? "bg-mainetti-800 text-white shadow-sm"
+                  : "text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white"
               }`}
             >
-              <tab.icon size={16} />
+              <tab.icon size={15} className="shrink-0" />
               <span>{tab.label}</span>
             </button>
           ))}
