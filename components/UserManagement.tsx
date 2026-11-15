@@ -39,6 +39,7 @@ interface UserItem {
   role: string;
   permissions: string;
   status: string;
+  twoFactorEnabled?: boolean;
   createdAt: any;
 }
 
@@ -265,6 +266,7 @@ export default function UserManagement() {
                   <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Username</th>
                   <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Password</th>
                   <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Role</th>
+                  <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">2FA</th>
                   <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider">Status</th>
                   <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
@@ -329,6 +331,16 @@ export default function UserManagement() {
                         }`}>
                           <Shield size={11} />
                           {item.role}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          item.twoFactorEnabled
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-gray-100 text-gray-500"
+                        }`}>
+                          {item.twoFactorEnabled ? "Active" : "Off"}
                         </span>
                       </td>
 
@@ -483,6 +495,30 @@ export default function UserManagement() {
               </select>
             </div>
           </div>
+
+          {editingUser?.twoFactorEnabled && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-3">
+              <div className="text-xs">
+                <p className="font-bold text-amber-950">Two-Factor Authentication (2FA) is Active</p>
+                <p className="text-[11px] text-amber-800">Reset if user lost their Authenticator device.</p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateDoc(doc(db, "users", editingUser.id), {
+                    twoFactorEnabled: false,
+                    twoFactorSecret: "",
+                    twoFactorBackupCodes: [],
+                    updatedAt: serverTimestamp(),
+                  });
+                  setEditingUser({ ...editingUser, twoFactorEnabled: false });
+                }}
+                className="px-3 py-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                Reset 2FA
+              </button>
+            </div>
+          )}
 
           <div className="space-y-2 pt-2 border-t border-gray-100">
             <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Allowed Permissions</label>

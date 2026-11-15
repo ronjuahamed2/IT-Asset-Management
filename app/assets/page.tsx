@@ -48,6 +48,8 @@ import BulkImportModal from "@/components/BulkImportModal";
 import AssetDetailDrawer from "@/components/AssetDetailDrawer";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
+import { useToast } from "@/context/ToastContext";
 import { cn } from "@/lib/utils";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -80,6 +82,8 @@ function AssetListContent() {
   const initialSearch = searchParams.get("search") || "";
   const { formatCurrency, formatDate, settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user } = useAuth();
+  const { tableDensity, setTableDensity } = useTheme();
+  const { toast } = useToast();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -97,7 +101,6 @@ function AssetListContent() {
   const [bulkStatusTarget, setBulkStatusTarget] = useState("Damaged / Store");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [isPrintingBatchQR, setIsPrintingBatchQR] = useState(false);
-  const [tableDensity, setTableDensity] = useState<"comfortable" | "compact">("comfortable");
   const [pageSize, setPageSize] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -151,8 +154,10 @@ function AssetListContent() {
     setDeleteError("");
     try {
       await deleteDoc(doc(db, "assets", assetToDelete.id));
+      toast.info("Asset deleted", assetToDelete.name);
       setAssetToDelete(null);
     } catch (err: any) {
+      toast.error("Failed to delete asset");
       try {
         handleFirestoreError(err, OperationType.DELETE, `assets/${assetToDelete.id}`);
       } catch {}
@@ -234,8 +239,10 @@ function AssetListContent() {
         });
       } catch {}
 
+      toast.success("Asset status updated", `${statusTargetAsset.name} → ${nextAssetStatus}`);
       setStatusTargetAsset(null);
     } catch (err: any) {
+      toast.error("Failed to update status");
       try {
         handleFirestoreError(err, OperationType.UPDATE, `assets/${statusTargetAsset.id}`);
       } catch {}
@@ -357,10 +364,12 @@ function AssetListContent() {
         });
         await batch.commit();
       }
+      toast.success(`Updated ${selectedAssets.length} assets to "${bulkStatusTarget}"`);
       setToastMsg(`Updated ${selectedAssets.length} assets to "${bulkStatusTarget}".`);
       setTimeout(() => setToastMsg(null), 4000);
       setSelectedIds([]);
     } catch (err: any) {
+      toast.error(err?.message || "Failed to update selected assets.");
       setToastMsg(err?.message || "Failed to update selected assets.");
       setTimeout(() => setToastMsg(null), 4000);
     } finally {
@@ -859,17 +868,17 @@ function AssetListContent() {
       )}
 
       {/* Table Toolbar: Density Toggle + Page Size + Multi-Select Bulk Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border border-gray-100 shadow-2xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-3 flex-wrap">
           {selectedIds.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-mainetti-900 bg-mainetti-50 border border-mainetti-200 px-2.5 py-1 rounded-xl tabular-nums">
+              <span className="text-xs font-bold text-mainetti-900 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/50 border border-mainetti-200 dark:border-rose-900 px-2.5 py-1 rounded-xl tabular-nums">
                 {selectedIds.length} selected
               </span>
               <select
                 value={bulkStatusTarget}
                 onChange={(e) => setBulkStatusTarget(e.target.value)}
-                className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
+                className="px-2.5 py-1.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none"
               >
                 <option value="Damaged / Store">Move to Damaged / Store</option>
                 <option value="In Repair">Set In Repair</option>
@@ -897,7 +906,7 @@ function AssetListContent() {
               <button
                 type="button"
                 onClick={() => exportAssetRows(selectedAssets, "Selected_Assets")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 rounded-xl text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 rounded-xl text-xs font-bold cursor-pointer"
               >
                 <Download size={13} />
                 <span>Export Selected</span>
@@ -905,26 +914,26 @@ function AssetListContent() {
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2 cursor-pointer"
+                className="text-xs font-semibold text-gray-500 hover:text-gray-800 dark:hover:text-slate-200 px-2 cursor-pointer"
               >
                 Clear
               </button>
             </div>
           ) : (
-            <span className="text-xs font-medium text-gray-500">
-              Click any asset name to inspect network specs, warranty countdown & lifecycle logs.
+            <span className="text-xs font-medium text-gray-500 dark:text-slate-400">
+              Click any asset name to inspect network specs, warranty countdown &amp; lifecycle logs.
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-          <div className="hidden md:flex items-center gap-1 p-1 bg-gray-100 rounded-xl">
+          <div className="hidden md:flex items-center gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl">
             <button
               type="button"
               onClick={() => setTableDensity("comfortable")}
               className={cn(
                 "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer",
-                tableDensity === "comfortable" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                tableDensity === "comfortable" ? "bg-white dark:bg-slate-900 text-gray-900 dark:text-white shadow-2xs" : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200"
               )}
             >
               Comfortable
@@ -934,18 +943,18 @@ function AssetListContent() {
               onClick={() => setTableDensity("compact")}
               className={cn(
                 "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer",
-                tableDensity === "compact" ? "bg-white text-gray-900 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                tableDensity === "compact" ? "bg-white dark:bg-slate-900 text-gray-900 dark:text-white shadow-2xs" : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200"
               )}
             >
               Compact
             </button>
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-slate-300">
             <SlidersHorizontal size={13} className="text-gray-400" />
             <select
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
-              className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none cursor-pointer"
+              className="px-2.5 py-1.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-bold outline-none cursor-pointer"
             >
               <option value={25}>25 / page</option>
               <option value={50}>50 / page</option>
@@ -960,7 +969,7 @@ function AssetListContent() {
       {loading ? (
         <div className="space-y-4">
           {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-16 bg-gray-100 rounded-2xl animate-pulse" />
+            <div key={i} className="h-16 bg-gray-100 dark:bg-slate-900 rounded-2xl animate-pulse" />
           ))}
         </div>
       ) : (
@@ -974,8 +983,8 @@ function AssetListContent() {
                 <div
                   key={asset.id}
                   className={cn(
-                    "bg-white border rounded-2xl p-4 space-y-3 shadow-2xs transition-colors",
-                    isSelected ? "border-mainetti-600 bg-mainetti-50/20" : "border-gray-200/80"
+                    "bg-white dark:bg-slate-900 border rounded-2xl p-4 space-y-3 shadow-2xs transition-colors",
+                    isSelected ? "border-mainetti-600 bg-mainetti-50/20 dark:bg-rose-950/20" : "border-gray-200/80 dark:border-slate-800"
                   )}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -986,17 +995,17 @@ function AssetListContent() {
                         className="mt-0.5 text-gray-400 hover:text-mainetti-800 cursor-pointer shrink-0"
                         aria-label="Select asset"
                       >
-                        {isSelected ? <CheckSquare size={18} className="text-mainetti-800" /> : <Square size={18} />}
+                        {isSelected ? <CheckSquare size={18} className="text-mainetti-800 dark:text-rose-400" /> : <Square size={18} />}
                       </button>
                       <button
                         type="button"
                         onClick={() => setDetailAsset(asset)}
                         className="text-left min-w-0 cursor-pointer"
                       >
-                        <p className="font-bold text-gray-900 text-sm truncate hover:text-mainetti-800">
+                        <p className="font-bold text-gray-900 dark:text-white text-sm truncate hover:text-mainetti-800 dark:hover:text-rose-400">
                           {asset.name}
                         </p>
-                        <p className="text-[11px] font-mono font-semibold text-gray-500 mt-0.5">
+                        <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5">
                           S/N: {asset.serialNumber || "N/A"} · {asset.category}
                         </p>
                       </button>
@@ -1009,35 +1018,35 @@ function AssetListContent() {
                   {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
                     <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
                       {asset.ipAddress && (
-                        <span className="px-2 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded font-semibold">
+                        <span className="px-2 py-0.5 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-900 rounded font-semibold">
                           IP: {asset.ipAddress}
                         </span>
                       )}
                       {asset.macAddress && (
-                        <span className="px-2 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded font-semibold">
+                        <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 rounded font-semibold">
                           MAC: {asset.macAddress}
                         </span>
                       )}
                       {asset.rackPort && (
-                        <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded font-sans font-semibold">
+                        <span className="px-2 py-0.5 bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 rounded font-sans font-semibold">
                           {asset.rackPort}
                         </span>
                       )}
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 pt-2 border-t border-gray-100">
+                  <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-slate-400 pt-2 border-t border-gray-100 dark:border-slate-800">
                     <span className="truncate"><strong>Company:</strong> {company}</span>
-                    <span className="truncate text-right font-bold text-gray-900 tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
+                    <span className="truncate text-right font-bold text-gray-900 dark:text-white tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
                     <span className="truncate"><strong>User:</strong> {asset.employee?.name || "In Stock"}</span>
                     <span className="truncate text-right"><strong>Loc:</strong> {asset.location}</span>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                  <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => setDetailAsset(asset)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-mainetti-800 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-mainetti-800 dark:text-rose-400 hover:underline cursor-pointer"
                     >
                       <Eye size={14} /> View Details
                     </button>
@@ -1062,10 +1071,10 @@ function AssetListContent() {
           </div>
 
           {/* Desktop Table with Sticky Header */}
-          <div className="hidden md:block bg-white border border-gray-200/80 rounded-3xl overflow-hidden shadow-xs">
+          <div className="hidden md:block bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs border-b border-gray-200/80">
+                <thead className="sticky top-0 z-10 bg-gray-50/95 dark:bg-slate-950/95 backdrop-blur-xs border-b border-gray-200/80 dark:border-slate-800">
                   <tr>
                     <th className="pl-5 pr-2 py-3.5 w-10">
                       <button
@@ -1075,23 +1084,23 @@ function AssetListContent() {
                         className="text-gray-400 hover:text-mainetti-800 cursor-pointer flex items-center"
                       >
                         {allOnPageSelected ? (
-                          <CheckSquare size={17} className="text-mainetti-800" />
+                          <CheckSquare size={17} className="text-mainetti-800 dark:text-rose-400" />
                         ) : (
                           <Square size={17} />
                         )}
                       </button>
                     </th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Asset Details</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Sister Concern</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Category</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Status</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Assigned To</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Location</th>
-                    <th className="px-4 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">Cost</th>
-                    <th className="px-5 py-3.5 text-[10px] font-black text-gray-500 uppercase tracking-widest text-right">Actions</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Asset Details</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Sister Concern</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Category</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Status</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Assigned To</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Location</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest text-right">Cost</th>
+                    <th className="px-5 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {paginatedAssets.map((asset) => {
                     const company = asset.sisterConcern || defaultCompany;
                     const isSelected = selectedIds.includes(asset.id);
@@ -1101,7 +1110,7 @@ function AssetListContent() {
                         key={asset.id}
                         className={cn(
                           "transition-colors group",
-                          isSelected ? "bg-mainetti-50/40" : "hover:bg-gray-50/70"
+                          isSelected ? "bg-mainetti-50/40 dark:bg-rose-950/25" : "hover:bg-gray-50/70 dark:hover:bg-slate-800/40"
                         )}
                       >
                         <td className={`pl-5 pr-2 ${cellPad} align-top`}>
@@ -1112,7 +1121,7 @@ function AssetListContent() {
                             className="mt-1 text-gray-400 hover:text-mainetti-800 cursor-pointer flex items-center"
                           >
                             {isSelected ? (
-                              <CheckSquare size={17} className="text-mainetti-800" />
+                              <CheckSquare size={17} className="text-mainetti-800 dark:text-rose-400" />
                             ) : (
                               <Square size={17} />
                             )}
@@ -1120,14 +1129,14 @@ function AssetListContent() {
                         </td>
                         <td className={`px-4 ${cellPad}`}>
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 bg-gray-50 rounded-xl flex items-center justify-center text-gray-500 group-hover:bg-mainetti-50 group-hover:text-mainetti-800 transition-colors border border-gray-100 shrink-0">
+                            <div className="w-9 h-9 bg-gray-50 dark:bg-slate-800 rounded-xl flex items-center justify-center text-gray-500 dark:text-slate-400 group-hover:bg-mainetti-50 dark:group-hover:bg-rose-950/50 group-hover:text-mainetti-800 dark:group-hover:text-rose-400 transition-colors border border-gray-100 dark:border-slate-700 shrink-0">
                               {getCategoryIcon(asset.category)}
                             </div>
                             <div className="min-w-0">
                               <button
                                 type="button"
                                 onClick={() => setDetailAsset(asset)}
-                                className="font-bold text-gray-900 hover:text-mainetti-800 text-sm text-left cursor-pointer transition-colors"
+                                className="font-bold text-gray-900 dark:text-white hover:text-mainetti-800 dark:hover:text-rose-400 text-sm text-left cursor-pointer transition-colors"
                               >
                                 {asset.name}
                               </button>
@@ -1137,24 +1146,24 @@ function AssetListContent() {
                               {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                   {asset.ipAddress && (
-                                    <span className="px-1.5 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[10px] font-mono font-bold tabular-nums">
+                                    <span className="px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-900 rounded text-[10px] font-mono font-bold tabular-nums">
                                       IP: {asset.ipAddress}
                                     </span>
                                   )}
                                   {asset.macAddress && (
-                                    <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded text-[10px] font-mono font-bold tabular-nums">
+                                    <span className="px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 rounded text-[10px] font-mono font-bold tabular-nums">
                                       MAC: {asset.macAddress}
                                     </span>
                                   )}
                                   {asset.rackPort && (
-                                    <span className="px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[10px] font-semibold">
+                                    <span className="px-1.5 py-0.5 bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 rounded text-[10px] font-semibold">
                                       {asset.rackPort}
                                     </span>
                                   )}
                                 </div>
                               )}
                               {asset.notes && tableDensity === "comfortable" && (
-                                <p className="text-[10px] text-rose-700 font-medium mt-1 max-w-[230px] truncate" title={asset.notes}>
+                                <p className="text-[10px] text-rose-700 dark:text-rose-400 font-medium mt-1 max-w-[230px] truncate" title={asset.notes}>
                                   {asset.notes}
                                 </p>
                               )}
@@ -1162,49 +1171,49 @@ function AssetListContent() {
                           </div>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <span className="text-xs font-semibold text-gray-700 inline-flex items-center gap-1.5">
-                            <Building2 size={13} className="text-mainetti-800 shrink-0" />
+                          <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 inline-flex items-center gap-1.5">
+                            <Building2 size={13} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
                             <span>{company}</span>
                           </span>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <span className="text-xs font-semibold text-gray-700">{asset.category}</span>
+                          <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">{asset.category}</span>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${getStatusColor(asset.status)}`}>
+                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${getStatusColor(asset.status)}`}>
                             {asset.status}
                           </span>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-                            <User size={13} className={asset.employee?.name ? "text-mainetti-800 shrink-0" : "text-gray-300 shrink-0"} />
-                            <span className={asset.employee?.name ? "text-gray-900 font-bold" : "text-gray-400 font-medium"}>
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-slate-300">
+                            <User size={13} className={asset.employee?.name ? "text-mainetti-800 dark:text-rose-400 shrink-0" : "text-gray-300 dark:text-slate-600 shrink-0"} />
+                            <span className={asset.employee?.name ? "text-gray-900 dark:text-white font-bold" : "text-gray-400 font-medium"}>
                               {asset.employee?.name || "In Stock"}
                             </span>
                           </div>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-slate-400">
                             <MapPin size={13} className="text-gray-400 shrink-0" />
                             <span>{asset.location}</span>
                           </div>
                         </td>
                         <td className={`px-4 ${cellPad} text-right`}>
-                          <span className="text-xs font-bold text-gray-900 tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
+                          <span className="text-xs font-bold text-gray-900 dark:text-white tabular-nums">{formatCurrency(asset.purchaseCost || 0)}</span>
                         </td>
                         <td className={`px-5 ${cellPad} text-right`}>
                           <div className="flex items-center justify-end gap-0.5">
                             <button
                               onClick={() => setDetailAsset(asset)}
                               title="Quick View Asset Details"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
                             >
                               <Eye size={16} />
                             </button>
                             <button 
                               onClick={() => setQrAsset(asset)}
                               title="Generate QR Code & Print Sticker Tag"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
                             >
                               <QrCode size={16} />
                             </button>
@@ -1215,14 +1224,14 @@ function AssetListContent() {
                                 setIsModalOpen(true);
                               }}
                               title="Assign to Employee"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
                             >
                               <UserPlus size={16} />
                             </button>
                             <button 
                               onClick={() => openQuickStatusModal(asset)}
                               title="Move to Damaged Store / Update Status"
-                              className="p-1.5 text-gray-400 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
                             >
                               <ArchiveRestore size={16} />
                             </button>
@@ -1233,14 +1242,14 @@ function AssetListContent() {
                                 setIsModalOpen(true);
                               }}
                               title="Edit Asset"
-                              className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-green-600 dark:hover:text-emerald-400 hover:bg-green-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
                             >
                               <Pencil size={16} />
                             </button>
                             <button 
                               onClick={() => setAssetToDelete(asset)}
                               title="Delete Asset"
-                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <Trash2 size={16} />
                             </button>
@@ -1254,8 +1263,8 @@ function AssetListContent() {
             </div>
             {!loading && filteredAssets.length === 0 && (
               <div className="py-20 text-center text-gray-400 font-medium space-y-2">
-                <Package size={36} className="mx-auto text-gray-300" />
-                <p className="text-sm font-bold text-gray-600">No assets found</p>
+                <Package size={36} className="mx-auto text-gray-300 dark:text-slate-700" />
+                <p className="text-sm font-bold text-gray-600 dark:text-slate-300">No assets found</p>
                 <p className="text-xs text-gray-400">
                   {activeSisterConcern !== "All" 
                     ? `There are no assets recorded under "${activeSisterConcern}".`
@@ -1264,7 +1273,7 @@ function AssetListContent() {
                 {activeSisterConcern !== "All" && (
                   <button
                     onClick={() => setActiveSisterConcern("All")}
-                    className="mt-2 px-4 py-1.5 bg-mainetti-50 text-mainetti-800 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors"
+                    className="mt-2 px-4 py-1.5 bg-mainetti-50 dark:bg-rose-950/40 text-mainetti-800 dark:text-rose-300 rounded-xl text-xs font-bold hover:bg-mainetti-100 transition-colors cursor-pointer"
                   >
                     View All Companies
                   </button>
@@ -1275,16 +1284,16 @@ function AssetListContent() {
 
           {/* Empty state for Mobile when filteredAssets === 0 */}
           {!loading && filteredAssets.length === 0 && (
-            <div className="md:hidden py-16 text-center bg-white rounded-2xl border border-gray-100 text-gray-400 font-medium space-y-2">
-              <Package size={32} className="mx-auto text-gray-300" />
-              <p className="text-sm font-bold text-gray-600">No assets found</p>
+            <div className="md:hidden py-16 text-center bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-gray-400 font-medium space-y-2">
+              <Package size={32} className="mx-auto text-gray-300 dark:text-slate-700" />
+              <p className="text-sm font-bold text-gray-600 dark:text-slate-300">No assets found</p>
             </div>
           )}
 
           {/* Pagination Footer */}
           {filteredAssets.length > 0 && pageSize > 0 && totalPages > 1 && (
-            <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-gray-100 shadow-2xs text-xs">
-              <span className="text-gray-500 font-semibold tabular-nums">
+            <div className="flex items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs text-xs">
+              <span className="text-gray-500 dark:text-slate-400 font-semibold tabular-nums">
                 Showing {(safeCurrentPage - 1) * pageSize + 1}–{Math.min(safeCurrentPage * pageSize, filteredAssets.length)} of {filteredAssets.length} assets
               </span>
               <div className="flex items-center gap-1.5">
@@ -1292,11 +1301,11 @@ function AssetListContent() {
                   type="button"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={safeCurrentPage <= 1}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 font-bold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronLeft size={14} /> Prev
                 </button>
-                <span className="px-3 py-1 font-bold text-gray-800 tabular-nums">
+                <span className="px-3 py-1 font-bold text-gray-800 dark:text-slate-200 tabular-nums">
                   Page {safeCurrentPage} / {totalPages}
                 </span>
                 <button

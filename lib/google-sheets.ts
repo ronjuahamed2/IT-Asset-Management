@@ -215,7 +215,7 @@ function onOpen() {
   ui.createMenu('${companyName} Sync')
     .addItem('Pull Hardware Assets', 'pullAssetsFromPortal')
     .addItem('Pull Staff & Employees', 'pullEmployeesFromPortal')
-    .addItem('Pull Email, Duo, Signet & VPN', 'pullEmailsFromPortal')
+    .addItem('Pull Email, Duo, Cynet & VPN', 'pullEmailsFromPortal')
     .addItem('Pull IT & Network Accessories', 'pullAccessoriesFromPortal')
     .addItem('Pull Software Licenses', 'pullLicensesFromPortal')
     .addSeparator()

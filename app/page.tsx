@@ -22,6 +22,8 @@ import {
   Loader2,
   Plus,
   QrCode,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
@@ -31,6 +33,8 @@ import BrandLogo from "@/components/BrandLogo";
 import { useRouter } from "next/navigation";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
+import { useToast } from "@/context/ToastContext";
 import {
   AreaChart,
   Area,
@@ -79,8 +83,10 @@ function parseAnyDate(val: any): Date | null {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { settings, formatDate, activeSisterConcern, updateSettings } = useSettings();
+  const { settings, formatDate, formatCurrency, activeSisterConcern, updateSettings } = useSettings();
   const { user, signIn } = useAuth();
+  const { theme } = useTheme();
+  const { toast } = useToast();
 
   const [assetsList, setAssetsList] = useState<any[]>([]);
   const [licensesList, setLicensesList] = useState<any[]>([]);
@@ -91,6 +97,8 @@ export default function Dashboard() {
   const [slipsList, setSlipsList] = useState<any[]>([]);
   const [emailsList, setEmailsList] = useState<any[]>([]);
   const [accessoriesList, setAccessoriesList] = useState<any[]>([]);
+  const [ispList, setIspList] = useState<any[]>([]);
+  const [ispDowntimeList, setIspDowntimeList] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalType, setModalType] = useState<"asset" | "license" | null>(null);
@@ -197,6 +205,22 @@ export default function Dashboard() {
       (error) => console.warn("accessories listener:", error)
     );
 
+    const unsubscribeIsp = onSnapshot(
+      collection(db, "isp_connections"),
+      (snapshot) => {
+        setIspList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      },
+      (error) => console.warn("isp_connections listener:", error)
+    );
+
+    const unsubscribeIspDowntime = onSnapshot(
+      collection(db, "isp_downtime_logs"),
+      (snapshot) => {
+        setIspDowntimeList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      },
+      (error) => console.warn("isp_downtime_logs listener:", error)
+    );
+
     return () => {
       unsubscribeActivities();
       unsubscribeAssets();
@@ -208,6 +232,8 @@ export default function Dashboard() {
       unsubscribeSlips();
       unsubscribeEmails();
       unsubscribeAccessories();
+      unsubscribeIsp();
+      unsubscribeIspDowntime();
     };
   }, []);
 
@@ -246,6 +272,18 @@ export default function Dashboard() {
     [accessoriesList, activeSisterConcern, defaultCompany]
   );
 
+  const filteredIsps = useMemo(
+    () => ispList.filter((isp) => matchesConcern(isp.sisterConcern)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ispList, activeSisterConcern, defaultCompany]
+  );
+
+  const filteredIspLogs = useMemo(
+    () => ispDowntimeList.filter((log) => matchesConcern(log.sisterConcern)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ispDowntimeList, activeSisterConcern, defaultCompany]
+  );
+
   const filteredMaintenance = useMemo(() => {
     const assetIds = new Set(filteredAssets.map((a) => a.id));
     return maintenanceList.filter(
@@ -281,8 +319,34 @@ export default function Dashboard() {
       (e) => e.accountStatus === "Active" && e.accountType === "User Mailbox"
     );
     const duoSecuredCount = activeMailboxes.filter(
-      (e) => e.duoStatus === "Enrolled" && e.signetStatus === "Protected"
+      (e) => e.duoStatus === "Enrolled" && (e.cynetStatus ?? e.signetStatus) === "Protected"
     ).length;
+
+    const ispActiveCount = filteredIsps.filter((i) => i.status === "Active").length;
+    const ispDownCount = filteredIsps.filter((i) => i.status === "Down").length;
+    const ispMonthlySpend = filteredIsps
+      .filter((i) => i.status !== "Disconnected")
+      .reduce((acc, i) => acc + (Number(i.monthlyCost) || 0), 0);
+
+    const thirtyDaysAgoMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const total30dMins = 30 * 24 * 60;
+    let ispAvgUptime = 100;
+    if (filteredIsps.length > 0) {
+      const perLine = filteredIsps.map((conn) => {
+        const downMins = filteredIspLogs
+          .filter((l) => l.connectionId === conn.id)
+          .reduce((sum, l) => {
+            const st = new Date(l.startedAt || 0).getTime();
+            if (isNaN(st) || st < thirtyDaysAgoMs) return sum;
+            const mins = l.status === "Resolved" && l.durationMinutes > 0
+              ? Number(l.durationMinutes)
+              : Math.max(0, Math.round(((l.restoredAt ? new Date(l.restoredAt).getTime() : Date.now()) - st) / 60000));
+            return sum + mins;
+          }, 0);
+        return ((total30dMins - Math.min(total30dMins, downMins)) / total30dMins) * 100;
+      });
+      ispAvgUptime = Number((perLine.reduce((a, b) => a + b, 0) / perLine.length).toFixed(2));
+    }
 
     return {
       assetCount: filteredAssets.length,
@@ -295,10 +359,15 @@ export default function Dashboard() {
       signedSlipsCount: slipsList.length,
       auditEventsCount: auditsList.length,
       emailTotalCount: filteredEmails.length,
-      duoSignetCompliantCount: duoSecuredCount,
+      duoCynetCompliantCount: duoSecuredCount,
       activeMailboxCount: activeMailboxes.length,
+      ispTotalCount: filteredIsps.length,
+      ispActiveCount,
+      ispDownCount,
+      ispMonthlySpend,
+      ispAvgUptime,
     };
-  }, [filteredAssets, filteredLicenses, filteredEmails, supportLogsList, slipsList.length, auditsList.length]);
+  }, [filteredAssets, filteredLicenses, filteredEmails, filteredIsps, filteredIspLogs, supportLogsList, slipsList.length, auditsList.length]);
 
   // Real cumulative 6-month growth analytics
   const chartData = useMemo(() => {
@@ -361,12 +430,38 @@ export default function Dashboard() {
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const list: {
       id: string;
-      category: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory";
+      category: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp";
       severity: "critical" | "warning";
       title: string;
       subtitle: string;
       href: string;
     }[] = [];
+
+    filteredIsps.forEach((isp) => {
+      if (isp.status === "Down") {
+        list.push({
+          id: `isp-down-${isp.id}`,
+          category: "isp",
+          severity: "critical",
+          title: `ISP Link Down: ${isp.providerName} (${isp.location})`,
+          subtitle: `${isp.role || "Primary"} · ${isp.publicIp || isp.bandwidth || "Check outage log"}`,
+          href: "/internet",
+        });
+      } else if (isp.contractExpiry) {
+        const exp = parseAnyDate(isp.contractExpiry);
+        if (exp && exp <= in30Days) {
+          const daysLeft = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          list.push({
+            id: `isp-exp-${isp.id}`,
+            category: "isp",
+            severity: daysLeft <= 0 ? "critical" : "warning",
+            title: `ISP Contract: ${isp.providerName} (${isp.location})`,
+            subtitle: daysLeft <= 0 ? "Contract expired" : `Renews in ${daysLeft}d`,
+            href: "/internet",
+          });
+        }
+      }
+    });
 
     filteredAssets.forEach((a) => {
       const wDate = parseAnyDate(a.warrantyExpiry);
@@ -450,13 +545,14 @@ export default function Dashboard() {
             subtitle: `Duo MFA: ${em.duoStatus || "Not Enrolled"}`,
             href: "/emails",
           });
-        } else if (em.signetStatus !== "Protected") {
+        } else if ((em.cynetStatus ?? em.signetStatus) !== "Protected") {
+          const cynetVal = em.cynetStatus ?? em.signetStatus ?? "Unprotected";
           list.push({
-            id: `eml-sig-${em.id}`,
+            id: `eml-cynet-${em.id}`,
             category: "email",
             severity: "warning",
             title: em.email,
-            subtitle: `Signet Security: ${em.signetStatus || "Unprotected"}`,
+            subtitle: `Cynet Security: ${cynetVal}`,
             href: "/emails",
           });
         }
@@ -482,7 +578,7 @@ export default function Dashboard() {
     });
 
     return list.sort((a, b) => (a.severity === "critical" && b.severity !== "critical" ? -1 : 1));
-  }, [filteredAssets, filteredLicenses, filteredMaintenance, filteredTickets, filteredEmails, filteredAccessories, formatDate]);
+  }, [filteredAssets, filteredLicenses, filteredMaintenance, filteredTickets, filteredEmails, filteredAccessories, filteredIsps, formatDate]);
 
   const openBrandModal = () => {
     setBrandNameInput(settings.companyName || "Mainetti IT");
@@ -501,6 +597,7 @@ export default function Dashboard() {
         portalSubtitle: brandSubtitleInput.trim() || "IT Portal",
         divisionName: brandTaglineInput.trim() || "Enterprise Technology & Infrastructure",
       });
+      toast.success("Portal brand name updated");
       setIsBrandModalOpen(false);
     } finally {
       setSavingBrand(false);
@@ -518,53 +615,53 @@ export default function Dashboard() {
       value: stats.assetCount,
       badge: `${distributionData.length} Categories`,
       icon: Package,
-      color: "text-mainetti-800",
-      bg: "bg-mainetti-50",
+      color: "text-mainetti-800 dark:text-rose-400",
+      bg: "bg-mainetti-50 dark:bg-rose-950/40",
     },
     {
       label: "Assigned",
       value: stats.assignedCount,
       badge: `${utilizationPct}% Deployed`,
       icon: Users,
-      color: "text-green-600",
-      bg: "bg-green-50",
+      color: "text-emerald-600 dark:text-emerald-400",
+      bg: "bg-emerald-50 dark:bg-emerald-950/40",
     },
     {
       label: "In Repair",
       value: stats.repairCount,
       badge: stats.repairCount === 0 ? "All Clear" : "Active Servicing",
       icon: AlertCircle,
-      color: "text-yellow-600",
-      bg: "bg-yellow-50",
+      color: "text-amber-600 dark:text-amber-400",
+      bg: "bg-amber-50 dark:bg-amber-950/40",
     },
     {
       label: "Software Licenses",
       value: stats.licenseCount,
       badge: `${stats.totalSeatsUsed} Seats Used`,
       icon: FileText,
-      color: "text-purple-600",
-      bg: "bg-purple-50",
+      color: "text-purple-600 dark:text-purple-400",
+      bg: "bg-purple-50 dark:bg-purple-950/40",
     },
     {
       label: "Supports (Month)",
       value: stats.supportCount,
       badge: `${filteredTickets.filter((t) => t.status !== "Closed" && t.status !== "Resolved").length} Open Tickets`,
       icon: LifeBuoy,
-      color: "text-orange-600",
-      bg: "bg-orange-50",
+      color: "text-orange-600 dark:text-orange-400",
+      bg: "bg-orange-50 dark:bg-orange-950/40",
     },
   ];
 
   return (
-    <div className="space-y-8 pb-12">
+    <div className="space-y-6 sm:space-y-8 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-14 h-14 bg-white border border-gray-200/80 rounded-2xl flex items-center justify-center p-1.5 shadow-sm shrink-0 overflow-hidden">
-            <BrandLogo size={46} />
+          <div className="w-13 h-13 bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl flex items-center justify-center p-1.5 shadow-sm shrink-0 overflow-hidden">
+            <BrandLogo size={42} />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight truncate">
+              <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight truncate">
                 {activeSisterConcern !== "All"
                   ? activeSisterConcern
                   : settings.companyName || "Mainetti IT"}
@@ -574,16 +671,16 @@ export default function Dashboard() {
                   type="button"
                   onClick={openBrandModal}
                   title="Customize Company Name"
-                  className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer shrink-0"
+                  className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer shrink-0"
                 >
                   <Pencil size={15} />
                 </button>
               )}
-              <span className="text-xs font-semibold text-gray-500 whitespace-nowrap">
+              <span className="text-xs font-semibold text-gray-500 dark:text-slate-400 whitespace-nowrap">
                 · {activeSisterConcern !== "All" ? "Sister Concern Scope" : "Enterprise Portal"}
               </span>
             </div>
-            <p className="text-gray-500 font-medium tracking-tight text-xs sm:text-sm mt-0.5 truncate">
+            <p className="text-gray-500 dark:text-slate-400 font-medium tracking-tight text-xs sm:text-sm mt-0.5 truncate">
               {settings.divisionName ||
                 "Real-time IT asset performance, inventory & distribution."}
             </p>
@@ -593,9 +690,9 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => router.push("/assets/scan")}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-700 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-700 dark:text-slate-200 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
           >
-            <QrCode size={15} className="text-mainetti-800" />
+            <QrCode size={15} className="text-mainetti-800 dark:text-rose-400" />
             <span>Scan QR Tag</span>
           </button>
           <button
@@ -610,9 +707,9 @@ export default function Dashboard() {
       </div>
 
       {!user && (
-        <Card className="p-6 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] text-white rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
+        <Card className="p-6 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] text-white rounded-2xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-4 border-none">
           <div className="space-y-1 text-center md:text-left">
-            <h3 className="text-lg font-black tracking-tight">
+            <h3 className="text-lg font-bold tracking-tight">
               Sign In to Synchronize Company Assets
             </h3>
             <p className="text-xs text-rose-100/80 font-medium">
@@ -621,7 +718,7 @@ export default function Dashboard() {
           </div>
           <button
             onClick={signIn}
-            className="px-6 py-3 bg-white hover:bg-rose-50 text-mainetti-900 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-mainetti-950/20 shrink-0 cursor-pointer"
+            className="px-6 py-3 bg-white hover:bg-rose-50 text-mainetti-900 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-mainetti-950/20 shrink-0 cursor-pointer"
           >
             Sign In with Google
           </button>
@@ -634,7 +731,10 @@ export default function Dashboard() {
         title="Add New Asset"
       >
         <AssetForm
-          onSuccess={() => setModalType(null)}
+          onSuccess={() => {
+            setModalType(null);
+            toast.success("Asset saved to inventory");
+          }}
           onCancel={() => setModalType(null)}
         />
       </Modal>
@@ -729,27 +829,31 @@ export default function Dashboard() {
         </form>
       </Modal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
         {statCards.map((stat) => (
           <Card
             key={stat.label}
-            className="p-6 hover:shadow-lg transition-all duration-200 border border-gray-200/70 shadow-2xs bg-white rounded-3xl group overflow-hidden relative"
+            className="p-5 hover:shadow-md transition-all duration-200 group overflow-hidden relative"
           >
             <div className="relative z-10">
-              <div className="flex items-center justify-between mb-4 gap-2">
-                <div className={`p-3 rounded-2xl ${stat.bg} ${stat.color}`}>
-                  <stat.icon size={22} />
+              <div className="flex items-center justify-between mb-3.5 gap-2">
+                <div className={`p-2.5 rounded-xl ${stat.bg} ${stat.color}`}>
+                  <stat.icon size={20} />
                 </div>
-                <span className="text-[11px] font-semibold text-gray-500 truncate">
+                <span className="text-[11px] font-semibold text-gray-500 dark:text-slate-400 truncate tabular-nums">
                   {stat.badge}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 font-bold">
+              <p className="text-xs text-gray-500 dark:text-slate-400 font-semibold">
                 {stat.label}
               </p>
-              <h3 className="text-3xl sm:text-4xl font-black text-gray-900 mt-1.5 tracking-tight tabular-nums">
-                {loading ? "..." : stat.value?.toLocaleString("en-US") || "0"}
-              </h3>
+              {loading ? (
+                <div className="h-9 w-20 bg-gray-100 dark:bg-slate-800 rounded-lg animate-pulse mt-1.5" />
+              ) : (
+                <h3 className="text-3xl font-bold text-gray-900 dark:text-white mt-1.5 tracking-tight tabular-nums">
+                  {stat.value?.toLocaleString("en-US") || "0"}
+                </h3>
+              )}
             </div>
           </Card>
         ))}
@@ -759,86 +863,86 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
           onClick={() => router.push("/audit")}
-          className="p-6 bg-gradient-to-r from-emerald-900 to-emerald-950 text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-emerald-800 space-y-2"
+          className="p-5 bg-gradient-to-r from-emerald-900 to-emerald-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-emerald-800 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300 tabular-nums">
               Floor Verification ({auditCoveragePct}% Verified)
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
               <CheckCircle2 size={16} />
             </span>
           </div>
-          <h4 className="text-base font-black">Rapid Physical Audit Mode</h4>
+          <h4 className="text-base font-bold">Rapid Physical Audit Mode</h4>
           <p className="text-xs text-emerald-100/75 font-medium">
-            Scan physical asset tags, verify location, & print variance reports.
+            Scan physical asset tags, verify location, &amp; print variance reports.
           </p>
         </div>
 
         <div
           onClick={() => router.push("/assets")}
-          className="p-6 bg-gradient-to-r from-purple-900 to-purple-950 text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-purple-800 space-y-2"
+          className="p-5 bg-gradient-to-r from-purple-900 to-purple-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-purple-800 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-widest text-purple-300">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-purple-300">
               Spreadsheet Batching
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
               <FileSpreadsheet size={16} />
             </span>
           </div>
-          <h4 className="text-base font-black">Bulk Excel/CSV Importer</h4>
+          <h4 className="text-base font-bold">Bulk Excel/CSV Importer</h4>
           <p className="text-xs text-purple-100/75 font-medium">
-            Upload CSVs or paste tabular records to batch-create inventory & staff.
+            Upload CSVs or paste tabular records to batch-create inventory &amp; staff.
           </p>
         </div>
 
         <div
           onClick={() => router.push("/employees")}
-          className="p-6 bg-gradient-to-r from-[#450719] to-[#70132E] text-white rounded-3xl cursor-pointer hover:shadow-xl transition-all group border border-rose-900/60 space-y-2"
+          className="p-5 bg-gradient-to-r from-[#450719] to-[#70132E] text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-rose-900/60 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-widest text-rose-300">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300 tabular-nums">
               {stats.signedSlipsCount} Signed Handover Slips
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
               <FileSignature size={16} />
             </span>
           </div>
-          <h4 className="text-base font-black">Digital Sign-off & License Seats</h4>
+          <h4 className="text-base font-bold">Digital Sign-off &amp; License Seats</h4>
           <p className="text-xs text-rose-100/75 font-medium">
-            Capture employee signatures on handover slips & manage software seats.
+            Capture employee signatures on handover slips &amp; manage software seats.
           </p>
         </div>
       </div>
 
       {/* Live Action Required & Expiry Alerts Widget */}
-      <Card className="p-6 sm:p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
+      <Card className="p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-3">
             <div
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
+              className={`w-11 h-11 rounded-xl flex items-center justify-center ${
                 actionAlerts.length > 0
-                  ? "bg-amber-50 text-amber-600"
-                  : "bg-emerald-50 text-emerald-600"
+                  ? "bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400"
+                  : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
               }`}
             >
-              {actionAlerts.length > 0 ? <AlertTriangle size={22} /> : <ShieldCheck size={22} />}
+              {actionAlerts.length > 0 ? <AlertTriangle size={21} /> : <ShieldCheck size={21} />}
             </div>
             <div>
-              <h3 className="text-xl font-black text-gray-900 tracking-tight">
-                Action Required & Expiry Alerts
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
+                Action Required &amp; Expiry Alerts
               </h3>
-              <p className="text-xs text-gray-400 font-bold">
-                Live monitoring for warranties, software quotas, overdue maintenance & urgent tickets.
+              <p className="text-xs text-gray-400 font-medium">
+                Live monitoring for ISP outages, warranties, software quotas, overdue maintenance &amp; urgent tickets.
               </p>
             </div>
           </div>
           <span
-            className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider self-start sm:self-center ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider self-start sm:self-center tabular-nums ${
               actionAlerts.length > 0
-                ? "bg-rose-50 text-mainetti-800 border border-rose-200"
-                : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                ? "bg-rose-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-300 border border-rose-200 dark:border-rose-900"
+                : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900"
             }`}
           >
             {actionAlerts.length > 0 ? `${actionAlerts.length} Active Alerts` : "All Systems Compliant"}
@@ -846,10 +950,10 @@ export default function Dashboard() {
         </div>
 
         {actionAlerts.length === 0 ? (
-          <div className="p-5 bg-emerald-50/60 border border-emerald-100 rounded-2xl flex items-center gap-3 text-sm font-bold text-emerald-800">
-            <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
+          <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/50 rounded-xl flex items-center gap-3 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+            <CheckCircle2 size={19} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span>
-              No expiring warranties, license overages, overdue maintenance, or urgent open tickets found for this scope.
+              No ISP outages, expiring warranties, license overages, overdue maintenance, or urgent open tickets found for this scope.
             </span>
           </div>
         ) : (
@@ -858,29 +962,30 @@ export default function Dashboard() {
               <button
                 key={item.id}
                 onClick={() => router.push(item.href)}
-                className={`p-4 rounded-2xl border text-left transition-all hover:shadow-md flex items-start gap-3 cursor-pointer ${
+                className={`p-3.5 rounded-xl border text-left transition-all hover:shadow-sm flex items-start gap-3 cursor-pointer ${
                   item.severity === "critical"
-                    ? "bg-rose-50/60 border-rose-200 hover:bg-rose-50"
-                    : "bg-amber-50/50 border-amber-200 hover:bg-amber-50"
+                    ? "bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                    : "bg-amber-50/50 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/50 hover:bg-amber-50 dark:hover:bg-amber-950/40"
                 }`}
               >
                 <div
-                  className={`p-2 rounded-xl shrink-0 ${
+                  className={`p-2 rounded-lg shrink-0 ${
                     item.severity === "critical"
-                      ? "bg-rose-100 text-rose-700"
-                      : "bg-amber-100 text-amber-700"
+                      ? "bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300"
+                      : "bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"
                   }`}
                 >
-                  {item.category === "warranty" && <Clock size={16} />}
-                  {item.category === "license" && <FileText size={16} />}
-                  {item.category === "maintenance" && <Wrench size={16} />}
-                  {item.category === "ticket" && <LifeBuoy size={16} />}
-                  {item.category === "email" && <MailCheck size={16} />}
-                  {item.category === "accessory" && <Boxes size={16} />}
+                  {item.category === "warranty" && <Clock size={15} />}
+                  {item.category === "license" && <FileText size={15} />}
+                  {item.category === "maintenance" && <Wrench size={15} />}
+                  {item.category === "ticket" && <LifeBuoy size={15} />}
+                  {item.category === "email" && <MailCheck size={15} />}
+                  {item.category === "accessory" && <Boxes size={15} />}
+                  {item.category === "isp" && (item.severity === "critical" ? <WifiOff size={15} /> : <Wifi size={15} />)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-gray-900 truncate">{item.title}</p>
-                  <p className="text-[11px] font-bold text-gray-600 mt-0.5 truncate">{item.subtitle}</p>
+                  <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.title}</p>
+                  <p className="text-[11px] font-medium text-gray-600 dark:text-slate-300 mt-0.5 truncate">{item.subtitle}</p>
                 </div>
                 <ArrowRight size={14} className="text-gray-400 shrink-0 mt-1" />
               </button>
@@ -891,60 +996,65 @@ export default function Dashboard() {
 
       {/* Real-Time Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl overflow-hidden">
-          <div className="flex items-center justify-between mb-8">
+        <Card className="lg:col-span-2 p-6 overflow-hidden">
+          <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-2xl font-black text-gray-900 tracking-tight">
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
                 Growth Analytics
               </h3>
-              <p className="text-sm text-gray-400 font-bold">
-                Live cumulative Asset & License acquisition (last 6 months).
+              <p className="text-xs text-gray-400 font-medium">
+                Live cumulative Asset &amp; License acquisition (last 6 months).
               </p>
             </div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 bg-mainetti-800 rounded-full" />
-                <span className="text-xs font-bold text-gray-600">Assets</span>
+                <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Assets</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 bg-purple-600 rounded-full" />
-                <span className="text-xs font-bold text-gray-600">Licenses</span>
+                <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Licenses</span>
               </div>
             </div>
           </div>
-          <div className="h-[340px] w-full">
+          <div className="h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <defs>
                   <linearGradient id="colorAssets" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#851435" stopOpacity={0.2} />
+                    <stop offset="5%" stopColor="#851435" stopOpacity={0.22} />
                     <stop offset="95%" stopColor="#851435" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="colorLicenses" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.1} />
+                    <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.14} />
                     <stop offset="95%" stopColor="#7c3aed" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke={theme === "dark" ? "#1e293b" : "#f1f5f9"}
+                />
                 <XAxis
                   dataKey="name"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 700 }}
+                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 600 }}
                   dy={10}
                 />
                 <YAxis
                   allowDecimals={false}
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 700 }}
+                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 600 }}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#fff",
-                    borderRadius: "20px",
-                    border: "none",
-                    boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1)",
+                    backgroundColor: theme === "dark" ? "#0f172a" : "#ffffff",
+                    color: theme === "dark" ? "#f8fafc" : "#0f172a",
+                    borderRadius: "14px",
+                    border: theme === "dark" ? "1px solid #1e293b" : "1px solid #e2e8f0",
+                    boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.12)",
                   }}
                   itemStyle={{ fontWeight: 700 }}
                 />
@@ -952,7 +1062,7 @@ export default function Dashboard() {
                   type="monotone"
                   dataKey="assets"
                   stroke="#851435"
-                  strokeWidth={4}
+                  strokeWidth={3.5}
                   fillOpacity={1}
                   fill="url(#colorAssets)"
                 />
@@ -960,7 +1070,7 @@ export default function Dashboard() {
                   type="monotone"
                   dataKey="licenses"
                   stroke="#7c3aed"
-                  strokeWidth={4}
+                  strokeWidth={3.5}
                   fillOpacity={1}
                   fill="url(#colorLicenses)"
                 />
@@ -969,14 +1079,14 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <Card className="p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
-          <h3 className="text-2xl font-black text-gray-900 tracking-tight mb-2">
+        <Card className="p-6">
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight mb-1">
             Distribution
           </h3>
-          <p className="text-sm text-gray-400 font-bold mb-6">
+          <p className="text-xs text-gray-400 font-medium mb-5">
             Live asset categories breakdown.
           </p>
-          <div className="h-[230px] w-full relative">
+          <div className="h-[220px] w-full relative">
             {distributionData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -984,16 +1094,23 @@ export default function Dashboard() {
                     data={distributionData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={60}
-                    outerRadius={95}
-                    paddingAngle={6}
+                    innerRadius={58}
+                    outerRadius={90}
+                    paddingAngle={5}
                     dataKey="value"
                   >
                     {distributionData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: theme === "dark" ? "#0f172a" : "#ffffff",
+                      color: theme === "dark" ? "#f8fafc" : "#0f172a",
+                      borderRadius: "12px",
+                      border: theme === "dark" ? "1px solid #1e293b" : "1px solid #e2e8f0",
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             ) : (
@@ -1002,30 +1119,30 @@ export default function Dashboard() {
               </div>
             )}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-              <p className="text-3xl font-black text-gray-900 tabular-nums">
+              <p className="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">
                 {stats.assetCount.toLocaleString("en-US")}
               </p>
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
                 Total
               </p>
             </div>
           </div>
-          <div className="mt-6 space-y-2.5">
+          <div className="mt-5 space-y-2">
             {distributionData.map((item) => (
               <div
                 key={item.name}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded-2xl"
+                className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800/70 rounded-xl"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className="w-3 h-3 rounded-full shrink-0"
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="text-sm font-bold text-gray-700 truncate">
+                  <span className="text-xs font-semibold text-gray-700 dark:text-slate-200 truncate">
                     {item.name}
                   </span>
                 </div>
-                <span className="text-sm font-black text-gray-900 tabular-nums">
+                <span className="text-xs font-bold text-gray-900 dark:text-white tabular-nums">
                   {item.value}
                 </span>
               </div>
@@ -1034,29 +1151,29 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Recent Activity & Audit Coverage */}
+      {/* Recent Activity, ISP Health & Compliance Snapshot */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
-          <div className="flex items-center justify-between mb-8">
+        <Card className="lg:col-span-2 p-6">
+          <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-2xl font-black text-gray-900 tracking-tight">
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
                 Recent Activity
               </h3>
-              <p className="text-sm text-gray-400 font-bold">
+              <p className="text-xs text-gray-400 font-medium">
                 Latest check-ins and check-outs.
               </p>
             </div>
             <button
               onClick={() => router.push("/reporting")}
-              className="px-6 py-2.5 bg-gray-50 text-gray-900 rounded-2xl text-sm font-black hover:bg-gray-100 transition-all cursor-pointer"
+              className="px-4 py-2 bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded-xl text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-700 transition-all cursor-pointer"
             >
               View All Logs
             </button>
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             {loading ? (
               [1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-20 bg-gray-50 rounded-[24px] animate-pulse" />
+                <div key={i} className="h-18 bg-gray-50 dark:bg-slate-800 rounded-xl animate-pulse" />
               ))
             ) : activities.length > 0 ? (
               activities.map((activity) => {
@@ -1064,37 +1181,37 @@ export default function Dashboard() {
                 return (
                   <div
                     key={activity.id}
-                    className="flex items-center gap-5 p-5 rounded-[24px] hover:bg-gray-50 transition-all border border-transparent hover:border-gray-100 group"
+                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-all border border-transparent hover:border-gray-100 dark:hover:border-slate-800 group"
                   >
                     <div
-                      className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all shadow-sm ${
+                      className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all shadow-xs ${
                         activity.action === "Check-out"
-                          ? "bg-mainetti-50 text-mainetti-800"
-                          : "bg-green-50 text-green-600"
+                          ? "bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400"
+                          : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
                       }`}
                     >
-                      <Package size={28} />
+                      <Package size={22} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-base font-black text-gray-900 truncate tracking-tight">
+                      <p className="text-sm font-bold text-gray-900 dark:text-white truncate tracking-tight">
                         {activity.asset?.name || "Unknown Asset"}
                       </p>
-                      <p className="text-xs text-gray-500 font-bold mt-1">
+                      <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-0.5">
                         {activity.action} by{" "}
-                        <span className="text-mainetti-800 font-black">
+                        <span className="text-mainetti-800 dark:text-rose-400 font-bold">
                           {activity.employee?.name || "Unknown Employee"}
                         </span>{" "}
                         •{" "}
-                        <span className="text-gray-400">
+                        <span className="text-gray-400 font-mono">
                           {activity.asset?.serialNumber || "N/A"}
                         </span>
                       </p>
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-xs font-black text-gray-900 tracking-tight">
+                    <div className="text-right shrink-0 tabular-nums">
+                      <p className="text-xs font-bold text-gray-900 dark:text-white tracking-tight">
                         {activityDate ? formatDate(activityDate) : "N/A"}
                       </p>
-                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">
+                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mt-0.5">
                         {activityDate
                           ? activityDate.toLocaleTimeString("en-US", {
                               hour: "2-digit",
@@ -1107,9 +1224,9 @@ export default function Dashboard() {
                 );
               })
             ) : (
-              <div className="py-20 text-center border-4 border-dashed border-gray-50 rounded-[40px]">
-                <Package size={48} className="mx-auto text-gray-200 mb-4" />
-                <p className="text-gray-400 font-black uppercase tracking-widest">
+              <div className="py-16 text-center border-2 border-dashed border-gray-100 dark:border-slate-800 rounded-2xl">
+                <Package size={40} className="mx-auto text-gray-200 dark:text-slate-700 mb-3" />
+                <p className="text-gray-400 font-bold text-xs uppercase tracking-widest">
                   No activity recorded yet
                 </p>
               </div>
@@ -1118,87 +1235,131 @@ export default function Dashboard() {
         </Card>
 
         <div className="space-y-6">
-          <Card className="p-7 border border-gray-200/70 shadow-2xs bg-white rounded-3xl">
-            <h3 className="text-2xl font-black text-gray-900 tracking-tight mb-6">
+          {/* Internet & ISP Connectivity Health Widget */}
+          <Card
+            onClick={() => router.push("/internet")}
+            className="p-5 cursor-pointer hover:border-mainetti-200 dark:hover:border-rose-900 transition-all group"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                  stats.ispDownCount > 0
+                    ? "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400"
+                    : "bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400"
+                }`}>
+                  {stats.ispDownCount > 0 ? <WifiOff size={18} /> : <Wifi size={18} />}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">Internet &amp; ISP Health</h3>
+                  <p className="text-[11px] text-gray-400">Live branch WAN monitor</p>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-gray-400 group-hover:translate-x-0.5 transition-transform" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
+              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70">
+                <p className="text-[10px] font-semibold uppercase text-gray-400">Active Links</p>
+                <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                  {stats.ispActiveCount}/{stats.ispTotalCount}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70">
+                <p className="text-[10px] font-semibold uppercase text-gray-400">30d Uptime</p>
+                <p className={`text-base font-bold mt-0.5 ${
+                  stats.ispAvgUptime >= 99.5 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+                }`}>
+                  {stats.ispAvgUptime}%
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70 col-span-2 flex items-center justify-between">
+                <span className="text-[11px] font-medium text-gray-500 dark:text-slate-400">Monthly ISP OpEx</span>
+                <span className="font-mono font-bold text-gray-900 dark:text-white">{formatCurrency(stats.ispMonthlySpend)}</span>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight mb-5">
               Compliance Snapshot
             </h3>
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
-                    <ClipboardCheck size={24} />
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center">
+                    <ClipboardCheck size={20} />
                   </div>
                   <div>
-                    <p className="text-sm font-black text-gray-900">30-Day Audit Coverage</p>
-                    <p className="text-xs text-gray-400 font-bold">
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">30-Day Audit Coverage</p>
+                    <p className="text-[11px] text-gray-400 font-medium tabular-nums">
                       {stats.auditedLast30} of {stats.assetCount} verified
                     </p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-emerald-600 tabular-nums">{auditCoveragePct}%</span>
+                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{auditCoveragePct}%</span>
               </div>
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center">
-                    <FileSignature size={24} />
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 rounded-xl flex items-center justify-center">
+                    <FileSignature size={20} />
                   </div>
                   <div>
-                    <p className="text-sm font-black text-gray-900">Signed Handovers</p>
-                    <p className="text-xs text-gray-400 font-bold">Digital custody receipts</p>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">Signed Handovers</p>
+                    <p className="text-[11px] text-gray-400 font-medium">Digital custody receipts</p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-mainetti-800 tabular-nums">
+                <span className="text-sm font-bold text-mainetti-800 dark:text-rose-400 tabular-nums">
                   {stats.signedSlipsCount}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center">
-                    <ShieldCheck size={24} />
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 rounded-xl flex items-center justify-center">
+                    <ShieldCheck size={20} />
                   </div>
                   <div>
-                    <p className="text-sm font-black text-gray-900">Audit Records Logged</p>
-                    <p className="text-xs text-gray-400 font-bold">Floor verification scans</p>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">Audit Records Logged</p>
+                    <p className="text-[11px] text-gray-400 font-medium">Floor verification scans</p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-purple-600 tabular-nums">
+                <span className="text-sm font-bold text-purple-600 dark:text-purple-400 tabular-nums">
                   {stats.auditEventsCount}
                 </span>
               </div>
               <div
                 onClick={() => router.push("/emails")}
-                className="flex items-center justify-between pt-2 border-t border-gray-100 cursor-pointer hover:opacity-80"
+                className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-slate-800 cursor-pointer hover:opacity-80"
               >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center">
-                    <MailCheck size={24} />
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center">
+                    <MailCheck size={20} />
                   </div>
                   <div>
-                    <p className="text-sm font-black text-gray-900">Duo + Signet Protected</p>
-                    <p className="text-xs text-gray-400 font-bold">
-                      {stats.duoSignetCompliantCount} of {stats.activeMailboxCount} user mailboxes
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">Duo + Cynet Protected</p>
+                    <p className="text-[11px] text-gray-400 font-medium tabular-nums">
+                      {stats.duoCynetCompliantCount} of {stats.activeMailboxCount} user mailboxes
                     </p>
                   </div>
                 </div>
-                <span className="text-sm font-black text-amber-600 tabular-nums">
+                <span className="text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
                   {stats.activeMailboxCount > 0
-                    ? Math.round((stats.duoSignetCompliantCount / stats.activeMailboxCount) * 100)
+                    ? Math.round((stats.duoCynetCompliantCount / stats.activeMailboxCount) * 100)
                     : 0}%
                 </span>
               </div>
             </div>
           </Card>
 
-          <Card className="p-7 border-none shadow-sm bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] rounded-3xl text-white relative overflow-hidden group">
+          <Card className="p-6 border-none shadow-sm bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] rounded-2xl text-white relative overflow-hidden group">
             <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full group-hover:scale-150 transition-transform duration-700" />
             <div className="relative z-10">
-              <h3 className="text-2xl font-black tracking-tight mb-2">Need Help?</h3>
-              <p className="text-rose-100/90 text-sm font-bold mb-6">
+              <h3 className="text-xl font-bold tracking-tight mb-1.5">Need Help?</h3>
+              <p className="text-rose-100/90 text-xs font-medium mb-5">
                 Check our knowledge base or contact the IT Help Desk.
               </p>
               <button
                 onClick={() => router.push("/tickets")}
-                className="w-full py-4 bg-white text-mainetti-900 rounded-2xl font-black text-sm hover:bg-mainetti-50 transition-all shadow-xl shadow-mainetti-950/20 cursor-pointer"
+                className="w-full py-3 bg-white text-mainetti-900 rounded-xl font-bold text-xs hover:bg-mainetti-50 transition-all shadow-xl shadow-mainetti-950/20 cursor-pointer"
               >
                 Open Support Center
               </button>

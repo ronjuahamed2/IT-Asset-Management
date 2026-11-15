@@ -77,5 +77,13 @@ service cloud.firestore {
     match /accessory_logs/{logId} {
       allow read, write: if true;
     }
+
+    match /isp_connections/{connectionId} {
+      allow read, write: if true;
+    }
+
+    match /isp_downtime_logs/{logId} {
+      allow read, write: if true;
+    }
   }
 }

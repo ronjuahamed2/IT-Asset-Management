@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     const target = rawTarget === "software" ? "licenses" : rawTarget;
     const format = searchParams.get("format") || "json";
 
-    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories"];
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs"];
     if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection. Allowed: ${allowed.join(", ")}` }, { status: 400 });
     }
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
           l.expiryDate || "",
         ]);
       } else if (target === "email_accounts") {
-        headers = ["ID", "Email", "Display Name", "Provider", "Status", "Duo MFA", "Signet Security", "FortiClient VPN", "Hardware Token"];
+        headers = ["ID", "Email", "Display Name", "Provider", "Status", "Duo MFA", "Cynet Security", "FortiClient VPN", "Hardware Token"];
         rows = items.map((m: any) => [
           m.id,
           m.email || "",
@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
           m.provider || "",
           m.accountStatus || "",
           m.duoStatus || "",
-          m.signetStatus || "",
+          m.cynetStatus || m.signetStatus || "",
           m.vpnStatus || "Not Enrolled",
           m.hardwareTokenType || "None",
         ]);
@@ -126,6 +126,41 @@ export async function GET(req: NextRequest) {
           Number(x.issuedQty || 0),
           Math.max(0, Number(x.totalQty || 0) - Number(x.issuedQty || 0)),
           Number(x.unitCost || 0),
+        ]);
+      } else if (target === "isp_connections") {
+        headers = ["ID", "ISP Provider", "Label", "Sister Concern", "Location", "Role", "Type", "Bandwidth", "Public IP", "Circuit ID", "Router MAC", "Start Date", "Renewal Date", "Monthly Cost", "Status", "NOC Phone"];
+        rows = items.map((c: any) => [
+          c.id,
+          c.providerName || "",
+          c.connectionLabel || "",
+          c.sisterConcern || "",
+          c.location || "",
+          c.role || "",
+          c.connectionType || "",
+          c.bandwidth || "",
+          c.publicIp || "",
+          c.circuitId || "",
+          c.routerMac || "",
+          c.startDate || "",
+          c.contractExpiry || "",
+          Number(c.monthlyCost || 0),
+          c.status || "Active",
+          c.nocPhone || "",
+        ]);
+      } else if (target === "isp_downtime_logs") {
+        headers = ["ID", "ISP Provider", "Label", "Sister Concern", "Location", "Started At", "Restored At", "Duration (Min)", "Status", "Cause", "ISP Ticket"];
+        rows = items.map((l: any) => [
+          l.id,
+          l.providerName || "",
+          l.connectionLabel || "",
+          l.sisterConcern || "",
+          l.location || "",
+          l.startedAt || "",
+          l.restoredAt || "",
+          Number(l.durationMinutes || 0),
+          l.status || "Ongoing",
+          l.cause || "",
+          l.ispTicketNo || "",
         ]);
       } else {
         headers = ["ID", "Name"];
@@ -173,7 +208,7 @@ export async function POST(req: NextRequest) {
     }
 
     const target = targetCol === "software" ? "licenses" : targetCol;
-    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories"];
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs"];
     if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection: ${targetCol}` }, { status: 400 });
     }

@@ -25,7 +25,9 @@ import {
   FolderOpen,
   MailCheck,
   Boxes,
-  KeyRound
+  KeyRound,
+  Wifi,
+  Activity
 } from "lucide-react";
 import Card from "@/components/Card";
 import { useAuth } from "@/context/AuthContext";
@@ -134,7 +136,7 @@ export default function GoogleSheetsSyncPage() {
     setCreatedUrl(null);
 
     try {
-      const [assetsSnap, employeesSnap, ticketsSnap, deptsSnap, locsSnap, emailsSnap, accSnap, licSnap] = await Promise.all([
+      const [assetsSnap, employeesSnap, ticketsSnap, deptsSnap, locsSnap, emailsSnap, accSnap, licSnap, ispSnap, downtimeSnap] = await Promise.all([
         getDocs(collection(db, "assets")),
         getDocs(collection(db, "employees")),
         getDocs(collection(db, "tickets")),
@@ -143,6 +145,8 @@ export default function GoogleSheetsSyncPage() {
         getDocs(collection(db, "email_accounts")),
         getDocs(collection(db, "accessories")),
         getDocs(collection(db, "licenses")),
+        getDocs(collection(db, "isp_connections")),
+        getDocs(collection(db, "isp_downtime_logs")),
       ]);
 
       const assetRows = assetsSnap.docs.map((d) => {
@@ -206,7 +210,7 @@ export default function GoogleSheetsSyncPage() {
           data.accountStatus || "",
           data.employeeName || "Unassigned",
           data.duoStatus || "",
-          data.signetStatus || "",
+          data.cynetStatus || data.signetStatus || "",
           data.vpnStatus || "Not Enrolled",
           data.vpnClient || "FortiClient SSO VPN",
           data.hardwareTokenType || "None",
@@ -250,6 +254,44 @@ export default function GoogleSheetsSyncPage() {
       const deptRows = deptsSnap.docs.map((d) => [d.data().name || ""]);
       const locRows = locsSnap.docs.map((d) => [d.data().name || ""]);
 
+      const ispRows = ispSnap.docs.map((d) => {
+        const data = d.data();
+        return [
+          data.providerName || "",
+          data.connectionLabel || "",
+          data.sisterConcern || "",
+          data.location || "",
+          data.role || "",
+          data.connectionType || "",
+          data.bandwidth || "",
+          data.publicIp || "",
+          data.circuitId || "",
+          data.routerMac || "",
+          data.startDate || "",
+          data.contractExpiry || "",
+          Number(data.monthlyCost || 0),
+          data.status || "Active",
+          data.nocPhone || "",
+        ];
+      });
+
+      const downtimeRows = downtimeSnap.docs.map((d) => {
+        const data = d.data();
+        return [
+          data.providerName || "",
+          data.connectionLabel || "",
+          data.sisterConcern || "",
+          data.location || "",
+          data.startedAt || "",
+          data.restoredAt || "",
+          Number(data.durationMinutes || 0),
+          data.status || "Ongoing",
+          data.cause || "",
+          data.ispTicketNo || "",
+          data.notes || "",
+        ];
+      });
+
       const brandSlug = brandName.replace(/\s+/g, "_");
       const title = `${brandName} Master Export - ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
 
@@ -280,7 +322,7 @@ export default function GoogleSheetsSyncPage() {
             },
             {
               title: "Email Duo & VPN",
-              headers: ["Email", "Display Name", "Provider", "Plan", "Status", "Employee", "Duo MFA", "Signet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial"],
+              headers: ["Email", "Display Name", "Provider", "Plan", "Status", "Employee", "Duo MFA", "Cynet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial"],
               rows: emailRows,
             },
             {
@@ -308,12 +350,22 @@ export default function GoogleSheetsSyncPage() {
               headers: ["Location Name"],
               rows: locRows,
             },
+            {
+              title: "ISP Connections",
+              headers: ["ISP Provider", "Label", "Sister Concern", "Location", "Role", "Type", "Bandwidth", "Public IP", "Circuit ID", "Router MAC", "Start Date", "Renewal Date", "Monthly Cost", "Status", "NOC Phone"],
+              rows: ispRows,
+            },
+            {
+              title: "ISP Downtime Logs",
+              headers: ["ISP Provider", "Label", "Sister Concern", "Location", "Started At", "Restored At", "Duration (Min)", "Status", "Cause", "ISP Ticket", "Notes"],
+              rows: downtimeRows,
+            },
           ],
           token
         );
 
         setCreatedUrl(spreadsheetUrl);
-        setSuccessMessage("Master 8-tab Google Sheet created in your Google Drive!");
+        setSuccessMessage("Master 10-tab Google Sheet created in your Google Drive!");
         const files = await listGoogleSpreadsheets(token);
         setRecentSheets(files);
       } else {
@@ -334,7 +386,7 @@ export default function GoogleSheetsSyncPage() {
 
   // 2. Export Single Collection
   const handleExportSingle = async (
-    type: "assets" | "employees" | "tickets" | "email_accounts" | "accessories" | "licenses",
+    type: "assets" | "employees" | "tickets" | "email_accounts" | "accessories" | "licenses" | "isp_connections" | "isp_downtime_logs",
     mode: "drive" | "csv"
   ) => {
     setExporting(`${type}_${mode}`);
@@ -390,9 +442,9 @@ export default function GoogleSheetsSyncPage() {
           ];
         });
       } else if (type === "email_accounts") {
-        sheetName = `${brandName} Email Duo Signet & VPN`;
+        sheetName = `${brandName} Email Duo Cynet & VPN`;
         tabTitle = "Email Security & VPN";
-        headers = ["Email", "Display Name", "Type", "Provider", "Plan", "Account Status", "Assigned Staff", "Sister Concern", "Duo MFA", "Duo Method", "Signet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial", "Notes"];
+        headers = ["Email", "Display Name", "Type", "Provider", "Plan", "Account Status", "Assigned Staff", "Sister Concern", "Duo MFA", "Duo Method", "Cynet Security", "VPN Status", "VPN Client", "Hardware Token", "Token Serial", "Notes"];
         rows = snap.docs.map((d) => {
           const data = d.data();
           return [
@@ -406,7 +458,7 @@ export default function GoogleSheetsSyncPage() {
             data.sisterConcern || "",
             data.duoStatus || "",
             data.duoMethod || "",
-            data.signetStatus || "",
+            data.cynetStatus || data.signetStatus || "",
             data.vpnStatus || "Not Enrolled",
             data.vpnClient || "FortiClient SSO VPN",
             data.hardwareTokenType || "None",
@@ -452,6 +504,52 @@ export default function GoogleSheetsSyncPage() {
             Number(data.maxInstallations || 0),
             Number(data.cost || 0),
             data.expiryDate || "",
+          ];
+        });
+      } else if (type === "isp_connections") {
+        sheetName = `${brandName} ISP Connections`;
+        tabTitle = "ISP Connections";
+        headers = ["ISP Provider", "Label", "Sister Concern", "Location", "Role", "Type", "Bandwidth", "Public IP", "Gateway IP", "Circuit ID", "Router MAC", "Start Date", "Renewal Date", "Monthly Cost", "SLA Target %", "Status", "NOC Phone"];
+        rows = snap.docs.map((d) => {
+          const data = d.data();
+          return [
+            data.providerName || "",
+            data.connectionLabel || "",
+            data.sisterConcern || "",
+            data.location || "",
+            data.role || "",
+            data.connectionType || "",
+            data.bandwidth || "",
+            data.publicIp || "",
+            data.gatewayIp || "",
+            data.circuitId || "",
+            data.routerMac || "",
+            data.startDate || "",
+            data.contractExpiry || "",
+            Number(data.monthlyCost || 0),
+            Number(data.slaTargetPercent || 99.5),
+            data.status || "Active",
+            data.nocPhone || "",
+          ];
+        });
+      } else if (type === "isp_downtime_logs") {
+        sheetName = `${brandName} ISP Downtime Logs`;
+        tabTitle = "ISP Downtime Logs";
+        headers = ["ISP Provider", "Label", "Sister Concern", "Location", "Started At", "Restored At", "Duration (Min)", "Status", "Cause", "ISP Ticket", "Notes"];
+        rows = snap.docs.map((d) => {
+          const data = d.data();
+          return [
+            data.providerName || "",
+            data.connectionLabel || "",
+            data.sisterConcern || "",
+            data.location || "",
+            data.startedAt || "",
+            data.restoredAt || "",
+            Number(data.durationMinutes || 0),
+            data.status || "Ongoing",
+            data.cause || "",
+            data.ispTicketNo || "",
+            data.notes || "",
           ];
         });
       } else {
@@ -611,7 +709,7 @@ export default function GoogleSheetsSyncPage() {
             provider: row[2] || "Microsoft 365",
             accountStatus: row[3] || "Active",
             duoStatus: row[4] || "Enrolled",
-            signetStatus: row[5] || "Protected",
+            cynetStatus: row[5] || "Protected",
             vpnStatus: row[6] || "Not Enrolled",
             vpnClient: "FortiClient SSO VPN",
             hardwareTokenType: row[7] || "None",
@@ -852,20 +950,22 @@ export default function GoogleSheetsSyncPage() {
                 Export Complete IT Database to Google Sheets
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/80 max-w-2xl leading-relaxed">
-                Creates a comprehensive corporate workbook with 8 dedicated tabs covering Hardware, Staff, Email/Duo/VPN Security, Accessories, Software Licenses, Tickets, Departments, and Locations.
+                Creates a comprehensive corporate workbook with 10 dedicated tabs covering Hardware, Staff, Email/Duo/VPN Security, Accessories, Software Licenses, Tickets, Departments, Locations, ISP Links, and Downtime History.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5 pt-2">
               {[
                 { title: "IT Assets", sub: "Hardware & Cost" },
                 { title: "Staff Directory", sub: "Active/Inactive" },
-                { title: "Email & VPN", sub: "Duo/Signet/Token" },
+                { title: "Email & VPN", sub: "Duo/Cynet/Token" },
                 { title: "Accessories", sub: "Stock & Network" },
                 { title: "Licenses", sub: "SaaS & Seats" },
                 { title: "Tickets", sub: "Service Desk" },
                 { title: "Departments", sub: "Org Units" },
                 { title: "Locations", sub: "Offices" },
+                { title: "ISP Links", sub: "Circuits & IP" },
+                { title: "Outage Logs", sub: "SLA & Downtime" },
               ].map((tab, idx) => (
                 <div key={idx} className="p-3 bg-white/10 rounded-2xl border border-white/10 backdrop-blur-xs">
                   <p className="text-xs font-bold text-white truncate">{tab.title}</p>
@@ -1001,7 +1101,7 @@ export default function GoogleSheetsSyncPage() {
               </div>
             </Card>
 
-            {/* Email Security, Duo, Signet & FortiClient VPN Export Card */}
+            {/* Email Security, Duo, Cynet & FortiClient VPN Export Card */}
             <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="w-10 h-10 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center font-bold">
@@ -1010,7 +1110,7 @@ export default function GoogleSheetsSyncPage() {
                 <div>
                   <h3 className="text-base font-black text-gray-900">Email, Duo & VPN Security</h3>
                   <p className="text-xs text-gray-500 font-medium">
-                    Corporate emails, Duo 2FA, Signet policies, FortiClient SSO VPN & Cisco/YubiKey tokens.
+                    Corporate emails, Duo 2FA, Cynet policies, FortiClient SSO VPN & Cisco/YubiKey tokens.
                   </p>
                 </div>
               </div>
@@ -1108,6 +1208,78 @@ export default function GoogleSheetsSyncPage() {
                 </button>
               </div>
             </Card>
+
+            {/* ISP Connections Export Card */}
+            <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center font-bold">
+                  <Wifi size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">ISP &amp; Internet Links</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    Providers, branch locations, start dates, public IPs, MACs, and monthly costs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("isp_connections", "drive")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {exporting === "isp_connections_drive" ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  <span>Export to Google Drive</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("isp_connections", "csv")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2 px-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-gray-400" />
+                  <span>Download ISP Links CSV</span>
+                </button>
+              </div>
+            </Card>
+
+            {/* ISP Downtime & SLA Export Card */}
+            <Card className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm space-y-5 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 bg-rose-50 text-rose-700 rounded-2xl flex items-center justify-center font-bold">
+                  <Activity size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">ISP Downtime &amp; Outage Logs</h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    Incident timestamps, outage causes, ISP ticket numbers, and total downtime minutes.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("isp_downtime_logs", "drive")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2.5 px-4 bg-rose-700 hover:bg-rose-800 text-white rounded-xl font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {exporting === "isp_downtime_logs_drive" ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  <span>Export to Google Drive</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingle("isp_downtime_logs", "csv")}
+                  disabled={Boolean(exporting)}
+                  className="w-full py-2 px-3 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-gray-400" />
+                  <span>Download Downtime CSV</span>
+                </button>
+              </div>
+            </Card>
           </div>
         </div>
       )}
@@ -1197,7 +1369,7 @@ export default function GoogleSheetsSyncPage() {
                 <p className="text-[11px] text-gray-500 font-medium bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">
                   {importType === "assets" && "Columns: Name, Serial Number, Category, Status, Location, Cost, Vendor"}
                   {importType === "employees" && "Columns: Employee ID, Name, Email, Phone, Designation, Department, Location"}
-                  {importType === "email_accounts" && "Columns: Email, Display Name, Provider, Status, Duo MFA, Signet, VPN Status, Hardware Token"}
+                  {importType === "email_accounts" && "Columns: Email, Display Name, Provider, Status, Duo MFA, Cynet, VPN Status, Hardware Token"}
                   {importType === "accessories" && "Columns: Item Name, SKU, Category, Location, Total Qty, Issued Qty, Min Alert, Unit Cost"}
                   {importType === "departments" && "Column: Department Name"}
                   {importType === "locations" && "Column: Location Name"}

@@ -69,7 +69,10 @@ interface EmailAccount {
   duoLastSync?: string;
   hardwareTokenType?: string;
   hardwareTokenSerial?: string;
-  signetStatus: string;
+  cynetStatus?: string;
+  cynetPolicy?: string;
+  cynetLastCheck?: string;
+  signetStatus?: string;
   signetPolicy?: string;
   signetLastCheck?: string;
   vpnStatus?: string;
@@ -83,7 +86,7 @@ type FilterTab =
   | "vpn_enrolled"
   | "hardware_tokens"
   | "missing_duo"
-  | "missing_signet"
+  | "missing_cynet"
   | "offboarded"
   | "shared";
 
@@ -105,9 +108,9 @@ const emptyForm = {
   duoLastSync: new Date().toISOString().split("T")[0],
   hardwareTokenType: "None",
   hardwareTokenSerial: "",
-  signetStatus: "Protected",
-  signetPolicy: "Corporate Standard Policy",
-  signetLastCheck: new Date().toISOString().split("T")[0],
+  cynetStatus: "Protected",
+  cynetPolicy: "Corporate Standard Policy",
+  cynetLastCheck: new Date().toISOString().split("T")[0],
   vpnStatus: "Not Enrolled",
   vpnClient: "FortiClient SSO VPN",
   vpnProfile: "Corporate SSO Tunnel",
@@ -201,16 +204,23 @@ export default function EmailSecurityInventory() {
         acc.accountType === "User Mailbox" &&
         acc.duoStatus !== "Enrolled";
 
-      const isSignetMissing =
+      const resolvedCynetStatus = acc.cynetStatus ?? acc.signetStatus ?? "Unprotected";
+      const resolvedCynetPolicy = acc.cynetPolicy ?? acc.signetPolicy ?? "";
+      const resolvedCynetLastCheck = acc.cynetLastCheck ?? acc.signetLastCheck ?? "";
+
+      const isCynetMissing =
         acc.accountStatus === "Active" &&
         acc.accountType === "User Mailbox" &&
-        acc.signetStatus !== "Protected";
+        resolvedCynetStatus !== "Protected";
 
       const hasHardwareToken =
         !!acc.hardwareTokenType && acc.hardwareTokenType !== "None";
 
       return {
         ...acc,
+        cynetStatus: resolvedCynetStatus,
+        cynetPolicy: resolvedCynetPolicy,
+        cynetLastCheck: resolvedCynetLastCheck,
         vpnStatus: acc.vpnStatus || "Not Enrolled",
         vpnClient: acc.vpnClient || "FortiClient SSO VPN",
         hardwareTokenType: acc.hardwareTokenType || "None",
@@ -222,7 +232,7 @@ export default function EmailSecurityInventory() {
           : acc.linkedAssetName || null,
         isOffboardedWaste,
         isDuoMissing,
-        isSignetMissing,
+        isCynetMissing,
         hasHardwareToken,
       };
     });
@@ -240,7 +250,7 @@ export default function EmailSecurityInventory() {
       if (activeTab === "vpn_enrolled" && acc.vpnStatus !== "Enrolled") return false;
       if (activeTab === "hardware_tokens" && !acc.hasHardwareToken) return false;
       if (activeTab === "missing_duo" && !acc.isDuoMissing) return false;
-      if (activeTab === "missing_signet" && !acc.isSignetMissing) return false;
+      if (activeTab === "missing_cynet" && !acc.isCynetMissing) return false;
       if (activeTab === "offboarded" && !acc.isOffboardedWaste) return false;
       if (activeTab === "shared" && acc.accountType === "User Mailbox") return false;
 
@@ -254,7 +264,7 @@ export default function EmailSecurityInventory() {
           acc.hardwareTokenType?.toLowerCase().includes(q) ||
           acc.hardwareTokenSerial?.toLowerCase().includes(q) ||
           acc.vpnProfile?.toLowerCase().includes(q) ||
-          acc.signetPolicy?.toLowerCase().includes(q) ||
+          acc.cynetPolicy?.toLowerCase().includes(q) ||
           acc.resolvedAssetLabel?.toLowerCase().includes(q)
         );
       }
@@ -268,11 +278,11 @@ export default function EmailSecurityInventory() {
       (a) => a.accountStatus === "Active" && a.accountType === "User Mailbox"
     );
     const duoEnrolled = activeUserMailboxes.filter((a) => a.duoStatus === "Enrolled").length;
-    const signetProtected = activeUserMailboxes.filter((a) => a.signetStatus === "Protected").length;
+    const cynetProtected = activeUserMailboxes.filter((a) => a.cynetStatus === "Protected").length;
     const vpnEnrolledCount = scopedAccounts.filter((a) => a.vpnStatus === "Enrolled").length;
     const hardwareTokenCount = scopedAccounts.filter((a) => a.hasHardwareToken).length;
     const missingDuoCount = scopedAccounts.filter((a) => a.isDuoMissing).length;
-    const missingSignetCount = scopedAccounts.filter((a) => a.isSignetMissing).length;
+    const missingCynetCount = scopedAccounts.filter((a) => a.isCynetMissing).length;
     const offboardedCount = scopedAccounts.filter((a) => a.isOffboardedWaste).length;
     const monthlySpend = scopedAccounts
       .filter((a) => a.accountStatus === "Active")
@@ -282,9 +292,9 @@ export default function EmailSecurityInventory() {
       activeUserMailboxes.length > 0
         ? Math.round((duoEnrolled / activeUserMailboxes.length) * 100)
         : 0;
-    const signetPct =
+    const cynetPct =
       activeUserMailboxes.length > 0
-        ? Math.round((signetProtected / activeUserMailboxes.length) * 100)
+        ? Math.round((cynetProtected / activeUserMailboxes.length) * 100)
         : 0;
 
     return {
@@ -292,12 +302,12 @@ export default function EmailSecurityInventory() {
       activeUserCount: activeUserMailboxes.length,
       duoEnrolled,
       duoPct,
-      signetProtected,
-      signetPct,
+      cynetProtected,
+      cynetPct,
       vpnEnrolledCount,
       hardwareTokenCount,
       missingDuoCount,
-      missingSignetCount,
+      missingCynetCount,
       offboardedCount,
       monthlySpend,
     };
@@ -332,9 +342,9 @@ export default function EmailSecurityInventory() {
       duoLastSync: acc.duoLastSync || new Date().toISOString().split("T")[0],
       hardwareTokenType: acc.hardwareTokenType || "None",
       hardwareTokenSerial: acc.hardwareTokenSerial || "",
-      signetStatus: acc.signetStatus || "Unprotected",
-      signetPolicy: acc.signetPolicy || "",
-      signetLastCheck: acc.signetLastCheck || new Date().toISOString().split("T")[0],
+      cynetStatus: acc.cynetStatus ?? acc.signetStatus ?? "Unprotected",
+      cynetPolicy: acc.cynetPolicy ?? acc.signetPolicy ?? "",
+      cynetLastCheck: acc.cynetLastCheck ?? acc.signetLastCheck ?? new Date().toISOString().split("T")[0],
       vpnStatus: acc.vpnStatus || "Not Enrolled",
       vpnClient: acc.vpnClient || "FortiClient SSO VPN",
       vpnProfile: acc.vpnProfile || "Corporate SSO Tunnel",
@@ -395,9 +405,9 @@ export default function EmailSecurityInventory() {
         duoLastSync: formData.duoLastSync,
         hardwareTokenType: formData.hardwareTokenType,
         hardwareTokenSerial: formData.hardwareTokenSerial.trim(),
-        signetStatus: formData.signetStatus,
-        signetPolicy: formData.signetPolicy.trim(),
-        signetLastCheck: formData.signetLastCheck,
+        cynetStatus: formData.cynetStatus,
+        cynetPolicy: formData.cynetPolicy.trim(),
+        cynetLastCheck: formData.cynetLastCheck,
         vpnStatus: formData.vpnStatus,
         vpnClient: formData.vpnClient.trim() || "FortiClient SSO VPN",
         vpnProfile: formData.vpnProfile.trim(),
@@ -520,8 +530,8 @@ export default function EmailSecurityInventory() {
       "Duo Device",
       "Hardware Token Type",
       "Hardware Token Serial",
-      "Signet Security",
-      "Signet Policy",
+      "Cynet Security",
+      "Cynet Policy",
       "FortiClient VPN Status",
       "VPN Client",
       "VPN Profile",
@@ -543,8 +553,8 @@ export default function EmailSecurityInventory() {
       a.duoDevice || "",
       a.hardwareTokenType || "None",
       a.hardwareTokenSerial || "",
-      a.signetStatus,
-      a.signetPolicy || "",
+      a.cynetStatus,
+      a.cynetPolicy || "",
       a.vpnStatus || "Not Enrolled",
       a.vpnClient || "FortiClient SSO VPN",
       a.vpnProfile || "",
@@ -559,7 +569,7 @@ export default function EmailSecurityInventory() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `Mainetti_Email_Duo_Signet_VPN_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Mainetti_Email_Duo_Cynet_VPN_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -576,11 +586,11 @@ export default function EmailSecurityInventory() {
               Email &amp; Security Inventory
             </h2>
             <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-1 rounded-full">
-              Duo MFA • YubiKey • Signet • FortiClient SSO VPN
+              Duo MFA • YubiKey • Cynet • FortiClient SSO VPN
             </span>
           </div>
           <p className="text-xs sm:text-sm text-gray-500 font-bold mt-1">
-            Track corporate email mailboxes, Cisco Duo / YubiKey hardware tokens, Signet Security, and FortiClient SSO VPN enrollment.
+            Track corporate email mailboxes, Cisco Duo / YubiKey hardware tokens, Cynet Security, and FortiClient SSO VPN enrollment.
           </p>
         </div>
 
@@ -704,19 +714,19 @@ export default function EmailSecurityInventory() {
             <span
               className={cn(
                 "text-[10px] font-black px-2 py-0.5 rounded-xl",
-                metrics.signetPct === 100
+                metrics.cynetPct === 100
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-purple-50 text-purple-700"
               )}
             >
-              {metrics.signetPct}% Covered
+              {metrics.cynetPct}% Covered
             </span>
           </div>
           <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 pt-1">
-            Signet Security
+            Cynet Security
           </p>
           <p className="text-3xl font-black text-gray-900">
-            {metrics.signetProtected}{" "}
+            {metrics.cynetProtected}{" "}
             <span className="text-xs font-bold text-gray-400">/ {metrics.activeUserCount}</span>
           </p>
         </Card>
@@ -726,7 +736,7 @@ export default function EmailSecurityInventory() {
             <div
               className={cn(
                 "p-2.5 rounded-2xl",
-                metrics.missingDuoCount + metrics.missingSignetCount + metrics.offboardedCount > 0
+                metrics.missingDuoCount + metrics.missingCynetCount + metrics.offboardedCount > 0
                   ? "bg-rose-50 text-rose-600"
                   : "bg-emerald-50 text-emerald-600"
               )}
@@ -741,7 +751,7 @@ export default function EmailSecurityInventory() {
             Gap Alerts
           </p>
           <p className="text-3xl font-black text-gray-900">
-            {metrics.missingDuoCount + metrics.missingSignetCount + metrics.offboardedCount}
+            {metrics.missingDuoCount + metrics.missingCynetCount + metrics.offboardedCount}
           </p>
         </Card>
       </div>
@@ -756,7 +766,7 @@ export default function EmailSecurityInventory() {
               { id: "vpn_enrolled", label: `VPN Enrolled (${metrics.vpnEnrolledCount})` },
               { id: "hardware_tokens", label: `YubiKey / HW Tokens (${metrics.hardwareTokenCount})` },
               { id: "missing_duo", label: `Missing Duo (${metrics.missingDuoCount})` },
-              { id: "missing_signet", label: `Missing Signet (${metrics.missingSignetCount})` },
+              { id: "missing_cynet", label: `Missing Cynet (${metrics.missingCynetCount})` },
               { id: "offboarded", label: `Offboarded Waste (${metrics.offboardedCount})` },
               {
                 id: "shared",
@@ -812,7 +822,7 @@ export default function EmailSecurityInventory() {
         {loading ? (
           <div className="py-16 flex flex-col items-center justify-center text-gray-400 gap-2">
             <Loader2 size={28} className="animate-spin text-mainetti-800" />
-            <p className="text-xs font-bold">Loading email, Duo, Signet &amp; VPN accounts...</p>
+            <p className="text-xs font-bold">Loading email, Duo, Cynet &amp; VPN accounts...</p>
           </div>
         ) : filteredAccounts.length === 0 ? (
           <div className="py-16 text-center border-2 border-dashed border-gray-100 rounded-3xl space-y-3">
@@ -833,7 +843,7 @@ export default function EmailSecurityInventory() {
                   <th className="py-3.5 px-3">Employee &amp; Device</th>
                   <th className="py-3.5 px-3">Duo MFA &amp; Hardware Token</th>
                   <th className="py-3.5 px-3">FortiClient SSO VPN</th>
-                  <th className="py-3.5 px-3">Signet Security</th>
+                  <th className="py-3.5 px-3">Cynet Security</th>
                   <th className="py-3.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -935,18 +945,18 @@ export default function EmailSecurityInventory() {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black",
-                          acc.signetStatus === "Protected"
+                          acc.cynetStatus === "Protected"
                             ? "bg-purple-50 text-purple-700 border border-purple-200"
-                            : acc.signetStatus === "Pending" || acc.signetStatus === "Outdated"
+                            : acc.cynetStatus === "Pending" || acc.cynetStatus === "Outdated"
                             ? "bg-amber-50 text-amber-700 border border-amber-200"
                             : "bg-rose-50 text-rose-700 border border-rose-200"
                         )}
                       >
                         <Lock size={11} />
-                        {acc.signetStatus}
+                        {acc.cynetStatus}
                       </span>
                       <div className="text-[11px] text-gray-500 mt-1 truncate max-w-[160px]">
-                        {acc.signetPolicy || "No policy assigned"}
+                        {acc.cynetPolicy || "No policy assigned"}
                       </div>
                     </td>
 
@@ -1239,20 +1249,20 @@ export default function EmailSecurityInventory() {
             </div>
           </div>
 
-          {/* Signet Security Block */}
+          {/* Cynet Security Block */}
           <div className="p-4 bg-purple-50/50 border border-purple-200 rounded-2xl space-y-3">
             <h4 className="text-xs font-black uppercase tracking-wider text-purple-800 flex items-center gap-1.5">
               <ShieldCheck size={15} />
-              Signet Security Protection
+              Cynet Security Protection
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Signet Status
+                  Cynet Status
                 </label>
                 <select
-                  value={formData.signetStatus}
-                  onChange={(e) => setFormData({ ...formData, signetStatus: e.target.value })}
+                  value={formData.cynetStatus}
+                  onChange={(e) => setFormData({ ...formData, cynetStatus: e.target.value })}
                   className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-bold outline-none"
                 >
                   <option value="Protected">Protected</option>
@@ -1263,12 +1273,12 @@ export default function EmailSecurityInventory() {
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Signet Policy / Tier
+                  Cynet Policy / Tier
                 </label>
                 <input
                   type="text"
-                  value={formData.signetPolicy}
-                  onChange={(e) => setFormData({ ...formData, signetPolicy: e.target.value })}
+                  value={formData.cynetPolicy}
+                  onChange={(e) => setFormData({ ...formData, cynetPolicy: e.target.value })}
                   placeholder="e.g. Corporate Zero-Trust / EDR"
                   className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-medium outline-none"
                 />

@@ -187,10 +187,17 @@
       "type": "object",
       "properties": {
         "name": { "type": "string" },
+        "username": { "type": "string" },
         "email": { "type": "string" },
         "role": { "type": "string", "enum": ["Admin", "User", "Manager"] },
         "permissions": { "type": "string" },
         "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "twoFactorMethod": { "type": "string" },
+        "twoFactorSecret": { "type": "string" },
+        "twoFactorBackupCodes": { "type": "array" },
+        "twoFactorEnabledAt": { "type": "string", "format": "date-time" },
+        "passwordUpdatedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -271,7 +278,7 @@
     },
     "EmailAccount": {
       "title": "EmailAccount",
-      "description": "Corporate email identity tracked with Duo MFA and Signet security status.",
+      "description": "Corporate email identity tracked with Duo MFA and Cynet security status.",
       "type": "object",
       "properties": {
         "email": { "type": "string" },
@@ -295,9 +302,9 @@
         "duoLastSync": { "type": "string" },
         "hardwareTokenType": { "type": "string" },
         "hardwareTokenSerial": { "type": "string" },
-        "signetStatus": { "type": "string", "enum": ["Protected", "Pending", "Outdated", "Unprotected"] },
-        "signetPolicy": { "type": "string" },
-        "signetLastCheck": { "type": "string" },
+        "cynetStatus": { "type": "string", "enum": ["Protected", "Pending", "Outdated", "Unprotected"] },
+        "cynetPolicy": { "type": "string" },
+        "cynetLastCheck": { "type": "string" },
         "vpnStatus": { "type": "string", "enum": ["Enrolled", "Pending", "Revoked", "Not Enrolled"] },
         "vpnClient": { "type": "string" },
         "vpnProfile": { "type": "string" },
@@ -305,7 +312,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["email", "provider", "accountStatus", "duoStatus", "signetStatus"]
+      "required": ["email", "provider", "accountStatus", "duoStatus", "cynetStatus"]
     },
     "Accessory": {
       "title": "Accessory",
@@ -344,6 +351,61 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["accessoryId", "action", "quantity"]
+    },
+    "IspConnection": {
+      "title": "IspConnection",
+      "description": "Office/branch internet service provider connection, contract dates, technical details, and monthly billing.",
+      "type": "object",
+      "properties": {
+        "providerName": { "type": "string" },
+        "connectionLabel": { "type": "string" },
+        "sisterConcern": { "type": "string" },
+        "location": { "type": "string" },
+        "role": { "type": "string", "enum": ["Primary", "Backup / Failover", "Dedicated P2P"] },
+        "connectionType": { "type": "string" },
+        "bandwidth": { "type": "string" },
+        "publicIp": { "type": "string" },
+        "gatewayIp": { "type": "string" },
+        "circuitId": { "type": "string" },
+        "routerMac": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "contractExpiry": { "type": "string", "format": "date-time" },
+        "monthlyCost": { "type": "number" },
+        "slaTargetPercent": { "type": "number" },
+        "nocPhone": { "type": "string" },
+        "nocEmail": { "type": "string" },
+        "accountManager": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Down", "Suspended", "Disconnected"] },
+        "activeOutageId": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerName", "location", "startDate", "status"]
+    },
+    "IspDowntimeLog": {
+      "title": "IspDowntimeLog",
+      "description": "Downtime and outage incident history for an ISP connection.",
+      "type": "object",
+      "properties": {
+        "connectionId": { "type": "string" },
+        "providerName": { "type": "string" },
+        "connectionLabel": { "type": "string" },
+        "sisterConcern": { "type": "string" },
+        "location": { "type": "string" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "restoredAt": { "type": "string", "format": "date-time" },
+        "durationMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["Ongoing", "Resolved"] },
+        "cause": { "type": "string" },
+        "ispTicketNo": { "type": "string" },
+        "notes": { "type": "string" },
+        "loggedBy": { "type": "string" },
+        "restoredBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["connectionId", "providerName", "startedAt", "status"]
     }
   },
   "firestore": {
@@ -355,9 +417,11 @@
     "/asset_history/{historyId}": { "schema": "AssetHistory", "description": "Collection of asset history records." },
     "/asset_audits/{auditId}": { "schema": "AssetAudit", "description": "Collection of physical asset verification audits." },
     "/handover_slips/{slipId}": { "schema": "HandoverSlip", "description": "Collection of digitally signed employee handover receipts." },
-    "/email_accounts/{accountId}": { "schema": "EmailAccount", "description": "Collection of corporate email accounts with Duo MFA and Signet Security tracking." },
+    "/email_accounts/{accountId}": { "schema": "EmailAccount", "description": "Collection of corporate email accounts with Duo MFA and Cynet Security tracking." },
     "/accessories/{accessoryId}": { "schema": "Accessory", "description": "Collection of quantity-tracked IT & network accessories." },
     "/accessory_logs/{logId}": { "schema": "AccessoryLog", "description": "Movement logs for accessories and consumables." },
+    "/isp_connections/{connectionId}": { "schema": "IspConnection", "description": "Collection of branch ISP internet connections." },
+    "/isp_downtime_logs/{logId}": { "schema": "IspDowntimeLog", "description": "Downtime and outage history logs for ISP connections." },
     "/settings/{settingId}": { "schema": "SystemSettings", "description": "Global settings document." },
     "/locations/{locationId}": { "schema": "Location", "description": "Collection of locations." },
     "/departments/{departmentId}": { "schema": "Department", "description": "Collection of departments." },

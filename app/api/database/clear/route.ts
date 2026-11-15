@@ -20,6 +20,8 @@ const collectionsToClear = [
   "email_accounts",
   "accessories",
   "accessory_logs",
+  "isp_connections",
+  "isp_downtime_logs",
 ];
 
 const DEFAULT_SUPER_ADMIN = "ronjuahamed24@gmail.com";

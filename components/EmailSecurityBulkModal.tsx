@@ -27,7 +27,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
 
-type ImportMode = "master" | "duo_merge" | "signet_merge" | "vpn_merge";
+type ImportMode = "master" | "duo_merge" | "cynet_merge" | "vpn_merge";
 
 interface EmailSecurityBulkModalProps {
   isOpen: boolean;
@@ -82,8 +82,8 @@ export default function EmailSecurityBulkModal({
     { key: "duoDevice", label: "Duo Device / Registered Phone", required: false },
     { key: "hardwareTokenType", label: "Hardware Token (YubiKey / Cisco Duo Hardware Token)", required: false },
     { key: "hardwareTokenSerial", label: "Hardware Token Serial / Key ID", required: false },
-    { key: "signetStatus", label: "Signet Security Status (Protected / Pending / Outdated / Unprotected)", required: false },
-    { key: "signetPolicy", label: "Signet Policy / Tier", required: false },
+    { key: "cynetStatus", label: "Cynet Security Status (Protected / Pending / Outdated / Unprotected)", required: false },
+    { key: "cynetPolicy", label: "Cynet Policy / Tier", required: false },
     { key: "vpnStatus", label: "FortiClient VPN Status (Enrolled / Pending / Revoked / Not Enrolled)", required: false },
     { key: "vpnClient", label: "VPN Client (FortiClient SSO VPN)", required: false },
     { key: "vpnProfile", label: "VPN Group / Portal Profile", required: false },
@@ -99,10 +99,10 @@ export default function EmailSecurityBulkModal({
     { key: "hardwareTokenSerial", label: "Token Serial / Key ID", required: false },
   ];
 
-  const signetFields = [
+  const cynetFields = [
     { key: "email", label: "User Email *", required: true },
-    { key: "signetStatus", label: "Signet Protection Status (Protected / Pending / Unprotected)", required: true },
-    { key: "signetPolicy", label: "Signet Policy / Agent Tier", required: false },
+    { key: "cynetStatus", label: "Cynet Protection Status (Protected / Pending / Unprotected)", required: true },
+    { key: "cynetPolicy", label: "Cynet Policy / Agent Tier", required: false },
   ];
 
   const vpnFields = [
@@ -118,8 +118,8 @@ export default function EmailSecurityBulkModal({
       ? masterFields
       : mode === "duo_merge"
       ? duoFields
-      : mode === "signet_merge"
-      ? signetFields
+      : mode === "cynet_merge"
+      ? cynetFields
       : vpnFields;
 
   const autoMapHeaders = (detectedHeaders: string[], targetMode: ImportMode) => {
@@ -128,8 +128,8 @@ export default function EmailSecurityBulkModal({
         ? masterFields
         : targetMode === "duo_merge"
         ? duoFields
-        : targetMode === "signet_merge"
-        ? signetFields
+        : targetMode === "cynet_merge"
+        ? cynetFields
         : vpnFields;
     const mapping: Record<string, string> = {};
 
@@ -160,11 +160,11 @@ export default function EmailSecurityBulkModal({
       if (!mapping.hardwareTokenSerial && (clean.includes("tokenserial") || clean.includes("serial") || clean.includes("keyid"))) {
         mapping.hardwareTokenSerial = h;
       }
-      if (!mapping.signetStatus && (clean.includes("signetstatus") || clean.includes("protection") || (targetMode === "signet_merge" && clean === "status"))) {
-        mapping.signetStatus = h;
+      if (!mapping.cynetStatus && (clean.includes("cynetstatus") || clean.includes("signetstatus") || clean.includes("protection") || (targetMode === "cynet_merge" && clean === "status"))) {
+        mapping.cynetStatus = h;
       }
-      if (!mapping.signetPolicy && clean.includes("policy")) {
-        mapping.signetPolicy = h;
+      if (!mapping.cynetPolicy && clean.includes("policy")) {
+        mapping.cynetPolicy = h;
       }
       if (!mapping.vpnStatus && (clean.includes("vpnstatus") || clean.includes("forticlient") || (targetMode === "vpn_merge" && clean === "status"))) {
         mapping.vpnStatus = h;
@@ -238,7 +238,7 @@ export default function EmailSecurityBulkModal({
     return "Not Enrolled";
   };
 
-  const normalizeSignetStatus = (val: string): string => {
+  const normalizeCynetStatus = (val: string): string => {
     const v = (val || "").toLowerCase().trim();
     if (v.includes("protect") && !v.includes("un")) return "Protected";
     if (v === "active" || v === "online" || v === "secured" || v === "yes" || v === "true") return "Protected";
@@ -260,7 +260,7 @@ export default function EmailSecurityBulkModal({
     let csv = "";
     if (mode === "master") {
       csv =
-        "Email,Display Name,Account Type,Provider,License Plan,Monthly Cost,Quota GB,Account Status,Duo Status,Duo Method,Duo Device,Hardware Token Type,Token Serial,Signet Status,Signet Policy,VPN Status,VPN Client,VPN Profile,Sister Concern\n" +
+        "Email,Display Name,Account Type,Provider,License Plan,Monthly Cost,Quota GB,Account Status,Duo Status,Duo Method,Duo Device,Hardware Token Type,Token Serial,Cynet Status,Cynet Policy,VPN Status,VPN Client,VPN Profile,Sister Concern\n" +
         "karim@mainetti.com,Md. Karim Ahmed,User Mailbox,Microsoft 365,M365 Business Standard,12.50,50,Active,Enrolled,YubiKey + Duo Push,iPhone 15 Pro,YubiKey + Duo Token,YK-2489120,Protected,Corporate EDR,Enrolled,FortiClient SSO VPN,Corporate SSO Tunnel,MAINETTI PACKAGING BANGLADESH PVT LTD\n" +
         "accounts@mainetti.com,Accounts Payable,Shared Mailbox,Microsoft 365,Shared Mailbox,0,50,Active,Not Enrolled,None,,,None,,Unprotected,N/A,Not Enrolled,FortiClient SSO VPN,,MAINETTI PACKAGING BANGLADESH PVT LTD";
     } else if (mode === "duo_merge") {
@@ -268,9 +268,9 @@ export default function EmailSecurityBulkModal({
         "Email,Duo Status,Duo Method,Duo Device,Hardware Token Type,Token Serial\n" +
         "karim@mainetti.com,Enrolled,YubiKey Hardware Key,Samsung S24,YubiKey (FIDO2/OTP),YK-994012\n" +
         "nusrat@mainetti.com,Enrolled,Cisco Duo Hardware Token,,Cisco Duo Hardware Token,DUO-HT-8812";
-    } else if (mode === "signet_merge") {
+    } else if (mode === "cynet_merge") {
       csv =
-        "Email,Signet Status,Signet Policy\n" +
+        "Email,Cynet Status,Cynet Policy\n" +
         "karim@mainetti.com,Protected,Corporate Zero-Trust\n" +
         "nusrat@mainetti.com,Pending,Standard Endpoint Policy";
     } else {
@@ -381,9 +381,9 @@ export default function EmailSecurityBulkModal({
                 duoLastSync: todayIso,
                 hardwareTokenType: hardwareTokenType || "None",
                 hardwareTokenSerial: hardwareTokenSerial || "",
-                signetStatus: "Unprotected",
-                signetPolicy: "",
-                signetLastCheck: "",
+                cynetStatus: "Unprotected",
+                cynetPolicy: "",
+                cynetLastCheck: "",
                 vpnStatus: "Not Enrolled",
                 vpnClient: "FortiClient SSO VPN",
                 vpnProfile: "",
@@ -398,17 +398,17 @@ export default function EmailSecurityBulkModal({
             return;
           }
 
-          if (mode === "signet_merge") {
-            const signetStatus = normalizeSignetStatus(String(row[columnMap.signetStatus || ""] || "Protected"));
-            const signetPolicy = columnMap.signetPolicy ? String(row[columnMap.signetPolicy] || "").trim() : undefined;
+          if (mode === "cynet_merge") {
+            const cynetStatus = normalizeCynetStatus(String(row[columnMap.cynetStatus || ""] || "Protected"));
+            const cynetPolicy = columnMap.cynetPolicy ? String(row[columnMap.cynetPolicy] || "").trim() : undefined;
 
             if (existing) {
               const payload: Record<string, any> = {
-                signetStatus,
-                signetLastCheck: todayIso,
+                cynetStatus,
+                cynetLastCheck: todayIso,
                 updatedAt: serverTimestamp(),
               };
-              if (signetPolicy !== undefined) payload.signetPolicy = signetPolicy;
+              if (cynetPolicy !== undefined) payload.cynetPolicy = cynetPolicy;
               batch.update(doc(db, "email_accounts", existing.id), payload);
               updated++;
               opsInBatch++;
@@ -436,13 +436,13 @@ export default function EmailSecurityBulkModal({
                 duoLastSync: "",
                 hardwareTokenType: "None",
                 hardwareTokenSerial: "",
-                signetStatus,
-                signetPolicy: signetPolicy || "Corporate Standard",
-                signetLastCheck: todayIso,
+                cynetStatus,
+                cynetPolicy: cynetPolicy || "Corporate Standard",
+                cynetLastCheck: todayIso,
                 vpnStatus: "Not Enrolled",
                 vpnClient: "FortiClient SSO VPN",
                 vpnProfile: "",
-                notes: "Created via Signet Security Merge",
+                notes: "Created via Cynet Security Merge",
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
                 importedBy: user?.email || "Admin",
@@ -495,9 +495,9 @@ export default function EmailSecurityBulkModal({
                 duoLastSync: "",
                 hardwareTokenType: hardwareTokenType || "None",
                 hardwareTokenSerial: hardwareTokenSerial || "",
-                signetStatus: "Unprotected",
-                signetPolicy: "",
-                signetLastCheck: "",
+                cynetStatus: "Unprotected",
+                cynetPolicy: "",
+                cynetLastCheck: "",
                 vpnStatus,
                 vpnClient: "FortiClient SSO VPN",
                 vpnProfile: vpnProfile || "Corporate SSO Tunnel",
@@ -565,14 +565,15 @@ export default function EmailSecurityBulkModal({
               (columnMap.hardwareTokenSerial && String(row[columnMap.hardwareTokenSerial] || "").trim()) ||
               existing?.hardwareTokenSerial ||
               "",
-            signetStatus: columnMap.signetStatus
-              ? normalizeSignetStatus(String(row[columnMap.signetStatus] || ""))
-              : existing?.signetStatus || "Unprotected",
-            signetPolicy:
-              (columnMap.signetPolicy && String(row[columnMap.signetPolicy] || "").trim()) ||
+            cynetStatus: columnMap.cynetStatus
+              ? normalizeCynetStatus(String(row[columnMap.cynetStatus] || ""))
+              : existing?.cynetStatus || existing?.signetStatus || "Unprotected",
+            cynetPolicy:
+              (columnMap.cynetPolicy && String(row[columnMap.cynetPolicy] || "").trim()) ||
+              existing?.cynetPolicy ||
               existing?.signetPolicy ||
               "",
-            signetLastCheck: todayIso,
+            cynetLastCheck: todayIso,
             vpnStatus: columnMap.vpnStatus
               ? normalizeVpnStatus(String(row[columnMap.vpnStatus] || ""))
               : existing?.vpnStatus || "Not Enrolled",
@@ -637,10 +638,10 @@ export default function EmailSecurityBulkModal({
             </div>
             <div>
               <h3 className="text-lg font-black text-gray-900 tracking-tight">
-                Email, Duo, Signet &amp; FortiClient VPN Importer
+                Email, Duo, Cynet &amp; FortiClient VPN Importer
               </h3>
               <p className="text-xs text-gray-500 font-medium">
-                Bulk-import accounts or merge Duo, YubiKey, Signet &amp; FortiClient SSO VPN CSVs by email
+                Bulk-import accounts or merge Duo, YubiKey, Cynet &amp; FortiClient SSO VPN CSVs by email
               </p>
             </div>
           </div>
@@ -690,16 +691,16 @@ export default function EmailSecurityBulkModal({
               </button>
               <button
                 type="button"
-                onClick={() => setMode("signet_merge")}
+                onClick={() => setMode("cynet_merge")}
                 className={cn(
                   "py-2.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
-                  mode === "signet_merge"
+                  mode === "cynet_merge"
                     ? "bg-white text-purple-700 shadow-sm"
                     : "text-gray-600 hover:text-gray-900"
                 )}
               >
                 <ShieldCheck size={14} />
-                <span>Merge Signet</span>
+                <span>Merge Cynet</span>
               </button>
               <button
                 type="button"
@@ -764,8 +765,8 @@ export default function EmailSecurityBulkModal({
                       ? "Email Inventory"
                       : mode === "duo_merge"
                       ? "Duo / YubiKey Export"
-                      : mode === "signet_merge"
-                      ? "Signet User Export"
+                      : mode === "cynet_merge"
+                      ? "Cynet User Export"
                       : "FortiClient SSO VPN Export"}
                     )
                   </p>
@@ -887,7 +888,7 @@ export default function EmailSecurityBulkModal({
                     <th className="p-2.5 font-bold text-gray-600">#</th>
                     <th className="p-2.5 font-bold text-gray-600">Email</th>
                     <th className="p-2.5 font-bold text-gray-600">Duo / Token</th>
-                    <th className="p-2.5 font-bold text-gray-600">Signet</th>
+                    <th className="p-2.5 font-bold text-gray-600">Cynet</th>
                     <th className="p-2.5 font-bold text-gray-600">FortiClient VPN</th>
                   </tr>
                 </thead>
@@ -905,7 +906,7 @@ export default function EmailSecurityBulkModal({
                           : ""}
                       </td>
                       <td className="p-2.5 text-gray-700">
-                        {columnMap.signetStatus ? normalizeSignetStatus(String(r[columnMap.signetStatus] || "")) : "Preserve"}
+                        {columnMap.cynetStatus ? normalizeCynetStatus(String(r[columnMap.cynetStatus] || "")) : "Preserve"}
                       </td>
                       <td className="p-2.5 text-gray-700">
                         {columnMap.vpnStatus ? normalizeVpnStatus(String(r[columnMap.vpnStatus] || "")) : "Preserve"}

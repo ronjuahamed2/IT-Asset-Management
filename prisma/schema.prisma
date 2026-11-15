@@ -330,7 +330,7 @@ model HandoverSlip {
   @@map("handover_slips")
 }
 
-// 17. Email, Duo MFA & Signet Security Account Inventory
+// 17. Email, Duo MFA & Cynet Security Account Inventory
 model EmailAccount {
   id               String         @id @default(uuid())
   email            String         @unique
@@ -347,9 +347,9 @@ model EmailAccount {
   duoLastSync         DateTime?
   hardwareTokenType   String?        @default("None") // None, YubiKey, Cisco Duo Hardware Token, Both
   hardwareTokenSerial String?
-  signetStatus        String         @default("Unprotected") // Protected, Pending, Outdated, Unprotected
-  signetPolicy        String?
-  signetLastCheck     DateTime?
+  cynetStatus         String         @default("Unprotected") // Protected, Pending, Outdated, Unprotected
+  cynetPolicy         String?
+  cynetLastCheck      DateTime?
   vpnStatus           String         @default("Not Enrolled") // Enrolled, Pending, Revoked, Not Enrolled
   vpnClient           String?        @default("FortiClient SSO VPN")
   vpnProfile          String?

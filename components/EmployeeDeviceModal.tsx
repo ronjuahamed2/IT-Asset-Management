@@ -611,12 +611,12 @@ export default function EmployeeDeviceModal({
                     </span>
                     <span className={cn(
                       "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border",
-                      employeeEmailProfile.signetStatus === "Protected"
+                      (employeeEmailProfile.cynetStatus ?? employeeEmailProfile.signetStatus) === "Protected"
                         ? "bg-purple-50 text-purple-700 border-purple-200"
                         : "bg-amber-50 text-amber-700 border-amber-200"
                     )}>
                       <ShieldCheck size={11} />
-                      Signet: {employeeEmailProfile.signetStatus}
+                      Cynet: {employeeEmailProfile.cynetStatus ?? employeeEmailProfile.signetStatus}
                     </span>
                     <span className={cn(
                       "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border",

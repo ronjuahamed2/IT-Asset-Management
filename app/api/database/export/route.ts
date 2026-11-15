@@ -24,6 +24,8 @@ const collectionsToExport = [
   "email_accounts",
   "accessories",
   "accessory_logs",
+  "isp_connections",
+  "isp_downtime_logs",
   "settings"
 ];
 

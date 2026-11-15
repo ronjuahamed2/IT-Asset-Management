@@ -27,6 +27,7 @@ import {
   MailCheck,
   Boxes,
   Pencil,
+  Wifi,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -62,6 +63,7 @@ const navGroups = [
       { icon: Building2, label: "Vendors", href: "/vendors" },
       { icon: Layers, label: "Departments", href: "/departments" },
       { icon: MapPin, label: "Locations", href: "/locations" },
+      { icon: Wifi, label: "Internet & ISP", href: "/internet" },
     ],
   },
   {
@@ -124,7 +126,7 @@ export default function Sidebar({
             ? "bg-slate-950 border-slate-800/80 text-slate-200"
             : theme === "burgundy"
             ? "bg-gradient-to-b from-[#450719] via-[#5c0b22] to-[#3a0514] border-rose-950/70 text-rose-50"
-            : "bg-white border-gray-100 text-gray-800",
+            : "bg-white dark:bg-slate-900 border-gray-100 dark:border-slate-800 text-gray-800 dark:text-slate-100",
           // Mobile Off-canvas Drawer styles:
           "fixed top-0 bottom-0 left-0 w-72 shadow-2xl lg:shadow-none",
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
@@ -148,19 +150,19 @@ export default function Sidebar({
                 <div className="flex flex-col min-w-0">
                   <span
                     className={cn(
-                      "text-base font-extrabold tracking-tight truncate leading-tight",
-                      isDarkSidebar ? "text-white" : "text-gray-900"
+                      "text-base font-bold tracking-tight truncate leading-tight",
+                      isDarkSidebar ? "text-white" : "text-gray-900 dark:text-white"
                     )}
                   >
                     {settings.companyName || "Mainetti IT"}
                   </span>
                   <span
                     className={cn(
-                      "text-[10px] font-bold uppercase tracking-wider truncate",
-                      isDarkSidebar ? "text-rose-300" : "text-[#8b152d]"
+                      "text-[9.5px] font-medium lowercase tracking-[0.04em] truncate leading-tight mt-0.5",
+                      isDarkSidebar ? "text-rose-200/80" : "text-[#8b152d]/80 dark:text-rose-300/80"
                     )}
                   >
-                    {settings.portalSubtitle || "IT Portal"}
+                    {settings.portalSubtitle || "it portal"}
                   </span>
                 </div>
               )}
@@ -245,6 +247,7 @@ export default function Sidebar({
                   <div key={item.href} className="relative group">
                     <Link
                       href={item.href}
+                      prefetch={false}
                       onClick={onCloseMobile}
                       className={cn(
                         "flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-mainetti-500",
@@ -254,7 +257,7 @@ export default function Sidebar({
                             : "bg-mainetti-800 text-white shadow-sm shadow-mainetti-900/20 font-bold"
                           : isDarkSidebar
                           ? "text-white/75 hover:bg-white/10 hover:text-white font-medium"
-                          : "text-gray-600 hover:bg-mainetti-50/70 hover:text-mainetti-950 font-semibold",
+                          : "text-gray-600 dark:text-slate-300 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white font-semibold",
                         isCollapsed && "lg:justify-center lg:px-2"
                       )}
                     >

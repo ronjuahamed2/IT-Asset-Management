@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono, Noto_Sans_Bengali } from "next/font/google";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import LoadingBar from "@/components/LoadingBar";
@@ -9,6 +9,8 @@ import LoginScreen from "@/components/LoginScreen";
 import BrandLogo from "@/components/BrandLogo";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { ToastProvider } from "@/context/ToastContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import "./globals.css";
 import { usePathname } from "next/navigation";
@@ -24,6 +26,12 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-mono",
+});
+
+const notoBengali = Noto_Sans_Bengali({
+  subsets: ["bengali"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-bengali",
 });
 
 function AppContent({ children }: { children: React.ReactNode }) {
@@ -92,7 +100,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   // 4. Authorized User -> Render Full Dashboard Application
   return (
-    <>
+    <div className="flex w-full h-screen overflow-hidden">
       <Sidebar 
         isCollapsed={isCollapsed} 
         onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
@@ -100,13 +108,13 @@ function AppContent({ children }: { children: React.ReactNode }) {
         onCloseMobile={() => setIsMobileOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 transition-colors">
         <Header onToggleSidebar={() => setIsMobileOpen((prev) => !prev)} />
-        <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8 text-slate-900 dark:text-slate-100">
           {children}
         </main>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -116,23 +124,31 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${notoBengali.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <title>Mainetti IT - Asset & Service Management Portal</title>
         <link rel="icon" href="/assets/aistudio/download_98cde22c.jpg" />
         <meta name="description" content="Mainetti IT comprehensive enterprise asset management, hardware tracking, software licensing, and ticketing service desk." />
       </head>
-      <body className="font-sans antialiased bg-slate-50 text-slate-900 flex h-screen overflow-hidden" suppressHydrationWarning>
-        <AuthProvider>
-          <SettingsProvider>
-            <ErrorBoundary>
-              <Suspense fallback={null}>
-                <LoadingBar />
-              </Suspense>
-              <AppContent>{children}</AppContent>
-            </ErrorBoundary>
-          </SettingsProvider>
-        </AuthProvider>
+      <body className="font-sans antialiased bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors" suppressHydrationWarning>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <SettingsProvider>
+                <ErrorBoundary>
+                  <Suspense fallback={null}>
+                    <LoadingBar />
+                  </Suspense>
+                  <AppContent>{children}</AppContent>
+                </ErrorBoundary>
+              </SettingsProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
