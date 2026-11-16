@@ -169,6 +169,7 @@ model Asset {
   purchaseCost     Float?         @default(0.0)
   depreciationLife Int?           @default(5)
   notes            String?        @db.NVarChar(Max)
+  hostName         String?
   ipAddress        String?
   macAddress       String?
   rackPort         String?

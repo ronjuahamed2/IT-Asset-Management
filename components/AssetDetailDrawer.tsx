@@ -51,6 +51,7 @@ export interface DrawerAsset {
   purchaseCost: number;
   vendor: string;
   depreciationLife: number;
+  hostName?: string;
   ipAddress?: string;
   macAddress?: string;
   rackPort?: string;
@@ -352,8 +353,31 @@ export default function AssetDetailDrawer({
                 Network & Port Specification
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white border border-slate-200/70 rounded-xl p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Host Name</p>
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white truncate">
+                    {asset.hostName || "Not Assigned"}
+                  </span>
+                  {asset.hostName && (
+                    <button
+                      type="button"
+                      onClick={() => copyValue("host", asset.hostName)}
+                      className="text-slate-400 hover:text-mainetti-800 cursor-pointer shrink-0"
+                      title="Copy Host Name"
+                    >
+                      {copiedKey === "host" ? (
+                        <Check size={13} className="text-emerald-600" />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
                 <p className="text-[11px] font-medium text-slate-500">IP Address</p>
                 <div className="flex items-center justify-between gap-2 mt-1">
                   <span className="text-xs font-mono font-bold text-slate-900 tabular-nums truncate">

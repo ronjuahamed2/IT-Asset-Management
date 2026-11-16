@@ -65,6 +65,7 @@ export default function BulkImportModal({
     { key: "purchaseDate", label: "Purchase Date (YYYY-MM-DD)", required: false },
     { key: "warrantyExpiry", label: "Warranty Expiry (YYYY-MM-DD)", required: false },
     { key: "vendor", label: "Vendor / Supplier", required: false },
+    { key: "hostName", label: "Host Name / Computer Name", required: false },
     { key: "ipAddress", label: "IP Address", required: false },
     { key: "macAddress", label: "MAC Address", required: false },
     { key: "rackPort", label: "Rack / Uplink Port", required: false },
@@ -106,6 +107,7 @@ export default function BulkImportModal({
         if (cleanHeader.includes("company") || cleanHeader.includes("sister")) mapping["sisterConcern"] = header;
         if (cleanHeader.includes("cost") || cleanHeader.includes("price")) mapping["purchaseCost"] = header;
         if (cleanHeader.includes("empid") || cleanHeader.includes("staffid")) mapping["employeeId"] = header;
+        if (cleanHeader === "hostname" || cleanHeader === "host" || cleanHeader.includes("computername") || cleanHeader.includes("pcname")) mapping["hostName"] = header;
         if (cleanHeader === "ip" || cleanHeader.includes("ipaddress")) mapping["ipAddress"] = header;
         if (cleanHeader === "mac" || cleanHeader.includes("macaddress")) mapping["macAddress"] = header;
         if (cleanHeader.includes("rack") || cleanHeader.includes("port")) mapping["rackPort"] = header;
@@ -160,9 +162,9 @@ export default function BulkImportModal({
   const downloadSampleTemplate = () => {
     let csvContent = "";
     if (importType === "assets") {
-      csvContent = "Asset Name,Serial Number,Category,Sister Concern,Location,Status,IP Address,MAC Address,Rack Port,Purchase Cost,Purchase Date,Warranty Expiry,Vendor,Notes\n" +
-        "ThinkPad T14s,PF3X9021,Laptop,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,Purchased,,74:AC:B9:11:22:33,,125000,2024-01-15,2027-01-15,Lenovo BD,\n" +
-        "Cisco Catalyst 2960X,FOC2112X0A,Network Equipment,MAINETTI PACKAGING BANGLADESH PVT LTD,Server Room,Deployed,192.168.10.2,00:1B:44:11:3A:B7,Rack 1 • Gi0/24,185000,2024-02-10,2027-02-10,Cisco Partner,Core Distribution Switch";
+      csvContent = "Asset Name,Serial Number,Category,Sister Concern,Location,Status,Host Name,IP Address,MAC Address,Rack Port,Purchase Cost,Purchase Date,Warranty Expiry,Vendor,Notes\n" +
+        "ThinkPad T14s,PF3X9021,Laptop,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,Purchased,MNT-BD-LTP042,,74:AC:B9:11:22:33,,125000,2024-01-15,2027-01-15,Lenovo BD,\n" +
+        "Cisco Catalyst 2960X,FOC2112X0A,Network Equipment,MAINETTI PACKAGING BANGLADESH PVT LTD,Server Room,Deployed,MNT-CORE-SW01,192.168.10.2,00:1B:44:11:3A:B7,Rack 1 • Gi0/24,185000,2024-02-10,2027-02-10,Cisco Partner,Core Distribution Switch";
     } else {
       csvContent = "Full Name,Email,Employee ID,Department,Designation,Sister Concern,Location,Phone,Status\n" +
         "Md. Karim Ahmed,karim@mainetti.com,MBD-1045,IT Systems,System Admin,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,+8801700000000,Active\n" +
@@ -220,6 +222,7 @@ export default function BulkImportModal({
               purchaseDate: row[columnMap["purchaseDate"] || ""] || new Date().toISOString().split("T")[0],
               warrantyExpiry: row[columnMap["warrantyExpiry"] || ""] || "",
               vendor: row[columnMap["vendor"] || ""] || "Local Supplier",
+              hostName: String(row[columnMap["hostName"] || ""] || "").trim(),
               ipAddress: String(row[columnMap["ipAddress"] || ""] || "").trim(),
               macAddress: String(row[columnMap["macAddress"] || ""] || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12).match(/.{1,2}/g)?.join(":") || "",
               rackPort: String(row[columnMap["rackPort"] || ""] || "").trim(),

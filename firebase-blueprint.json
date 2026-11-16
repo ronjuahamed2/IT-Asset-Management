@@ -17,6 +17,7 @@
         "depreciationLife": { "type": "integer" },
         "employeeId": { "type": "string" },
         "sisterConcern": { "type": "string" },
+        "hostName": { "type": "string" },
         "ipAddress": { "type": "string" },
         "macAddress": { "type": "string" },
         "rackPort": { "type": "string" },

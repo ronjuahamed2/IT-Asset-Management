@@ -159,6 +159,7 @@ export default function GoogleSheetsSyncPage() {
           data.status || "",
           data.location || "",
           data.employee?.name || data.assignedEmployeeName || "Unassigned",
+          data.hostName || "",
           data.ipAddress || "",
           data.macAddress || "",
           data.rackPort || "",
@@ -300,7 +301,7 @@ export default function GoogleSheetsSyncPage() {
         if (!token) {
           downloadCsv(
             `${brandSlug}_Master_Assets.csv`,
-            ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation Life", "Notes"],
+            ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "Host Name", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation Life", "Notes"],
             assetRows
           );
           setSuccessMessage("Downloaded IT Master CSV. (Sign in with Google to create all 8 tabs directly in Google Drive).");
@@ -312,7 +313,7 @@ export default function GoogleSheetsSyncPage() {
           [
             {
               title: "IT Assets",
-              headers: ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
+              headers: ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "Host Name", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
               rows: assetRows,
             },
             {
@@ -371,7 +372,7 @@ export default function GoogleSheetsSyncPage() {
       } else {
         downloadCsv(
           `${brandSlug}_Master_Export_${new Date().toISOString().split("T")[0]}.csv`,
-          ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
+          ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "Host Name", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Depreciation (Years)", "Notes"],
           assetRows
         );
         setSuccessMessage("Exported IT Assets CSV! Ready to open in Google Sheets.");
@@ -403,7 +404,7 @@ export default function GoogleSheetsSyncPage() {
       if (type === "assets") {
         sheetName = `${brandName} Hardware Assets`;
         tabTitle = "IT Assets";
-        headers = ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Notes"];
+        headers = ["Asset Name", "Serial Number", "Category", "Sister Concern", "Status", "Location", "Assigned Employee", "Host Name", "IP Address", "MAC Address", "Rack / Uplink Port", "Vendor", "Purchase Cost", "Purchase Date", "Warranty Expiry", "Notes"];
         rows = snap.docs.map((d) => {
           const data = d.data();
           return [
@@ -414,6 +415,7 @@ export default function GoogleSheetsSyncPage() {
             data.status || "",
             data.location || "",
             data.employee?.name || data.assignedEmployeeName || "Unassigned",
+            data.hostName || "",
             data.ipAddress || "",
             data.macAddress || "",
             data.rackPort || "",

@@ -70,6 +70,8 @@ interface Asset {
   warrantyExpiry?: string;
   purchaseCost?: number;
   vendor?: string;
+  hostName?: string;
+  ipAddress?: string;
 }
 
 interface Employee {
@@ -216,6 +218,7 @@ export default function EmployeeDeviceModal({
         return (
           asset.name.toLowerCase().includes(q) ||
           asset.serialNumber.toLowerCase().includes(q) ||
+          asset.hostName?.toLowerCase().includes(q) ||
           asset.category.toLowerCase().includes(q)
         );
       }
@@ -1015,7 +1018,7 @@ export default function EmployeeDeviceModal({
                       <option value="">-- Choose available equipment ({availableDevices.length} available) --</option>
                       {availableDevices.map(a => (
                         <option key={a.id} value={a.id}>
-                          {a.name} ({a.serialNumber}) • {a.category} [{a.sisterConcern || defaultCompany}]
+                          {a.name} ({a.serialNumber}{a.hostName ? ` · ${a.hostName}` : ""}) • {a.category} [{a.sisterConcern || defaultCompany}]
                         </option>
                       ))}
                     </select>
@@ -1082,6 +1085,11 @@ export default function EmployeeDeviceModal({
                               <span className="font-mono font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 text-[11px] shrink-0">
                                 SN: {device.serialNumber}
                               </span>
+                              {device.hostName && (
+                                <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px] shrink-0">
+                                  Host: {device.hostName}
+                                </span>
+                              )}
                               <span className="bg-gray-50 px-2 py-0.5 rounded text-gray-700 font-bold shrink-0">
                                 {device.category}
                               </span>

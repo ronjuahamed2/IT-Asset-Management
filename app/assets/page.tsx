@@ -72,6 +72,7 @@ interface Asset {
   purchaseCost: number;
   vendor: string;
   depreciationLife: number;
+  hostName?: string;
   ipAddress?: string;
   macAddress?: string;
   rackPort?: string;
@@ -301,6 +302,7 @@ function AssetListContent() {
       assetCompany.toLowerCase().includes(queryStr) ||
       asset.location?.toLowerCase().includes(queryStr) ||
       asset.category?.toLowerCase().includes(queryStr) ||
+      asset.hostName?.toLowerCase().includes(queryStr) ||
       asset.ipAddress?.toLowerCase().includes(queryStr) ||
       asset.macAddress?.toLowerCase().includes(queryStr) ||
       asset.rackPort?.toLowerCase().includes(queryStr) ||
@@ -406,6 +408,7 @@ function AssetListContent() {
                   <div class="sn">${asset.assetTag ? `${asset.assetTag} · ` : ""}S/N: ${asset.serialNumber || "N/A"}</div>
                   <div class="line">Cat: ${asset.category || "-"}</div>
                   <div class="line">Loc: ${asset.location || "-"}</div>
+                  ${asset.hostName ? `<div class="line">Host: ${asset.hostName}</div>` : ""}
                   ${asset.ipAddress ? `<div class="line">IP: ${asset.ipAddress}</div>` : ""}
                 </div>
                 <img class="qr" src="${qrUrl}" alt="QR" />
@@ -481,6 +484,7 @@ function AssetListContent() {
       "Status",
       "Location",
       "Assigned Employee",
+      "Host Name",
       "IP Address",
       "MAC Address",
       "Rack / Uplink Port",
@@ -499,6 +503,7 @@ function AssetListContent() {
       a.status || "",
       a.location || "",
       a.employee?.name || "In Stock / Unassigned",
+      a.hostName || "",
       a.ipAddress || "",
       a.macAddress || "",
       a.rackPort || "",
@@ -1020,8 +1025,13 @@ function AssetListContent() {
                     </span>
                   </div>
 
-                  {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
+                  {(asset.hostName || asset.ipAddress || asset.macAddress || asset.rackPort) && (
                     <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                      {asset.hostName && (
+                        <span className="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded font-semibold">
+                          Host: {asset.hostName}
+                        </span>
+                      )}
                       {asset.ipAddress && (
                         <span className="px-2 py-0.5 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-900 rounded font-semibold">
                           IP: {asset.ipAddress}
@@ -1153,8 +1163,13 @@ function AssetListContent() {
                                 )}
                                 <span>{asset.serialNumber}</span>
                               </p>
-                              {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
+                              {(asset.hostName || asset.ipAddress || asset.macAddress || asset.rackPort) && (
                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {asset.hostName && (
+                                    <span className="px-1.5 py-0.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded text-[10px] font-mono font-bold">
+                                      Host: {asset.hostName}
+                                    </span>
+                                  )}
                                   {asset.ipAddress && (
                                     <span className="px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-900 rounded text-[10px] font-mono font-bold tabular-nums">
                                       IP: {asset.ipAddress}

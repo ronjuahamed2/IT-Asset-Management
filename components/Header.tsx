@@ -421,6 +421,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       .filter(a =>
         a.name?.toLowerCase().includes(q) ||
         a.serialNumber?.toLowerCase().includes(q) ||
+        a.hostName?.toLowerCase().includes(q) ||
         a.category?.toLowerCase().includes(q) ||
         a.ipAddress?.toLowerCase().includes(q) ||
         a.macAddress?.toLowerCase().includes(q) ||
@@ -430,6 +431,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       .slice(0, 5)
       .forEach(a => {
         const netParts = [
+          a.hostName ? `Host: ${a.hostName}` : "",
           a.ipAddress ? `IP: ${a.ipAddress}` : "",
           a.macAddress ? `MAC: ${a.macAddress}` : "",
           a.rackPort ? a.rackPort : "",
@@ -439,7 +441,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           kind: "Asset",
           title: a.name,
           subtitle: `SN: ${a.serialNumber} · ${a.status}${netParts.length ? ` · ${netParts.join(" · ")}` : ""}`,
-          href: `/assets?search=${encodeURIComponent(a.serialNumber || a.name)}`
+          href: `/assets?search=${encodeURIComponent(a.hostName || a.serialNumber || a.name)}`
         });
       });
 
@@ -561,7 +563,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         id: `asset-${a.id}`,
         kind: "Asset",
         title: a.name,
-        subtitle: `SN: ${a.serialNumber || "N/A"} · ${a.status}${a.ipAddress ? ` · ${a.ipAddress}` : ""}`,
+        subtitle: `SN: ${a.serialNumber || "N/A"}${a.hostName ? ` · Host: ${a.hostName}` : ""} · ${a.status}${a.ipAddress ? ` · ${a.ipAddress}` : ""}`,
         href: `/assets?search=${encodeURIComponent(a.serialNumber || a.name)}`,
       })
     );

@@ -51,6 +51,7 @@ interface Asset {
   warrantyExpiry?: string;
   purchaseCost?: number;
   vendor?: string;
+  hostName?: string;
   ipAddress?: string;
   macAddress?: string;
   rackPort?: string;
@@ -221,6 +222,7 @@ export default function Reporting() {
         "Status",
         "Location",
         "Assigned Employee",
+        "Host Name",
         "IP Address",
         "MAC Address",
         "Rack / Uplink Port",
@@ -238,6 +240,7 @@ export default function Reporting() {
         `"${a.status || ""}"`,
         `"${(a.location || "").replace(/"/g, '""')}"`,
         `"${(a.employee?.name || "Unassigned").replace(/"/g, '""')}"`,
+        `"${(a.hostName || "").replace(/"/g, '""')}"`,
         `"${(a.ipAddress || "").replace(/"/g, '""')}"`,
         `"${(a.macAddress || "").replace(/"/g, '""')}"`,
         `"${(a.rackPort || "").replace(/"/g, '""')}"`,

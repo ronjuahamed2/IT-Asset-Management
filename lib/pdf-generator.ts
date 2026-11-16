@@ -4,6 +4,7 @@ import autoTable from "jspdf-autotable";
 export interface PdfAssetItem {
   name: string;
   assetTag?: string;
+  hostName?: string;
   serialNumber?: string;
   category?: string;
   status?: string;
@@ -168,7 +169,9 @@ export function generateHandoverSlipPdf(params: {
     assignedDevices.length > 0
       ? assignedDevices.map((d, i) => [
           String(i + 1),
-          d.assetTag ? `${safeText(d.name)}\nTag: ${d.assetTag}` : safeText(d.name),
+          [safeText(d.name), d.assetTag ? `Tag: ${d.assetTag}` : "", d.hostName ? `Host: ${d.hostName}` : ""]
+            .filter(Boolean)
+            .join("\n"),
           safeText(d.serialNumber, "N/A"),
           safeText(d.category, "-"),
           safeText(d.status, "-"),
@@ -360,7 +363,9 @@ export function generateClearanceCertificatePdf(params: {
     assignedDevices.length > 0
       ? assignedDevices.map((d, i) => [
           String(i + 1),
-          d.assetTag ? `${safeText(d.name)}\nTag: ${d.assetTag}` : safeText(d.name),
+          [safeText(d.name), d.assetTag ? `Tag: ${d.assetTag}` : "", d.hostName ? `Host: ${d.hostName}` : ""]
+            .filter(Boolean)
+            .join("\n"),
           safeText(d.serialNumber, "N/A"),
           safeText(d.category, "-"),
           "[ ] Returned   [ ] Damaged/Missing",

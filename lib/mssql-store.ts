@@ -208,7 +208,7 @@ const KNOWN_COLUMNS: Record<string, Set<string>> = {
   assets: new Set([
     "id", "name", "serialNumber", "category", "status", "location", "sisterConcern",
     "vendor", "vendorName", "purchaseDate", "warrantyExpiry", "purchaseCost",
-    "depreciationLife", "notes", "ipAddress", "macAddress", "rackPort",
+    "depreciationLife", "notes", "hostName", "ipAddress", "macAddress", "rackPort",
     "assignedAt", "lastAuditedAt", "auditedBy", "auditCondition", "auditNotes",
     "sisterConcernId", "vendorId", "employeeId", "createdAt", "updatedAt",
   ]),

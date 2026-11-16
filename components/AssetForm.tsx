@@ -155,6 +155,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         warrantyExpiry: (data.warrantyExpiry as string) || new Date(Date.now() + 365*24*3600*1000).toISOString().split('T')[0],
         vendor: (data.vendor as string)?.trim() || "Mainetti IT Sourcing",
         depreciationLife: parseInt(data.depreciationLife as string) || 5,
+        hostName: (data.hostName as string)?.trim() || "",
         ipAddress: (data.ipAddress as string)?.trim() || "",
         macAddress: trimmedMac,
         rackPort: (data.rackPort as string)?.trim() || "",
@@ -447,12 +448,21 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
               <Network size={14} className="text-sky-700" />
-              Network &amp; Infrastructure Specs (Cisco / UniFi / Switch / Server)
+              Network &amp; Infrastructure Specs (Host Name / IP / MAC / Switch Port)
             </span>
-            <span className="text-[10px] text-gray-500 font-bold">Optional for laptops</span>
+            <span className="text-[10px] text-gray-500 font-bold">Optional for peripherals</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">Host Name / Computer Name</label>
+              <input
+                name="hostName"
+                defaultValue={initialData?.hostName || ""}
+                placeholder="e.g. MNT-BD-LTP042"
+                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
             <div>
               <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">IP Address / Mgmt IP</label>
               <input

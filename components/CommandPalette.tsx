@@ -384,7 +384,7 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Type command, route (/internet), IP, serial, or action..."
+            placeholder="Type command, route (/internet), host, IP, serial, or action..."
             className="flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 outline-none border-none font-mono"
           />
           <button
