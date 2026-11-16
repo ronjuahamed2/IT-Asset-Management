@@ -21,7 +21,7 @@ import {
   writeBatch,
   doc,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";

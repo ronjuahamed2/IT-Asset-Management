@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Wrench, Calendar, Clock, Banknote, User, FileText, Monitor, AlertCircle, Building2, Loader2 } from "lucide-react";
-import { collection, addDoc, updateDoc, doc, serverTimestamp, getDoc, getDocs } from "firebase/firestore";
+import { collection, addDoc, updateDoc, doc, serverTimestamp, getDoc, getDocs } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useSettings } from "@/context/SettingsContext";

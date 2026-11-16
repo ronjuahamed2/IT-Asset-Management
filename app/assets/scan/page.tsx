@@ -32,7 +32,7 @@ import {
   Shield,
   Info
 } from "lucide-react";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, getDocs } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { useSettings } from "@/context/SettingsContext";
 import Card from "@/components/Card";

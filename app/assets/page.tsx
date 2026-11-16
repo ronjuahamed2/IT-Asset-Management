@@ -51,7 +51,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
 import { cn } from "@/lib/utils";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { DEFAULT_LOCATIONS } from "@/components/LocationManagement";

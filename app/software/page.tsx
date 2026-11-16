@@ -26,7 +26,7 @@ import LicenseForm from "@/components/LicenseForm";
 import AssignLicenseForm from "@/components/AssignLicenseForm";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { cn } from "@/lib/utils";

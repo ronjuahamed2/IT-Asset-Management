@@ -4,14 +4,26 @@ declare global {
   var prismaGlobal: PrismaClient | undefined;
 }
 
-export const prisma =
-  globalThis.prismaGlobal ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalThis.prismaGlobal = prisma;
+export function isMssqlConfigured(): boolean {
+  const url = (process.env.DATABASE_URL || "").trim().toLowerCase();
+  return url.startsWith("sqlserver://");
 }
+
+export function getPrisma(): PrismaClient {
+  if (!globalThis.prismaGlobal) {
+    globalThis.prismaGlobal = new PrismaClient({
+      log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    });
+  }
+  return globalThis.prismaGlobal;
+}
+
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getPrisma() as any;
+    const val = client[prop];
+    return typeof val === "function" ? val.bind(client) : val;
+  },
+});
 
 export default prisma;

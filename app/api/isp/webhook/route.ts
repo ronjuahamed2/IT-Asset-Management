@@ -11,21 +11,24 @@ import {
   limit,
   serverTimestamp,
 } from "firebase/firestore";
+import { isMssqlConfigured } from "@/lib/prisma";
+import {
+  mssqlQueryCollection,
+  mssqlAddDoc,
+  mssqlUpdateDoc,
+} from "@/lib/mssql-store";
 
 export const dynamic = "force-dynamic";
 
-/**
- * GET /api/isp/webhook
- * Returns webhook integration instructions for UptimeRobot / MikroTik Netwatch / Ping scripts.
- */
 export async function GET() {
   return NextResponse.json({
     endpoint: "/api/isp/webhook",
     method: "POST",
+    engine: isMssqlConfigured() ? "mssql" : "firestore",
     description:
       "Automated ISP outage & recovery webhook for MikroTik Netwatch, UptimeRobot, or monitoring scripts.",
     payloadExample: {
-      connectionId: "optional-firestore-doc-id",
+      connectionId: "optional-connection-id",
       publicIp: "103.145.22.10",
       circuitId: "MBD-HQ-0041",
       event: "down",
@@ -35,10 +38,6 @@ export async function GET() {
   });
 }
 
-/**
- * POST /api/isp/webhook
- * Body: { connectionId?: string, publicIp?: string, circuitId?: string, event: "down" | "up", cause?: string, notes?: string, ispTicketNo?: string }
- */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -55,19 +54,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized webhook secret." }, { status: 401 });
     }
 
-    // Locate ISP connection document by ID, publicIp, or circuitId
+    const useMssql = isMssqlConfigured();
     let targetConn: { id: string; data: Record<string, any> } | null = null;
-    const allSnap = await getDocs(query(collection(db, "isp_connections"), limit(250)));
 
-    for (const d of allSnap.docs) {
-      const data = d.data();
-      if (
-        (body.connectionId && d.id === body.connectionId) ||
-        (body.publicIp && String(data.publicIp || "").trim() === String(body.publicIp).trim()) ||
-        (body.circuitId && String(data.circuitId || "").trim() === String(body.circuitId).trim())
-      ) {
-        targetConn = { id: d.id, data };
-        break;
+    if (useMssql) {
+      const conns = await mssqlQueryCollection({ collection: "isp_connections", limit: 250 });
+      for (const data of conns) {
+        if (
+          (body.connectionId && data.id === body.connectionId) ||
+          (body.publicIp && String(data.publicIp || "").trim() === String(body.publicIp).trim()) ||
+          (body.circuitId && String(data.circuitId || "").trim() === String(body.circuitId).trim())
+        ) {
+          targetConn = { id: data.id, data };
+          break;
+        }
+      }
+    } else {
+      const allSnap = await getDocs(query(collection(db, "isp_connections"), limit(250)));
+      for (const d of allSnap.docs) {
+        const data = d.data();
+        if (
+          (body.connectionId && d.id === body.connectionId) ||
+          (body.publicIp && String(data.publicIp || "").trim() === String(body.publicIp).trim()) ||
+          (body.circuitId && String(data.circuitId || "").trim() === String(body.circuitId).trim())
+        ) {
+          targetConn = { id: d.id, data };
+          break;
+        }
       }
     }
 
@@ -81,7 +94,6 @@ export async function POST(req: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (event === "down") {
-      // Prevent duplicate Ongoing log if already marked Down
       if (targetConn.data.status === "Down" && targetConn.data.activeOutageId) {
         return NextResponse.json({
           success: true,
@@ -91,7 +103,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const added = await addDoc(collection(db, "isp_downtime_logs"), {
+      const logPayload = {
         connectionId: targetConn.id,
         providerName: targetConn.data.providerName || "",
         connectionLabel: targetConn.data.connectionLabel || "",
@@ -105,58 +117,108 @@ export async function POST(req: NextRequest) {
         ispTicketNo: body.ispTicketNo || "",
         notes: body.notes || "Triggered via Automated Ping Webhook",
         loggedBy: "Automated Monitor Webhook",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      };
 
-      await updateDoc(doc(db, "isp_connections", targetConn.id), {
-        status: "Down",
-        activeOutageId: added.id,
-        updatedAt: serverTimestamp(),
-      });
+      let outageId = "";
+      if (useMssql) {
+        const added = await mssqlAddDoc("isp_downtime_logs", {
+          ...logPayload,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+        outageId = added.id;
+        await mssqlUpdateDoc("isp_connections", targetConn.id, {
+          status: "Down",
+          activeOutageId: outageId,
+          updatedAt: nowIso,
+        });
+      } else {
+        const added = await addDoc(collection(db, "isp_downtime_logs"), {
+          ...logPayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        outageId = added.id;
+        await updateDoc(doc(db, "isp_connections", targetConn.id), {
+          status: "Down",
+          activeOutageId: outageId,
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       return NextResponse.json({
         success: true,
         status: "Down",
         connectionId: targetConn.id,
-        outageId: added.id,
+        outageId,
       });
     } else {
-      // Resolve ongoing outage(s)
-      const ongoingSnap = await getDocs(
-        query(
-          collection(db, "isp_downtime_logs"),
-          where("connectionId", "==", targetConn.id),
-          where("status", "==", "Ongoing"),
-          limit(5)
-        )
-      );
-
       let resolvedCount = 0;
-      for (const logDoc of ongoingSnap.docs) {
-        const logData = logDoc.data();
-        const startMs = new Date(logData.startedAt || nowIso).getTime();
-        const endMs = Date.now();
-        const durationMinutes = Math.max(1, Math.round((endMs - startMs) / 60000));
 
-        await updateDoc(doc(db, "isp_downtime_logs", logDoc.id), {
-          restoredAt: nowIso,
-          durationMinutes,
-          status: "Resolved",
-          restoredBy: "Automated Monitor Webhook",
-          notes: body.notes
-            ? `${logData.notes ? `${logData.notes} | ` : ""}${body.notes}`
-            : logData.notes || "",
+      if (useMssql) {
+        const ongoingLogs = await mssqlQueryCollection({
+          collection: "isp_downtime_logs",
+          filters: [
+            { field: "connectionId", op: "==", value: targetConn.id },
+            { field: "status", op: "==", value: "Ongoing" },
+          ],
+          limit: 5,
+        });
+
+        for (const logData of ongoingLogs) {
+          const startMs = new Date(logData.startedAt || nowIso).getTime();
+          const durationMinutes = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+          await mssqlUpdateDoc("isp_downtime_logs", logData.id, {
+            restoredAt: nowIso,
+            durationMinutes,
+            status: "Resolved",
+            restoredBy: "Automated Monitor Webhook",
+            notes: body.notes
+              ? `${logData.notes ? `${logData.notes} | ` : ""}${body.notes}`
+              : logData.notes || "",
+            updatedAt: nowIso,
+          });
+          resolvedCount++;
+        }
+
+        await mssqlUpdateDoc("isp_connections", targetConn.id, {
+          status: "Active",
+          activeOutageId: "",
+          updatedAt: nowIso,
+        });
+      } else {
+        const ongoingSnap = await getDocs(
+          query(
+            collection(db, "isp_downtime_logs"),
+            where("connectionId", "==", targetConn.id),
+            where("status", "==", "Ongoing"),
+            limit(5)
+          )
+        );
+
+        for (const logDoc of ongoingSnap.docs) {
+          const logData = logDoc.data();
+          const startMs = new Date(logData.startedAt || nowIso).getTime();
+          const durationMinutes = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+          await updateDoc(doc(db, "isp_downtime_logs", logDoc.id), {
+            restoredAt: nowIso,
+            durationMinutes,
+            status: "Resolved",
+            restoredBy: "Automated Monitor Webhook",
+            notes: body.notes
+              ? `${logData.notes ? `${logData.notes} | ` : ""}${body.notes}`
+              : logData.notes || "",
+            updatedAt: serverTimestamp(),
+          });
+          resolvedCount++;
+        }
+
+        await updateDoc(doc(db, "isp_connections", targetConn.id), {
+          status: "Active",
+          activeOutageId: "",
           updatedAt: serverTimestamp(),
         });
-        resolvedCount++;
       }
-
-      await updateDoc(doc(db, "isp_connections", targetConn.id), {
-        status: "Active",
-        activeOutageId: "",
-        updatedAt: serverTimestamp(),
-      });
 
       return NextResponse.json({
         success: true,
@@ -167,6 +229,9 @@ export async function POST(req: NextRequest) {
     }
   } catch (err: any) {
     console.error("ISP Webhook Error:", err);
-    return NextResponse.json({ error: err?.message || "Webhook processing failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: err?.message || "Webhook processing failed" },
+      { status: 500 }
+    );
   }
 }

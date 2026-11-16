@@ -33,7 +33,7 @@ import Card from "@/components/Card";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, getDocs, addDoc, serverTimestamp } from "@/lib/data-client";
 import { 
   createGoogleSpreadsheet, 
   listGoogleSpreadsheets, 

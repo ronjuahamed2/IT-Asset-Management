@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { User, Mail, Building2, Phone, Briefcase, MapPin, Calendar, Activity, Hash, Loader2, AlertCircle } from "lucide-react";
 
-import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";

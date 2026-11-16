@@ -30,7 +30,7 @@ import {
   serverTimestamp, 
   query, 
   orderBy 
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 
 export const DEFAULT_DEPARTMENTS = [

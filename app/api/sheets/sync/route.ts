@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, addDoc, serverTimestamp, query, limit } from "firebase/firestore";
+import { isMssqlConfigured } from "@/lib/prisma";
+import { mssqlQueryCollection, mssqlAddDoc } from "@/lib/mssql-store";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,7 @@ function toCsvString(headers: string[], rows: (string | number)[][]): string {
 }
 
 /**
- * GET: Export Firestore collection to CSV or JSON for Google Sheets consumption
+ * GET: Export collection to CSV or JSON for Google Sheets consumption
  */
 export async function GET(req: NextRequest) {
   try {
@@ -36,9 +38,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: `Invalid collection. Allowed: ${allowed.join(", ")}` }, { status: 400 });
     }
 
-    const q = query(collection(db, target), limit(1000));
-    const snap = await getDocs(q);
-    const items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    let items: any[] = [];
+    if (isMssqlConfigured()) {
+      items = await mssqlQueryCollection({ collection: target, limit: 1000 });
+    } else {
+      const q = query(collection(db, target), limit(1000));
+      const snap = await getDocs(q);
+      items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    }
 
     if (format === "csv") {
       let headers: string[] = [];
@@ -213,22 +220,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Invalid collection: ${targetCol}` }, { status: 400 });
     }
 
+    const useMssql = isMssqlConfigured();
     let insertedCount = 0;
     for (const item of items) {
-      // Clean and sanitize
       const cleanData: Record<string, any> = { ...item };
-      delete cleanData.id; // Let Firestore assign id
-      cleanData.createdAt = serverTimestamp();
-      cleanData.updatedAt = serverTimestamp();
+      delete cleanData.id;
       cleanData.syncSource = "Google Sheets Webhook";
 
-      await addDoc(collection(db, target), cleanData);
+      if (useMssql) {
+        const nowIso = new Date().toISOString();
+        cleanData.createdAt = nowIso;
+        cleanData.updatedAt = nowIso;
+        await mssqlAddDoc(target, cleanData);
+      } else {
+        cleanData.createdAt = serverTimestamp();
+        cleanData.updatedAt = serverTimestamp();
+        await addDoc(collection(db, target), cleanData);
+      }
       insertedCount++;
     }
 
     return NextResponse.json({
       success: true,
-      message: `Successfully synchronized ${insertedCount} records into Firebase ${target}`,
+      message: `Successfully synchronized ${insertedCount} records into ${useMssql ? "MS SQL" : "Firebase"} ${target}`,
       insertedCount,
     });
   } catch (err: any) {

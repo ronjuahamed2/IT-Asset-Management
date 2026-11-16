@@ -15,7 +15,7 @@ import {
   query,
   where,
   limit,
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { verifyTotpCode } from "@/lib/totp";
 
 export const GOOGLE_WORKSPACE_SCOPES = [

@@ -39,7 +39,7 @@ import {
   deleteDoc,
   doc,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useTheme } from "@/context/ThemeContext";

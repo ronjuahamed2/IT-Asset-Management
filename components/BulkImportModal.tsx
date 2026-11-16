@@ -16,7 +16,7 @@ import {
   Building2
 } from "lucide-react";
 import Papa from "papaparse";
-import { collection, writeBatch, doc, serverTimestamp } from "firebase/firestore";
+import { collection, writeBatch, doc, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";

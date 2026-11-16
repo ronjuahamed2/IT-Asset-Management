@@ -24,7 +24,7 @@ import {
   arrayRemove, 
   addDoc, 
   getDoc 
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";

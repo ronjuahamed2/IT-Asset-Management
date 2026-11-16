@@ -31,6 +31,7 @@ import {
   Copy,
   Check,
   Download,
+  FileText,
   Eye,
   EyeOff
 } from "lucide-react";
@@ -128,6 +129,23 @@ function SettingsContent() {
   const [disable2FAInput, setDisable2FAInput] = useState("");
   const [disabling2FA, setDisabling2FA] = useState(false);
   const [twoFactorMessage, setTwoFactorMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [dbHealth, setDbHealth] = useState<{
+    mode: "mssql" | "firestore";
+    provider: string;
+    connected: boolean;
+    counts?: Record<string, number>;
+    error?: string;
+  } | null>(null);
+  const [importingBackup, setImportingBackup] = useState(false);
+  const [importResult, setImportResult] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/database/health", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((json) => setDbHealth(json))
+      .catch(() => {});
+  }, [activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -233,6 +251,69 @@ function SettingsContent() {
     a.download = "itam-2fa-backup-codes.txt";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadIisPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch("/api/guides/iis-pdf");
+      if (!res.ok) throw new Error("Failed to download PDF");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Mainetti-Windows-Server-IIS-Tutorial.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMessage({ type: "error", text: "Could not download the Windows Server IIS PDF guide." });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleImportBackupJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportResult(null);
+    setImportingBackup(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch("/api/database/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          backup: parsed,
+          requesterEmail: user?.email || "",
+          requesterUid: user?.uid || "",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setImportResult({ type: "error", text: json?.error || "Import failed." });
+      } else {
+        const total = Object.values(json.imported || {}).reduce(
+          (sum: number, n: any) => sum + Number(n || 0),
+          0
+        );
+        setImportResult({
+          type: "success",
+          text: `Imported ${total} records into MS SQL Server successfully!${json.totalErrors ? ` (${json.totalErrors} warnings)` : ""}`,
+        });
+        fetch("/api/database/health", { cache: "no-store" })
+          .then((r) => r.json())
+          .then(setDbHealth)
+          .catch(() => {});
+      }
+    } catch (err: any) {
+      setImportResult({ type: "error", text: err?.message || "Invalid JSON backup file." });
+    } finally {
+      setImportingBackup(false);
+      e.target.value = "";
+    }
   };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
@@ -1122,25 +1203,110 @@ function SettingsContent() {
                     <Database size={24} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Database & Cloud Storage</h2>
-                    <p className="text-sm text-gray-400 font-bold">Manage your Firestore database records and system reset.</p>
+                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Database &amp; Storage Engine</h2>
+                    <p className="text-sm text-gray-400 font-bold">
+                      {dbHealth?.mode === "mssql"
+                        ? "Connected directly to local Microsoft SQL Server via Prisma ORM."
+                        : "Manage your database records, MS SQL migration, and system reset."}
+                    </p>
                   </div>
                 </div>
 
                 <div className="p-5 bg-gray-50 rounded-3xl border border-gray-100 space-y-3">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-gray-500">Firebase Firestore Database ID:</span>
+                  <div className="flex items-center justify-between text-xs font-bold gap-2">
+                    <span className="text-gray-500">Active Database Engine:</span>
                     <span className="font-mono bg-white px-2.5 py-1 rounded-lg border border-gray-200 text-gray-800">
-                      ai-studio-fc44a554-2dd7-43de-805b-673035d0cbac
+                      {dbHealth?.provider || "Checking..."}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-gray-500">Current Status:</span>
-                    <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      Clean / Ready for Production Data
-                    </span>
+                  <div className="flex items-center justify-between text-xs font-bold gap-2">
+                    <span className="text-gray-500">Connection Status:</span>
+                    {dbHealth?.connected === false ? (
+                      <span className="text-red-700 font-bold flex items-center gap-1.5 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200">
+                        <AlertCircle size={12} />
+                        {dbHealth.error || "Connection Error"}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        {dbHealth?.mode === "mssql" ? "MS SQL Connected & Ready" : "Active & Ready"}
+                      </span>
+                    )}
                   </div>
+                  {dbHealth?.counts && (
+                    <div className="pt-2 border-t border-gray-200/70 grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Assets</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.assets}</p>
+                      </div>
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Staff</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.employees}</p>
+                      </div>
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Tickets</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.tickets}</p>
+                      </div>
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Emails</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.emailAccounts}</p>
+                      </div>
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">ISPs</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.ispConnections}</p>
+                      </div>
+                      <div className="bg-white rounded-xl p-2 border border-gray-100">
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Users</p>
+                        <p className="text-sm font-black text-gray-900">{dbHealth.counts.users}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* JSON Backup Export & MS SQL Migration Importer */}
+                <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-black text-gray-900">Backup Export &amp; MS SQL Data Migration</h4>
+                      <p className="text-xs text-gray-500 font-medium mt-0.5">
+                        Export a full JSON snapshot or import your Firebase backup JSON directly into MS SQL Server tables.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href="/api/database/export"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 rounded-xl font-black text-xs transition-all"
+                      >
+                        <Download size={14} />
+                        <span>Export JSON</span>
+                      </a>
+                      {dbHealth?.mode === "mssql" && isAdmin && (
+                        <label className="inline-flex items-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-black text-xs transition-all cursor-pointer shadow-sm">
+                          <Upload size={14} />
+                          <span>{importingBackup ? "Importing..." : "Import JSON to MS SQL"}</span>
+                          <input
+                            type="file"
+                            accept=".json,application/json"
+                            disabled={importingBackup}
+                            onChange={handleImportBackupJson}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                  {importResult && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                        importResult.type === "success"
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "bg-red-50 text-red-800 border border-red-200"
+                      }`}
+                    >
+                      {importResult.type === "success" ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                      <span>{importResult.text}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Danger Zone (Admin Only) */}
@@ -1240,6 +1406,26 @@ function SettingsContent() {
                       Download JSON Backup
                     </a>
                   </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
+                  <FileText size={20} className="text-amber-300" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-black">Server Deployment Manual</p>
+                  <p className="text-xs text-gray-400 font-bold mt-1">
+                    Full Bengali &amp; English step-by-step IIS setup PDF guide.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleDownloadIisPdf}
+                    disabled={downloadingPdf}
+                    className="mt-2.5 inline-flex items-center gap-2 px-3.5 py-2 bg-mainetti-700 hover:bg-mainetti-600 disabled:opacity-60 text-white rounded-xl text-xs font-black tracking-wide transition-all cursor-pointer"
+                  >
+                    <Download size={14} />
+                    <span>{downloadingPdf ? "Preparing PDF..." : "Download IIS Guide (PDF)"}</span>
+                  </button>
                 </div>
               </div>
             </div>

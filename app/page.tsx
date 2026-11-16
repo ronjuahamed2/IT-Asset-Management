@@ -53,7 +53,7 @@ import {
   query,
   orderBy,
   limit,
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 

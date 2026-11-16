@@ -41,7 +41,7 @@ import {
   doc,
   writeBatch,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { cn } from "@/lib/utils";

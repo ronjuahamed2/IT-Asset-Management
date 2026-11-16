@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -31,8 +32,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
-import { auth } from "@/lib/firebase";
-import { signOut } from "firebase/auth";
+import { useAuth } from "@/context/AuthContext";
+import { getActiveDbMode, DbMode } from "@/lib/data-client";
 import BrandLogo from "@/components/BrandLogo";
 
 const navGroups = [
@@ -92,14 +93,20 @@ export default function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const { settings } = useSettings();
+  const { logout } = useAuth();
   const router = useRouter();
+  const [dbMode, setDbMode] = useState<DbMode>("firestore");
+
+  useEffect(() => {
+    getActiveDbMode().then(setDbMode).catch(() => {});
+  }, []);
 
   const theme = settings.sidebarTheme || "light";
   const isDarkSidebar = theme === "slate" || theme === "burgundy";
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await logout();
       router.push("/");
     } catch (error) {
       console.error("Error logging out:", error);
@@ -320,7 +327,7 @@ export default function Sidebar({
                   size={12}
                   className={isDarkSidebar ? "text-rose-300" : "text-mainetti-800"}
                 />
-                Cloud Sync
+                {dbMode === "mssql" ? "Local Database" : "Cloud Sync"}
               </span>
               <span
                 className={cn(
@@ -328,7 +335,7 @@ export default function Sidebar({
                   isDarkSidebar ? "text-emerald-300" : "text-emerald-700"
                 )}
               >
-                Firestore
+                {dbMode === "mssql" ? "MS SQL" : "Firestore"}
               </span>
             </div>
           )}

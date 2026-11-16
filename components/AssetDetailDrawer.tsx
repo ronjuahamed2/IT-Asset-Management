@@ -30,7 +30,7 @@ import {
   History,
   Wifi,
 } from "lucide-react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { useSettings } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";

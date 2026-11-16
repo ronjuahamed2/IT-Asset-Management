@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useSettings } from "@/context/SettingsContext";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 
 interface Asset {

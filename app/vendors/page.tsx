@@ -21,7 +21,7 @@ import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import VendorForm from "@/components/VendorForm";
 import { useAuth } from "@/context/AuthContext";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
