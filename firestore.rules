@@ -85,5 +85,17 @@ service cloud.firestore {
     match /isp_downtime_logs/{logId} {
       allow read, write: if true;
     }
+
+    match /sister_concerns/{concernId} {
+      allow read, write: if true;
+    }
+
+    match /categories/{categoryId} {
+      allow read, write: if true;
+    }
+
+    match /software_licenses/{licenseId} {
+      allow read, write: if true;
+    }
   }
 }

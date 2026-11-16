@@ -53,8 +53,8 @@ export async function GET(_req: NextRequest) {
             }
             return serializedData;
           });
-        } catch (colErr) {
-          console.warn(`Export warning for ${colName}:`, colErr);
+        } catch (colErr: any) {
+          console.info(`Skipped optional collection ${colName}:`, colErr?.code || colErr?.message || "unavailable");
           backup[colName] = [];
         }
       }

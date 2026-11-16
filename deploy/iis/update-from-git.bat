@@ -22,7 +22,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [3/5] Updating Prisma Client & pushing MS SQL schema changes...
+echo [3/5] Updating Prisma Client and pushing MS SQL schema changes...
 call npx prisma generate
 if errorlevel 1 (
   echo ERROR: prisma generate failed.
@@ -46,7 +46,7 @@ if errorlevel 1 (
 )
 
 echo [5/5] Restarting PM2 process...
-call pm2 restart mainetti-itam
+call pm2 restart mainetti-itam --update-env
 if errorlevel 1 (
   echo PM2 process not found, starting fresh...
   call pm2 start deploy\iis\ecosystem.config.cjs

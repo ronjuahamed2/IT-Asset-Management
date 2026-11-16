@@ -14,7 +14,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [2/5] Generating Prisma Client & syncing MS SQL Server schema...
+echo [2/5] Generating Prisma Client and syncing MS SQL Server schema...
 call npx prisma generate
 if errorlevel 1 (
   echo ERROR: prisma generate failed. Check .env DATABASE_URL.
