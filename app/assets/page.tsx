@@ -60,6 +60,7 @@ interface Asset {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   sisterConcern?: string;
   status: string;
@@ -295,6 +296,7 @@ function AssetListContent() {
     const matchesSearch = 
       asset.name?.toLowerCase().includes(queryStr) ||
       asset.serialNumber?.toLowerCase().includes(queryStr) ||
+      asset.assetTag?.toLowerCase().includes(queryStr) ||
       asset.employee?.name?.toLowerCase().includes(queryStr) ||
       assetCompany.toLowerCase().includes(queryStr) ||
       asset.location?.toLowerCase().includes(queryStr) ||
@@ -396,12 +398,12 @@ function AssetListContent() {
             <div class="sticker">
               <div class="header">
                 <span>${comp}</span>
-                <span class="tag">IT ASSET</span>
+                <span class="tag">${asset.assetTag || "IT ASSET"}</span>
               </div>
               <div class="content">
                 <div class="meta">
                   <div class="name">${asset.name}</div>
-                  <div class="sn">S/N: ${asset.serialNumber || "N/A"}</div>
+                  <div class="sn">${asset.assetTag ? `${asset.assetTag} · ` : ""}S/N: ${asset.serialNumber || "N/A"}</div>
                   <div class="line">Cat: ${asset.category || "-"}</div>
                   <div class="line">Loc: ${asset.location || "-"}</div>
                   ${asset.ipAddress ? `<div class="line">IP: ${asset.ipAddress}</div>` : ""}
@@ -471,6 +473,7 @@ function AssetListContent() {
 
   const exportAssetRows = (list: Asset[], suffix: string) => {
     const headers = [
+      "Asset Tag",
       "Asset Name",
       "Serial Number",
       "Category",
@@ -488,6 +491,7 @@ function AssetListContent() {
       "Notes"
     ];
     const rows = list.map((a) => [
+      a.assetTag || "",
       a.name || "",
       a.serialNumber || "",
       a.category || "",
@@ -517,16 +521,16 @@ function AssetListContent() {
       {/* Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Assets Inventory</h1>
-          <p className="text-gray-500 font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">Assets Inventory</h1>
+          <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise</p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
           <Link
             href="/assets/scan"
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold hover:bg-gray-50 transition-all shadow-2xs text-xs whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 rounded-xl font-bold hover:bg-gray-50 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs whitespace-nowrap shrink-0"
             title="Scan QR tag on physical asset using camera or lookup"
           >
-            <Camera size={16} className="text-mainetti-800" />
+            <Camera size={16} className="text-mainetti-800 dark:text-rose-400" />
             <span>Scan Tag</span>
           </Link>
           <button
@@ -545,32 +549,32 @@ function AssetListContent() {
       </div>
 
       {/* Data Import / Export Quick Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-2xl border border-gray-100 shadow-2xs">
-        <span className="text-xs font-semibold text-gray-500">
-          Spreadsheet & Sync Tools
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-2xs">
+        <span className="text-xs font-semibold text-gray-500 dark:text-slate-400">
+          Spreadsheet &amp; Sync Tools
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportAssetsCsv}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-200 text-gray-800 rounded-xl font-bold hover:bg-gray-100 transition-all text-xs whitespace-nowrap cursor-pointer"
-            title="Download filtered hardware assets CSV including IP, MAC, and Rack/Port"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 rounded-xl font-bold hover:bg-gray-100 dark:hover:bg-slate-700 transition-all text-xs whitespace-nowrap cursor-pointer"
+            title="Download filtered hardware assets CSV including Asset Tag, IP, MAC, and Rack/Port"
           >
-            <Download size={14} className="text-emerald-700" />
+            <Download size={14} className="text-emerald-700 dark:text-emerald-400" />
             <span>Export CSV</span>
           </button>
           <button
             type="button"
             onClick={() => setIsBulkImportOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl font-bold hover:bg-purple-100 transition-all text-xs whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-all text-xs whitespace-nowrap cursor-pointer"
             title="Bulk import assets from Excel or CSV spreadsheet"
           >
-            <Upload size={14} className="text-purple-700" />
+            <Upload size={14} className="text-mainetti-800 dark:text-rose-400" />
             <span>Bulk Import</span>
           </button>
           <Link
             href="/sheets"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-bold hover:bg-emerald-100 transition-all text-xs whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 rounded-xl font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-all text-xs whitespace-nowrap"
             title="Export or sync assets with Google Sheets"
           >
             <FileSpreadsheet size={14} />
@@ -580,13 +584,13 @@ function AssetListContent() {
       </div>
 
       {/* Sister Concern / Company Filter Pills */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-3xl border border-gray-100 shadow-xs space-y-2">
+      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-black uppercase text-gray-400 tracking-wider flex items-center gap-1.5">
-            <Building2 size={13} className="text-mainetti-800" />
+            <Building2 size={13} className="text-mainetti-800 dark:text-rose-400" />
             Filter By Sister Concern / Company
           </span>
-          <span className="text-xs font-bold text-gray-500">
+          <span className="text-xs font-bold text-gray-500 dark:text-slate-400 tabular-nums">
             Showing {filteredAssets.length} of {assets.length} Assets
           </span>
         </div>
@@ -598,13 +602,13 @@ function AssetListContent() {
               "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
               activeSisterConcern === "All"
                 ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
             )}
           >
             <span>All Sister Concerns</span>
             <span className={cn(
-              "px-1.5 py-0.5 rounded-md text-[10px] font-black",
-              activeSisterConcern === "All" ? "bg-white/20 text-white" : "bg-white text-gray-700"
+              "px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums",
+              activeSisterConcern === "All" ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200"
             )}>
               {assets.length}
             </span>
@@ -621,13 +625,13 @@ function AssetListContent() {
                   "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 cursor-pointer",
                   isSelected
                     ? "bg-mainetti-800 text-white shadow-sm shadow-mainetti-950/20"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                    : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
                 )}
               >
                 <span>{sc.name}</span>
                 <span className={cn(
-                  "px-1.5 py-0.5 rounded-md text-[10px] font-black",
-                  isSelected ? "bg-white/20 text-white" : "bg-white text-gray-700"
+                  "px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums",
+                  isSelected ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200"
                 )}>
                   {count}
                 </span>
@@ -638,7 +642,7 @@ function AssetListContent() {
       </div>
 
       {/* Category Group Tabs + Status Filter + Search */}
-      <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {[
@@ -655,7 +659,7 @@ function AssetListContent() {
                   "px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
                   categoryGroupTab === tab.id
                     ? "bg-mainetti-800 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
                 )}
               >
                 {tab.label}
@@ -663,19 +667,19 @@ function AssetListContent() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 flex-1 lg:max-w-md bg-gray-50 px-3.5 py-2.5 rounded-xl border border-gray-200/70">
+          <div className="flex items-center gap-3 flex-1 lg:max-w-md bg-gray-50 dark:bg-slate-800/80 px-3.5 py-2.5 rounded-xl border border-gray-200/70 dark:border-slate-700">
             <Search className="text-gray-400 shrink-0" size={18} />
             <input 
               type="text"
-              placeholder="Search name, S/N, IP (192.168...), MAC, Cisco, UniFi..."
+              placeholder="Search tag (MBD-...), name, S/N, IP, MAC..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 bg-transparent border-none focus:ring-0 text-xs sm:text-sm font-medium outline-none"
+              className="flex-1 bg-transparent border-none focus:ring-0 text-xs sm:text-sm font-medium outline-none dark:text-white"
             />
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery("")} 
-                className="text-xs font-bold text-gray-400 hover:text-gray-600 px-1 cursor-pointer"
+                className="text-xs font-bold text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 px-1 cursor-pointer"
               >
                 Clear
               </button>
@@ -684,7 +688,7 @@ function AssetListContent() {
         </div>
 
         {/* Status Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 dark:border-slate-800">
           <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 mr-1">
             Status:
           </span>
@@ -705,14 +709,14 @@ function AssetListContent() {
                 statusFilter === st.id
                   ? st.id === "Damaged / Store"
                     ? "bg-rose-700 text-white border-rose-700 shadow-2xs"
-                    : "bg-gray-900 text-white border-gray-900 shadow-2xs"
-                  : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                    : "bg-gray-900 dark:bg-slate-700 text-white border-gray-900 dark:border-slate-600 shadow-2xs"
+                  : "bg-gray-50 dark:bg-slate-800/70 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800"
               )}
             >
               <span>{st.label}</span>
               <span className={cn(
-                "px-1.5 py-0.2 rounded text-[10px] font-black",
-                statusFilter === st.id ? "bg-white/20 text-white" : "bg-white text-gray-700"
+                "px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums",
+                statusFilter === st.id ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200"
               )}>
                 {st.count}
               </span>
@@ -1005,7 +1009,8 @@ function AssetListContent() {
                         <p className="font-bold text-gray-900 dark:text-white text-sm truncate hover:text-mainetti-800 dark:hover:text-rose-400">
                           {asset.name}
                         </p>
-                        <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5">
+                        <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                          {asset.assetTag ? <span className="text-mainetti-800 dark:text-rose-300 font-bold">{asset.assetTag} · </span> : null}
                           S/N: {asset.serialNumber || "N/A"} · {asset.category}
                         </p>
                       </button>
@@ -1140,8 +1145,13 @@ function AssetListContent() {
                               >
                                 {asset.name}
                               </button>
-                              <p className="text-[11px] font-mono font-semibold text-gray-400 mt-0.5 tabular-nums">
-                                {asset.serialNumber}
+                              <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
+                                {asset.assetTag && (
+                                  <span className="px-1.5 py-0.2 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-300 border border-mainetti-200 dark:border-rose-900 rounded text-[10px] font-bold">
+                                    {asset.assetTag}
+                                  </span>
+                                )}
+                                <span>{asset.serialNumber}</span>
                               </p>
                               {(asset.ipAddress || asset.macAddress || asset.rackPort) && (
                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">

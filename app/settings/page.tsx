@@ -549,14 +549,14 @@ function SettingsContent() {
             <div 
               className="space-y-8"
             >
-              <Card className="p-10 border-none shadow-sm bg-white rounded-[40px]">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="p-4 bg-mainetti-50 text-mainetti-800 rounded-2xl shadow-sm">
-                    <Building2 size={24} />
+              <Card className="p-6 sm:p-8 rounded-2xl">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="p-3.5 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 rounded-xl shadow-2xs">
+                    <Building2 size={22} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Organization Details &amp; Branding</h2>
-                    <p className="text-sm text-gray-400 font-bold">Customize the portal company name, subtitle, and currency.</p>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Organization Details &amp; Branding</h2>
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium">Customize the portal company name, subtitle, and currency.</p>
                   </div>
                 </div>
 
@@ -722,14 +722,14 @@ function SettingsContent() {
                 </div>
               </Card>
 
-              <Card className="p-10 border-none shadow-sm bg-white rounded-[40px]">
-                <div className="flex items-center gap-4 mb-10">
-                  <div className="p-4 bg-purple-50 text-purple-600 rounded-2xl shadow-sm">
-                    <Globe size={24} />
+              <Card className="p-6 sm:p-8 rounded-2xl">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="p-3.5 bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 rounded-xl shadow-2xs">
+                    <Globe size={22} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Localization</h2>
-                    <p className="text-sm text-gray-400 font-bold">Time and date preferences.</p>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Localization</h2>
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium">Time and date preferences.</p>
                   </div>
                 </div>
 
@@ -805,33 +805,33 @@ function SettingsContent() {
             <div 
               className="space-y-8"
             >
-              <Card className="p-10 border-none shadow-sm bg-white rounded-[40px]">
-                <div className="flex items-center gap-4 mb-10">
-                  <div className="p-4 bg-orange-50 text-orange-600 rounded-2xl shadow-sm">
-                    <Bell size={24} />
+              <Card className="p-6 sm:p-8 rounded-2xl">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="p-3.5 bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-400 rounded-xl shadow-2xs">
+                    <Bell size={22} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Notification Preferences</h2>
-                    <p className="text-sm text-gray-400 font-bold">Control how you receive system alerts.</p>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Notification Preferences</h2>
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium">Control how you receive system alerts.</p>
                   </div>
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {[
                     { id: 'emailNotifications', label: 'Email Notifications', desc: 'Receive daily summaries and critical alerts via email.' },
                     { id: 'lowStockAlerts', label: 'Low Stock Alerts', desc: 'Get notified when asset inventory falls below threshold.' },
                     { id: 'autoBackup', label: 'Automatic Backups', desc: 'System will automatically backup data every 24 hours.' },
                   ].map((item) => (
-                    <div key={item.id} className="flex items-center justify-between p-6 bg-gray-50 rounded-3xl">
+                    <div key={item.id} className="flex items-center justify-between p-5 bg-gray-50 dark:bg-slate-800/70 rounded-2xl border border-gray-100 dark:border-slate-800">
                       <div>
-                        <p className="text-base font-black text-gray-900 tracking-tight">{item.label}</p>
-                        <p className="text-xs text-gray-400 font-bold mt-1">{item.desc}</p>
+                        <p className="text-sm font-bold text-gray-900 dark:text-white tracking-tight">{item.label}</p>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-0.5">{item.desc}</p>
                       </div>
                       <button 
                         onClick={() => setSettings({ ...settings, [item.id]: !settings[item.id as keyof typeof settings] })}
-                        className={`w-14 h-8 rounded-full transition-all relative ${settings[item.id as keyof typeof settings] ? 'bg-mainetti-800' : 'bg-gray-200'}`}
+                        className={`w-12 h-7 rounded-full transition-all relative cursor-pointer shrink-0 ${settings[item.id as keyof typeof settings] ? 'bg-mainetti-800' : 'bg-gray-300 dark:bg-slate-700'}`}
                       >
-                        <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all ${settings[item.id as keyof typeof settings] ? 'left-7' : 'left-1'}`}></div>
+                        <div className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-all ${settings[item.id as keyof typeof settings] ? 'left-6' : 'left-1'}`}></div>
                       </button>
                     </div>
                   ))}
@@ -841,20 +841,20 @@ function SettingsContent() {
           )}
 
           {activeTab === "security" && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {/* 1. Self-Service Password Change Card */}
-              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px]">
+              <Card className="p-6 sm:p-8 rounded-2xl">
                 <div className="flex items-start justify-between gap-4 mb-6">
                   <div className="flex items-center gap-4">
-                    <div className="p-4 bg-red-50 text-red-600 rounded-2xl shadow-sm">
-                      <KeyRound size={24} />
+                    <div className="p-3.5 bg-red-50 dark:bg-rose-950/50 text-red-600 dark:text-rose-400 rounded-xl shadow-2xs">
+                      <KeyRound size={22} />
                     </div>
                     <div>
-                      <h2 className="text-2xl font-black text-gray-900 tracking-tight">Change Account Password</h2>
-                      <p className="text-sm text-gray-400 font-bold">
+                      <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Change Account Password</h2>
+                      <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium">
                         Update your personal portal password anytime.
                         {securitySummary?.username && (
-                          <span className="ml-1.5 font-mono text-xs text-gray-600">
+                          <span className="ml-1.5 font-mono text-xs text-gray-600 dark:text-slate-300">
                             (@{securitySummary.username})
                           </span>
                         )}
@@ -937,15 +937,15 @@ function SettingsContent() {
               </Card>
 
               {/* 2. Two-Factor Authentication (2FA) Card */}
-              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px] space-y-6">
+              <Card className="p-6 sm:p-8 rounded-2xl space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <div className="p-4 bg-emerald-50 text-emerald-700 rounded-2xl shadow-sm">
-                      <Smartphone size={24} />
+                    <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 rounded-xl shadow-2xs">
+                      <Smartphone size={22} />
                     </div>
                     <div>
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Two-Factor Authentication (2FA)</h2>
+                        <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Two-Factor Authentication (2FA)</h2>
                         {loading2FA ? (
                           <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500">
                             Checking...
@@ -1195,16 +1195,16 @@ function SettingsContent() {
           )}
 
           {activeTab === "advanced" && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {/* Database Management Card */}
-              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px] space-y-6">
+              <Card className="p-6 sm:p-8 rounded-2xl space-y-6">
                 <div className="flex items-center gap-4">
-                  <div className="p-4 bg-red-50 text-red-600 rounded-2xl shadow-sm">
-                    <Database size={24} />
+                  <div className="p-3.5 bg-red-50 dark:bg-rose-950/50 text-red-600 dark:text-rose-400 rounded-xl shadow-2xs">
+                    <Database size={22} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Database &amp; Storage Engine</h2>
-                    <p className="text-sm text-gray-400 font-bold">
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Database &amp; Storage Engine</h2>
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium">
                       {dbHealth?.mode === "mssql"
                         ? "Connected directly to local Microsoft SQL Server via Prisma ORM."
                         : "Manage your database records, MS SQL migration, and system reset."}
@@ -1212,23 +1212,23 @@ function SettingsContent() {
                   </div>
                 </div>
 
-                <div className="p-5 bg-gray-50 rounded-3xl border border-gray-100 space-y-3">
+                <div className="p-5 bg-gray-50 dark:bg-slate-800/70 rounded-2xl border border-gray-100 dark:border-slate-800 space-y-3">
                   <div className="flex items-center justify-between text-xs font-bold gap-2">
-                    <span className="text-gray-500">Active Database Engine:</span>
-                    <span className="font-mono bg-white px-2.5 py-1 rounded-lg border border-gray-200 text-gray-800">
+                    <span className="text-gray-500 dark:text-slate-400">Active Database Engine:</span>
+                    <span className="font-mono bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-200">
                       {dbHealth?.provider || "Checking..."}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs font-bold gap-2">
-                    <span className="text-gray-500">Connection Status:</span>
+                    <span className="text-gray-500 dark:text-slate-400">Connection Status:</span>
                     {dbHealth?.connected === false ? (
-                      <span className="text-red-700 font-bold flex items-center gap-1.5 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200">
+                      <span className="text-red-700 dark:text-rose-300 font-bold flex items-center gap-1.5 bg-red-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-full border border-red-200 dark:border-rose-900">
                         <AlertCircle size={12} />
                         {dbHealth.error || "Connection Error"}
                       </span>
                     ) : (
-                      <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-900">
+                        <CheckCircle2 size={12} />
                         {dbHealth?.mode === "mssql" ? "MS SQL Connected & Ready" : "Active & Ready"}
                       </span>
                     )}
@@ -1355,25 +1355,25 @@ function SettingsContent() {
               </Card>
 
               {/* Developer APIs & Webhooks Card */}
-              <Card className="p-8 md:p-10 border-none shadow-sm bg-white rounded-[40px] space-y-5">
+              <Card className="p-6 sm:p-8 rounded-2xl space-y-5">
                 <div className="flex items-center gap-3">
-                  <div className="p-3 bg-blue-50 text-blue-700 rounded-xl">
+                  <div className="p-3 bg-blue-50 dark:bg-sky-950/50 text-blue-700 dark:text-sky-400 rounded-xl">
                     <Globe size={20} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-gray-900 tracking-tight">API & Webhook Endpoints</h3>
-                    <p className="text-xs text-gray-400 font-bold">Available integration routes for Google Sheets and external systems.</p>
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">API &amp; Webhook Endpoints</h3>
+                    <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">Available integration routes for Google Sheets and external systems.</p>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-xs font-mono text-gray-700">
-                  <div className="p-3 bg-gray-50 rounded-xl flex items-center justify-between">
+                <div className="space-y-2 text-xs font-mono text-gray-700 dark:text-slate-200">
+                  <div className="p-3 bg-gray-50 dark:bg-slate-800/70 rounded-xl flex items-center justify-between">
                     <span>GET/POST /api/sheets/sync</span>
-                    <span className="text-[10px] font-sans font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md">Google Sheets Sync</span>
+                    <span className="text-[10px] font-sans font-bold bg-blue-50 dark:bg-sky-950/60 text-blue-700 dark:text-sky-300 px-2 py-0.5 rounded-md">Google Sheets Sync</span>
                   </div>
-                  <div className="p-3 bg-gray-50 rounded-xl flex items-center justify-between">
+                  <div className="p-3 bg-gray-50 dark:bg-slate-800/70 rounded-xl flex items-center justify-between">
                     <span>POST /api/sheets/fetch</span>
-                    <span className="text-[10px] font-sans font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md">Sheet URL Parser</span>
+                    <span className="text-[10px] font-sans font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">Sheet URL Parser</span>
                   </div>
                 </div>
               </Card>
@@ -1381,8 +1381,8 @@ function SettingsContent() {
           )}
         </div>
 
-        <div className="lg:col-span-4 space-y-8">
-          <Card className="p-8 border-none shadow-sm bg-gray-900 text-white rounded-[40px]">
+        <div className="lg:col-span-4 space-y-6">
+          <Card className="p-6 sm:p-7 border-slate-800 shadow-sm bg-slate-900 text-white rounded-2xl">
             <h3 className="text-xl font-black tracking-tight mb-6">Quick Help</h3>
             <div className="space-y-6">
               <div className="flex items-start gap-4">
@@ -1438,14 +1438,14 @@ function SettingsContent() {
           </Card>
 
           {/* Google Sheets Integration Card */}
-          <Card className="p-8 border-none shadow-sm bg-emerald-950 text-white rounded-[40px] space-y-5">
+          <Card className="p-6 sm:p-7 border-emerald-800/60 shadow-sm bg-emerald-950 text-white rounded-2xl space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-emerald-800/80 rounded-2xl flex items-center justify-center text-emerald-200 shadow-sm">
+              <div className="w-10 h-10 bg-emerald-800/80 rounded-xl flex items-center justify-center text-emerald-200 shadow-sm">
                 <FileSpreadsheet size={20} />
               </div>
               <div>
-                <h4 className="text-base font-black tracking-tight text-white">Google Sheets Hub</h4>
-                <p className="text-xs text-emerald-300/80 font-medium">Live 2-Way Sync & Backups</p>
+                <h4 className="text-base font-bold tracking-tight text-white">Google Sheets Hub</h4>
+                <p className="text-xs text-emerald-300/80 font-medium">Live 2-Way Sync &amp; Backups</p>
               </div>
             </div>
             <p className="text-xs text-emerald-100/70 leading-relaxed font-medium">
@@ -1453,7 +1453,7 @@ function SettingsContent() {
             </p>
             <Link
               href="/sheets"
-              className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30"
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30"
             >
               <span>Manage Google Sheets</span>
               <ExternalLink size={14} />
@@ -1465,14 +1465,16 @@ function SettingsContent() {
               <button 
                 onClick={handleSave}
                 disabled={saving}
-                className="w-full py-6 bg-mainetti-800 text-white rounded-[32px] font-black text-lg tracking-tight hover:bg-mainetti-900 transition-all shadow-2xl shadow-mainetti-950/25 active:scale-95 disabled:opacity-50 cursor-pointer"
+                className="w-full py-4 bg-mainetti-800 text-white rounded-2xl font-bold text-sm tracking-tight hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
               >
                 {saving ? "Saving Changes..." : "Save All Settings"}
               </button>
-              <p className="text-center text-[10px] font-black text-gray-400 uppercase tracking-widest mt-4">
+              <p className="text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-3">
                 {ctxSettings.updatedAt
                   ? `Last saved: ${new Date(ctxSettings.updatedAt).toLocaleString()}`
-                  : "Synced with Cloud Firestore"}
+                  : dbHealth?.mode === "mssql"
+                    ? "Synced with MS SQL Server"
+                    : "Synced with Cloud Firestore"}
               </p>
             </div>
           )}

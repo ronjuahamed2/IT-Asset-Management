@@ -32,7 +32,11 @@ import {
 import Modal from "@/components/Modal";
 import AssetQRModal from "@/components/AssetQRModal";
 import HandoverSignatureModal from "@/components/HandoverSignatureModal";
-import { printHtmlDocument } from "@/lib/print-helper";
+import DocumentPreviewModal from "@/components/DocumentPreviewModal";
+import {
+  generateHandoverSlipPdf,
+  generateClearanceCertificatePdf,
+} from "@/lib/pdf-generator";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { 
@@ -54,6 +58,7 @@ interface Asset {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   sisterConcern?: string;
   status: string;
@@ -115,6 +120,14 @@ export default function EmployeeDeviceModal({
   const [unassigningLicenseId, setUnassigningLicenseId] = useState<string | null>(null);
   const [showAssignLicenseDropdown, setShowAssignLicenseDropdown] = useState(false);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{
+    title: string;
+    subtitle: string;
+    html: string;
+    fileName: string;
+    pdfFileName: string;
+    generatePdf: () => Blob;
+  } | null>(null);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const employeeCompany = employee?.sisterConcern || defaultCompany;
@@ -417,36 +430,51 @@ export default function EmployeeDeviceModal({
     }
   };
 
-  // Quick Print Blank Handover Slip (iframe-safe)
+  const escapeHtml = (val: unknown) =>
+    String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const safeFileSlug = (employee.name || "employee")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  // Preview & Print Blank Handover Slip
   const handlePrintHandoverSlip = () => {
     const itemsRows = assignedDevices.map((d, index) => `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${d.name}</strong></td>
-        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${d.serialNumber}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.category}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.status}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.location || "Office"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(d.name)}</strong>${d.assetTag ? `<div style="font-size:10px;color:#851435;font-family:monospace;">Tag: ${escapeHtml(d.assetTag)}</div>` : ""}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(d.serialNumber || "N/A")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.category)}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.status)}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.location || "Office")}</td>
       </tr>
     `).join("");
 
     const softwareRows = assignedLicenses.map((lic, index) => `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${lic.name}</strong></td>
-        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${lic.licenseKey || "Standard Assigned"}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${lic.expiryDate || "Perpetual / Annual"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(lic.name)}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(lic.licenseKey || "Standard Assigned")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(lic.expiryDate || "Perpetual / Annual")}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">Active Licensed Seat</td>
       </tr>
     `).join("");
 
-    printHtmlDocument(`
+    const html = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Equipment Handover Form - ${employee.name}</title>
+          <meta charset="utf-8" />
+          <title>Equipment Handover Form - ${escapeHtml(employee.name)}</title>
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 25px; color: #111; }
+            @page { size: A4 portrait; margin: 12mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 24px; color: #111; background: #fff; margin: 0; }
             .header { text-align: center; border-bottom: 2px solid #851435; padding-bottom: 12px; margin-bottom: 20px; }
             .title { font-size: 20px; font-weight: 900; color: #851435; text-transform: uppercase; margin: 0; }
             .subtitle { font-size: 13px; color: #555; margin-top: 4px; font-weight: bold; }
@@ -460,17 +488,17 @@ export default function EmployeeDeviceModal({
         </head>
         <body>
           <div class="header">
-            <h1 class="title">${employeeCompany}</h1>
-            <p class="subtitle">IT ASSET & SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
+            <h1 class="title">${escapeHtml(employeeCompany)}</h1>
+            <p class="subtitle">IT ASSET &amp; SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
           </div>
 
           <div class="emp-card">
-            <div><strong>Employee Name:</strong> ${employee.name}</div>
-            <div><strong>Employee ID:</strong> ${employee.employeeId || "N/A"}</div>
-            <div><strong>Department:</strong> ${employee.department}</div>
-            <div><strong>Designation:</strong> ${employee.designation || "Staff"}</div>
-            <div><strong>Email Address:</strong> ${employee.email}</div>
-            <div><strong>Issue Date:</strong> ${new Date().toLocaleDateString()}</div>
+            <div><strong>Employee Name:</strong> ${escapeHtml(employee.name)}</div>
+            <div><strong>Employee ID:</strong> ${escapeHtml(employee.employeeId || "N/A")}</div>
+            <div><strong>Department:</strong> ${escapeHtml(employee.department)}</div>
+            <div><strong>Designation:</strong> ${escapeHtml(employee.designation || "Staff")}</div>
+            <div><strong>Email Address:</strong> ${escapeHtml(employee.email)}</div>
+            <div><strong>Issue Date:</strong> ${escapeHtml(new Date().toLocaleDateString())}</div>
           </div>
 
           <h3 style="font-size: 14px; margin-bottom: 5px; color: #851435;">Assigned Hardware / Equipment List (${assignedDevices.length} items):</h3>
@@ -515,20 +543,214 @@ export default function EmployeeDeviceModal({
           <div class="signatures">
             <div class="sig-box">
               <div class="sig-line">
-                <p style="margin: 0; font-weight: bold; font-size: 13px;">${employee.name}</p>
-                Employee Signature & Date
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${escapeHtml(employee.name)}</p>
+                Employee Signature &amp; Date
               </div>
             </div>
             <div class="sig-box">
               <div class="sig-line">
-                <p style="margin: 0; font-weight: bold; font-size: 13px;">${user?.displayName || "IT Engineer"}</p>
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${escapeHtml(user?.displayName || "IT Engineer")}</p>
                 IT Department Custodian
               </div>
             </div>
           </div>
         </body>
       </html>
-    `);
+    `;
+
+    setPreviewDoc({
+      title: `Handover Slip — ${employee.name}`,
+      subtitle: `${assignedDevices.length} Hardware • ${assignedLicenses.length} Software Seat(s) • ${employeeCompany}`,
+      html,
+      fileName: `handover-slip-${safeFileSlug}.html`,
+      pdfFileName: `handover-slip-${safeFileSlug}.pdf`,
+      generatePdf: () =>
+        generateHandoverSlipPdf({
+          companyName: employeeCompany,
+          employee,
+          assignedDevices,
+          assignedLicenses,
+          custodianName: user?.displayName || "IT Engineer",
+        }),
+    });
+  };
+
+  // Preview & Print Employee Offboarding & IT Clearance Certificate
+  const handlePrintClearanceCertificate = () => {
+    const hardwareRows = assignedDevices.map((d, index) => `
+      <tr>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">${index + 1}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;"><strong>${escapeHtml(d.name)}</strong>${d.assetTag ? `<div style="font-size:10px;color:#851435;font-family:monospace;">Tag: ${escapeHtml(d.assetTag)}</div>` : ""}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; font-family: monospace;">${escapeHtml(d.serialNumber || "N/A")}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;">${escapeHtml(d.category)}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">[ ] Returned &nbsp; [ ] Damaged / Missing</td>
+      </tr>
+    `).join("");
+
+    const softwareRows = assignedLicenses.map((lic, index) => `
+      <tr>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">${index + 1}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;"><strong>${escapeHtml(lic.name)}</strong></td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; font-family: monospace;">${escapeHtml(lic.licenseKey || "Standard Seat")}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">[ ] Seat Revoked &amp; Reclaimed</td>
+      </tr>
+    `).join("");
+
+    const emailSecurityRows = [
+      {
+        system: "Corporate Email / M365 Mailbox",
+        detail: employeeEmailProfile?.email || employee.email || "Not Provisioned",
+        status: employeeEmailProfile?.accountStatus || "Verify AD / M365 Portal",
+      },
+      {
+        system: "Duo Multi-Factor Authentication (MFA)",
+        detail: employeeEmailProfile?.duoMethod || "Duo Mobile",
+        status: employeeEmailProfile?.duoStatus || "Verify Duo Admin",
+      },
+      {
+        system: "Cynet EDR / Endpoint Protection",
+        detail: employeeEmailProfile?.cynetPolicy || "Standard Policy",
+        status: employeeEmailProfile?.cynetStatus ?? employeeEmailProfile?.signetStatus ?? "Verify Agent",
+      },
+      {
+        system: "FortiClient SSO VPN Tunnel",
+        detail: employeeEmailProfile?.vpnProfile || "Corporate VPN",
+        status: employeeEmailProfile?.vpnStatus || "Verify Firewall",
+      },
+      ...(employeeEmailProfile?.hardwareTokenType && employeeEmailProfile.hardwareTokenType !== "None"
+        ? [{
+            system: `Hardware Security Token (${employeeEmailProfile.hardwareTokenType})`,
+            detail: `Serial: ${employeeEmailProfile.hardwareTokenSerial || "Check IT Record"}`,
+            status: "Issued — Must Return",
+          }]
+        : []),
+    ].map((row) => `
+      <tr>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;"><strong>${escapeHtml(row.system)}</strong></td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; font-family: monospace; font-size: 11px;">${escapeHtml(row.detail)}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;">${escapeHtml(row.status)}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">[ ] Disabled / Cleared</td>
+      </tr>
+    `).join("");
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>IT Offboarding Clearance - ${escapeHtml(employee.name)}</title>
+          <style>
+            @page { size: A4 portrait; margin: 12mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 24px; color: #0f172a; background: #fff; margin: 0; }
+            .header { text-align: center; border-bottom: 2px solid #851435; padding-bottom: 10px; margin-bottom: 16px; }
+            .title { font-size: 19px; font-weight: 900; color: #851435; text-transform: uppercase; margin: 0; }
+            .subtitle { font-size: 12px; color: #475569; margin-top: 4px; font-weight: 700; letter-spacing: 0.5px; }
+            .emp-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+            h3 { font-size: 13px; margin: 14px 0 6px; color: #851435; text-transform: uppercase; letter-spacing: 0.4px; }
+            table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 10px; }
+            th { background: #0f172a; color: #ffffff; padding: 8px; border: 1px solid #0f172a; text-align: left; }
+            .remarks { margin-top: 14px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; min-height: 46px; font-size: 11px; color: #475569; }
+            .signatures { margin-top: 52px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+            .sig-line { border-top: 1px solid #334155; text-align: center; font-size: 11.5px; padding-top: 6px; font-weight: 700; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1 class="title">${escapeHtml(employeeCompany)}</h1>
+            <p class="subtitle">EMPLOYEE OFFBOARDING &amp; IT CLEARANCE CERTIFICATE</p>
+          </div>
+
+          <div class="emp-card">
+            <div><strong>Employee Name:</strong> ${escapeHtml(employee.name)}</div>
+            <div><strong>Employee ID:</strong> ${escapeHtml(employee.employeeId || "N/A")}</div>
+            <div><strong>Department:</strong> ${escapeHtml(employee.department)}</div>
+            <div><strong>Designation:</strong> ${escapeHtml(employee.designation || "Staff")}</div>
+            <div><strong>Corporate Email:</strong> ${escapeHtml(employee.email)}</div>
+            <div><strong>Clearance Date:</strong> ${escapeHtml(new Date().toLocaleDateString())}</div>
+          </div>
+
+          <h3>1. Assigned Hardware &amp; Physical Equipment (${assignedDevices.length} items)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 34px; text-align: center;">#</th>
+                <th>Equipment / Tag</th>
+                <th>Serial Number (S/N)</th>
+                <th>Category</th>
+                <th style="width: 190px; text-align: center;">Physical Return Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${hardwareRows.length > 0 ? hardwareRows : '<tr><td colspan="5" style="text-align: center; padding: 10px; color: #64748b;">No company hardware currently assigned — Verified Clear.</td></tr>'}
+            </tbody>
+          </table>
+
+          <h3>2. Software Licenses &amp; SaaS Entitlements (${assignedLicenses.length} seats)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 34px; text-align: center;">#</th>
+                <th>Application / License</th>
+                <th>License Key / Tenant ID</th>
+                <th style="width: 190px; text-align: center;">De-provisioning Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${softwareRows.length > 0 ? softwareRows : '<tr><td colspan="4" style="text-align: center; padding: 10px; color: #64748b;">No dedicated software licenses assigned — Verified Clear.</td></tr>'}
+            </tbody>
+          </table>
+
+          <h3>3. Identity, Mailbox, MFA &amp; VPN Access Revocation</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>System / Access Control</th>
+                <th>Account / Profile</th>
+                <th>Current State</th>
+                <th style="width: 190px; text-align: center;">IT Security Action</th>
+              </tr>
+            </thead>
+            <tbody>${emailSecurityRows}</tbody>
+          </table>
+
+          <div class="remarks">
+            <strong>IT Clearance Remarks / Pending Deductions (if any):</strong>
+          </div>
+
+          <div class="signatures">
+            <div class="sig-line">
+              ${escapeHtml(employee.name)}<br/>
+              <span style="font-weight: 500; font-size: 10px; color: #475569;">Employee Signature &amp; Date</span>
+            </div>
+            <div class="sig-line">
+              ${escapeHtml(user?.displayName || "IT Administrator")}<br/>
+              <span style="font-weight: 500; font-size: 10px; color: #475569;">IT Department Clearance</span>
+            </div>
+            <div class="sig-line">
+              Human Resources (HR)<br/>
+              <span style="font-weight: 500; font-size: 10px; color: #475569;">HR Sign-Off &amp; Seal</span>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    setPreviewDoc({
+      title: `IT Clearance Form — ${employee.name}`,
+      subtitle: `Offboarding Certificate • ${assignedDevices.length} Hardware • ${assignedLicenses.length} License(s)`,
+      html,
+      fileName: `it-clearance-${safeFileSlug}.html`,
+      pdfFileName: `it-clearance-${safeFileSlug}.pdf`,
+      generatePdf: () =>
+        generateClearanceCertificatePdf({
+          companyName: employeeCompany,
+          employee,
+          assignedDevices,
+          assignedLicenses,
+          emailProfile: employeeEmailProfile,
+          custodianName: user?.displayName || "IT Administrator",
+        }),
+    });
   };
 
   return (
@@ -718,22 +940,31 @@ export default function EmployeeDeviceModal({
                     type="button"
                     onClick={() => setIsSignatureModalOpen(true)}
                     disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
                     title="Open interactive Digital Signature Pad and print signed slip"
                   >
                     <PenTool size={14} />
-                    <span>Digital Sign & Print</span>
+                    <span>Digital Sign &amp; Print</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handlePrintHandoverSlip}
-                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
-                    title="Print blank Handover Slip with manual signature line"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    title="Preview & print Handover Slip with manual signature line"
                   >
                     <Printer size={15} />
                     <span>Handover Slip</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintClearanceCertificate}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    title="Print Employee Offboarding & IT Clearance Certificate (Hardware + Software + Email/MFA/VPN)"
+                  >
+                    <ShieldCheck size={14} />
+                    <span>IT Clearance Form</span>
                   </button>
 
                   <button
@@ -928,11 +1159,20 @@ export default function EmployeeDeviceModal({
                   <button
                     type="button"
                     onClick={handlePrintHandoverSlip}
-                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
                   >
                     <Printer size={15} />
                     <span>Handover Slip</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintClearanceCertificate}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    title="Preview & print Employee Offboarding & IT Clearance Certificate"
+                  >
+                    <ShieldCheck size={14} />
+                    <span>IT Clearance Form</span>
                   </button>
 
                   <button
@@ -1100,9 +1340,21 @@ export default function EmployeeDeviceModal({
         onSignedSuccess={() => {
           setStatusMessage({
             type: "success",
-            text: `Digital handover slip signed by ${employee.name} and archived in Firestore.`
+            text: `Digital handover slip signed by ${employee.name} and saved to system archive.`
           });
         }}
+      />
+
+      {/* Interactive Print Preview, Direct PDF & HTML Download Modal */}
+      <DocumentPreviewModal
+        isOpen={!!previewDoc}
+        onClose={() => setPreviewDoc(null)}
+        title={previewDoc?.title || "Document Preview"}
+        subtitle={previewDoc?.subtitle}
+        htmlContent={previewDoc?.html || ""}
+        downloadFileName={previewDoc?.fileName || "document.html"}
+        pdfFileName={previewDoc?.pdfFileName}
+        onGeneratePdf={previewDoc?.generatePdf}
       />
     </>
   );

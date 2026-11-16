@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Package, Hash, MapPin, Banknote, Calendar, Building2, Tag, Loader2, AlertCircle, Network, Wifi } from "lucide-react";
+import { Package, Hash, MapPin, Banknote, Calendar, Building2, Tag, Loader2, AlertCircle, Network, Wifi, Wand2 } from "lucide-react";
 
 import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp, getDoc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
@@ -28,13 +28,31 @@ const formatMacAddress = (value: string, isDeleting = false): string => {
   return formatted;
 };
 
+const getCategoryPrefix = (category: string): string => {
+  const c = (category || "").toLowerCase();
+  if (c.includes("laptop")) return "LPT";
+  if (c.includes("desktop")) return "DSK";
+  if (c.includes("monitor")) return "MON";
+  if (c.includes("server")) return "SRV";
+  if (c.includes("network") || c.includes("switch") || c.includes("router")) return "NET";
+  if (c.includes("printer") || c.includes("scanner")) return "PRT";
+  if (c.includes("mobile") || c.includes("phone") || c.includes("tablet")) return "MOB";
+  if (c.includes("peripheral")) return "PRP";
+  return "AST";
+};
+
 export default function AssetForm({ onSuccess, onCancel, initialData, assetId }: AssetFormProps) {
   const { user } = useAuth();
   const { settings, activeSisterConcern } = useSettings();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+  const [selectedConcern, setSelectedConcern] = useState<string>(
+    initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd."))
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>(initialData?.category || "Laptop");
+  const [assetTag, setAssetTag] = useState<string>(initialData?.assetTag || "");
+  const [generatingTag, setGeneratingTag] = useState(false);
   const [macAddress, setMacAddress] = useState<string>(
     initialData?.macAddress ? formatMacAddress(String(initialData.macAddress), true) : ""
   );
@@ -43,6 +61,36 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     const rawValue = e.target.value;
     const isDeleting = rawValue.length < macAddress.length;
     setMacAddress(formatMacAddress(rawValue, isDeleting));
+  };
+
+  const handleAutoGenerateTag = async () => {
+    setGeneratingTag(true);
+    try {
+      const matchedConcern = (settings.sisterConcerns || []).find((sc) => sc.name === selectedConcern);
+      const companyCode = (matchedConcern?.code || "MBD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 4) || "MBD";
+      const catCode = getCategoryPrefix(selectedCategory);
+      const prefix = `${companyCode}-${catCode}-`;
+
+      const snap = await getDocs(collection(db, "assets"));
+      let maxNum = 0;
+      snap.docs.forEach((d) => {
+        const existingTag = String((d.data() as any)?.assetTag || "").toUpperCase();
+        if (existingTag.startsWith(prefix)) {
+          const suffix = parseInt(existingTag.slice(prefix.length), 10);
+          if (!isNaN(suffix) && suffix > maxNum) {
+            maxNum = suffix;
+          }
+        }
+      });
+
+      const nextNum = Math.max(maxNum + 1, 1);
+      setAssetTag(`${prefix}${String(nextNum).padStart(4, "0")}`);
+    } catch {
+      const catCode = getCategoryPrefix(selectedCategory);
+      setAssetTag(`MBD-${catCode}-${String(Math.floor(100 + Math.random() * 900)).padStart(4, "0")}`);
+    } finally {
+      setGeneratingTag(false);
+    }
   };
 
   useEffect(() => {
@@ -97,8 +145,9 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
       const assetData = {
         name: (data.name as string)?.trim() || "",
         serialNumber: (data.serialNumber as string)?.trim() || "",
+        assetTag: assetTag.trim().toUpperCase(),
         category: (data.category as string) || categoryOptions[0] || "Laptop",
-        sisterConcern: (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
+        sisterConcern: selectedConcern || (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
         status: (data.status as string) || "Purchased",
         location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
         purchaseCost: parseFloat(data.purchaseCost as string) || 0,
@@ -199,7 +248,8 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
             <select
               required
               name="sisterConcern"
-              defaultValue={initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName))}
+              value={selectedConcern}
+              onChange={(e) => setSelectedConcern(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
             >
               {(settings.sisterConcerns && settings.sisterConcerns.length > 0
@@ -214,7 +264,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 md:col-span-2">
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Asset Name *</label>
           <div className="relative">
             <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
@@ -229,15 +279,40 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Serial Number / Tag *</label>
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Serial Number (S/N) *</label>
           <div className="relative">
             <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
             <input
               required
               name="serialNumber"
               defaultValue={initialData?.serialNumber}
-              placeholder="e.g. MIT-2025-0481"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+              placeholder="e.g. 5CD2418KLP"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
+            <span>Corporate Asset Tag</span>
+            <button
+              type="button"
+              onClick={handleAutoGenerateTag}
+              disabled={generatingTag}
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-mainetti-800 hover:underline cursor-pointer disabled:opacity-50"
+            >
+              {generatingTag ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
+              <span>Auto-Generate</span>
+            </button>
+          </label>
+          <div className="relative">
+            <Tag className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              name="assetTag"
+              value={assetTag}
+              onChange={(e) => setAssetTag(e.target.value.toUpperCase())}
+              placeholder="e.g. MBD-LPT-0001"
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-bold uppercase text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
             />
           </div>
         </div>

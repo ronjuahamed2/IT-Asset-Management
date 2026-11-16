@@ -29,6 +29,7 @@ interface Asset {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   sisterConcern?: string;
   status: string;
@@ -60,6 +61,7 @@ export default function AssetQRModal({ isOpen, onClose, asset }: AssetQRModalPro
   const [itOfficerEmail, setItOfficerEmail] = useState("ronjuahamed24@gmail.com");
   const [itOfficerPhone, setItOfficerPhone] = useState("+880 1711-234567");
   const [qrFormat, setQrFormat] = useState<"vcard" | "url">("vcard");
+  const [stickerSize, setStickerSize] = useState<"72x38" | "50x30">("72x38");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -157,13 +159,13 @@ END:VCARD`
     ctx.font = "bold 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.fillText(companyName.toUpperCase(), 30, 48);
 
-    // Header Badge
+    // Header Badge (Show Asset Tag if available)
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(canvas.width - 330, 22, 300, 42);
     ctx.fillStyle = "#851435";
     ctx.font = "900 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("IT ASSET TAG • OFFICIAL", canvas.width - 180, 49);
+    ctx.fillText(asset.assetTag ? `TAG: ${asset.assetTag}` : "IT ASSET TAG • OFFICIAL", canvas.width - 180, 49);
     ctx.textAlign = "left";
 
     // Asset Name (Large & Bold)
@@ -172,7 +174,7 @@ END:VCARD`
     const displayName = asset.name.length > 34 ? asset.name.substring(0, 32) + "..." : asset.name;
     ctx.fillText(displayName, 30, 122);
 
-    // Monospace Serial Number Box
+    // Monospace Serial Number & Asset Tag Box
     ctx.fillStyle = "#F3F4F6";
     ctx.fillRect(30, 138, 590, 44);
     ctx.strokeStyle = "#D1D5DB";
@@ -181,11 +183,14 @@ END:VCARD`
 
     ctx.fillStyle = "#6B7280";
     ctx.font = "bold 16px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText("SERIAL NO (S/N):", 45, 166);
+    ctx.fillText(asset.assetTag ? "TAG / S/N:" : "SERIAL NO (S/N):", 45, 166);
 
     ctx.fillStyle = "#000000";
-    ctx.font = "900 22px 'Courier New', monospace, sans-serif";
-    ctx.fillText(asset.serialNumber || "N/A", 220, 167);
+    ctx.font = "900 20px 'Courier New', monospace, sans-serif";
+    const tagSnText = asset.assetTag
+      ? `${asset.assetTag} · ${asset.serialNumber || "N/A"}`
+      : (asset.serialNumber || "N/A");
+    ctx.fillText(tagSnText.slice(0, 30), 210, 167);
 
     // Text Information Lines (Manual details)
     const drawMetaRow = (label: string, value: string, y: number, isHighlight = false) => {
@@ -274,14 +279,17 @@ END:VCARD`
         ? `${asset.employee.name}${asset.employee.department ? ` (${asset.employee.department})` : ""}`
         : "In Stock / Unassigned";
 
+      const isCompact = stickerSize === "50x30";
+      const pageW = isCompact ? "50mm" : "72mm";
+      const pageH = isCompact ? "30mm" : "38mm";
       const printHtml = `
         <!DOCTYPE html>
         <html>
           <head>
-            <title>Asset Tag - ${asset.serialNumber}</title>
+            <title>Asset Tag - ${asset.assetTag || asset.serialNumber}</title>
             <style>
               @page {
-                size: 72mm 38mm;
+                size: ${pageW} ${pageH};
                 margin: 0;
               }
               * {
@@ -293,9 +301,9 @@ END:VCARD`
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
                 background: #ffffff;
                 color: #000000;
-                width: 72mm;
-                height: 38mm;
-                padding: 1.2mm;
+                width: ${pageW};
+                height: ${pageH};
+                padding: ${isCompact ? "0.8mm" : "1.2mm"};
                 overflow: hidden;
               }
               .sticker {
@@ -310,23 +318,23 @@ END:VCARD`
               .header {
                 background: #851435;
                 color: #ffffff;
-                padding: 1mm 2mm;
+                padding: ${isCompact ? "0.6mm 1.2mm" : "1mm 2mm"};
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
               }
               .company {
-                font-size: 6.8pt;
+                font-size: ${isCompact ? "5.2pt" : "6.8pt"};
                 font-weight: 900;
                 text-transform: uppercase;
                 letter-spacing: 0.3px;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                max-width: 44mm;
+                max-width: ${isCompact ? "30mm" : "44mm"};
               }
               .badge {
-                font-size: 4.8pt;
+                font-size: ${isCompact ? "4pt" : "4.8pt"};
                 font-weight: 900;
                 background: #ffffff;
                 color: #851435;
@@ -336,8 +344,8 @@ END:VCARD`
               .body-content {
                 display: flex;
                 flex: 1;
-                padding: 1.2mm 2mm;
-                gap: 2mm;
+                padding: ${isCompact ? "0.8mm 1.2mm" : "1.2mm 2mm"};
+                gap: ${isCompact ? "1.2mm" : "2mm"};
                 align-items: center;
               }
               .info-col {
@@ -349,7 +357,7 @@ END:VCARD`
                 height: 100%;
               }
               .asset-name {
-                font-size: 7.2pt;
+                font-size: ${isCompact ? "5.8pt" : "7.2pt"};
                 font-weight: 800;
                 color: #000000;
                 white-space: nowrap;
@@ -360,31 +368,31 @@ END:VCARD`
                 background: #f0f0f0;
                 border: 0.8px solid #999999;
                 padding: 0.5px 2px;
-                margin: 0.5mm 0;
-                font-size: 6pt;
+                margin: 0.4mm 0;
+                font-size: ${isCompact ? "4.8pt" : "6pt"};
                 font-family: monospace;
                 font-weight: 800;
               }
               .it-highlight {
-                font-size: 5.4pt;
+                font-size: ${isCompact ? "4.4pt" : "5.4pt"};
                 font-weight: 900;
                 color: #851435;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                line-height: 1.2;
+                line-height: 1.15;
               }
               .meta-line {
-                font-size: 5pt;
+                font-size: ${isCompact ? "4.1pt" : "5pt"};
                 color: #333333;
-                line-height: 1.2;
+                line-height: 1.15;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
               }
               .qr-col {
-                width: 22mm;
-                height: 22mm;
+                width: ${isCompact ? "16mm" : "22mm"};
+                height: ${isCompact ? "16mm" : "22mm"};
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -392,15 +400,15 @@ END:VCARD`
                 border: 0.8px solid #cccccc;
                 padding: 1px;
                 background: #ffffff;
-                shrink: 0;
+                flex-shrink: 0;
               }
               .qr-col img {
-                width: 18.5mm;
-                height: 18.5mm;
+                width: ${isCompact ? "13.2mm" : "18.5mm"};
+                height: ${isCompact ? "13.2mm" : "18.5mm"};
                 object-fit: contain;
               }
               .qr-text {
-                font-size: 3.5pt;
+                font-size: ${isCompact ? "2.8pt" : "3.5pt"};
                 font-weight: 900;
                 color: #851435;
                 text-align: center;
@@ -408,7 +416,7 @@ END:VCARD`
               .footer {
                 background: #000000;
                 color: #ffffff;
-                font-size: 4.2pt;
+                font-size: ${isCompact ? "3.5pt" : "4.2pt"};
                 font-weight: 700;
                 text-align: center;
                 padding: 0.8px 0;
@@ -420,14 +428,14 @@ END:VCARD`
             <div class="sticker">
               <div class="header">
                 <div class="company">${companyName}</div>
-                <div class="badge">IT ASSET TAG</div>
+                <div class="badge">${asset.assetTag || "IT ASSET TAG"}</div>
               </div>
               <div class="body-content">
                 <div class="info-col">
                   <div class="asset-name">${asset.name}</div>
-                  <div class="sn-box">S/N: ${asset.serialNumber}</div>
+                  <div class="sn-box">${asset.assetTag ? `${asset.assetTag} • ` : ""}S/N: ${asset.serialNumber}</div>
                   <div class="it-highlight">IT In-Charge: ${itOfficerName}</div>
-                  <div class="meta-line">IT Email: <strong>${itOfficerEmail}</strong></div>
+                  ${!isCompact ? `<div class="meta-line">IT Email: <strong>${itOfficerEmail}</strong></div>` : ""}
                   <div class="meta-line">User: <strong>${assignedUser}</strong></div>
                   <div class="meta-line">Location: <strong>${asset.location || "Office"}</strong></div>
                 </div>
@@ -610,18 +618,35 @@ END:VCARD`
 
         {/* Live Sticker Preview Box with manual text + QR */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
               <Tag size={13} className="text-mainetti-800" />
-              ফিজিক্যাল স্টিকার প্রিভিউ (Physical Sticker Label Preview)
+              Physical Sticker Label Preview
             </span>
-            <span className="text-[10px] text-gray-500 font-bold bg-gray-100 px-2 py-0.5 rounded-md">
-              72mm × 38mm (300 DPI)
-            </span>
+            <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setStickerSize("72x38")}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                  stickerSize === "72x38" ? "bg-white text-mainetti-800 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                72×38mm (Standard)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStickerSize("50x30")}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                  stickerSize === "50x30" ? "bg-white text-mainetti-800 shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                50×30mm (Thermal)
+              </button>
+            </div>
           </div>
 
           {/* HTML & CSS High-Fidelity Sticker Preview */}
-          <div className="p-4 sm:p-5 bg-gray-100/80 rounded-3xl border border-gray-200 flex flex-col items-center justify-center">
+          <div className="p-4 sm:p-5 bg-gray-100/80 rounded-2xl border border-gray-200 flex flex-col items-center justify-center">
             <div className="w-full max-w-lg bg-white border-2 border-gray-900 rounded-xl shadow-lg overflow-hidden flex flex-col justify-between">
               {/* Header Bar */}
               <div className="bg-mainetti-800 text-white px-3.5 py-2 flex items-center justify-between">
@@ -629,7 +654,7 @@ END:VCARD`
                   {companyName}
                 </span>
                 <span className="text-[9px] font-black bg-white text-mainetti-800 px-2 py-0.5 rounded uppercase tracking-widest shrink-0">
-                  IT ASSET TAG
+                  {asset.assetTag || "IT ASSET TAG"}
                 </span>
               </div>
 
@@ -641,9 +666,12 @@ END:VCARD`
                     {asset.name}
                   </h4>
 
-                  {/* Serial Number Box */}
-                  <div className="inline-block bg-gray-50 border border-gray-300 rounded px-2 py-0.5">
-                    <span className="text-[10px] font-bold text-gray-500 uppercase">S/N: </span>
+                  {/* Serial Number & Corporate Asset Tag Box */}
+                  <div className="inline-flex flex-wrap items-center gap-1.5 bg-gray-50 border border-gray-300 rounded px-2 py-0.5">
+                    {asset.assetTag && (
+                      <span className="text-xs font-black font-mono text-mainetti-800">{asset.assetTag} ·</span>
+                    )}
+                    <span className="text-[10px] font-bold text-gray-500 uppercase">S/N:</span>
                     <span className="text-xs font-black font-mono text-black">{asset.serialNumber}</span>
                   </div>
 

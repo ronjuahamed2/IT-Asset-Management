@@ -1,56 +1,59 @@
 /**
- * Iframe-safe printing utility.
- * Uses a hidden temporary iframe instead of window.open() so printing works cleanly
- * inside sandboxed preview iframes as well as standard desktop browsers.
+ * Reliable iframe-based HTML printing utility matching the verified AssetQRModal engine.
+ * Reuses a persistent same-origin hidden iframe (without visibility:hidden or srcDoc)
+ * and injects an onload print hook plus synchronous fallback when ready.
  */
 export function printHtmlDocument(htmlContent: string) {
   if (typeof document === "undefined") return;
 
-  const existingFrame = document.getElementById("mainetti-print-iframe");
-  if (existingFrame) {
-    existingFrame.remove();
+  let iframe = document.getElementById("mainetti-print-iframe") as HTMLIFrameElement | null;
+  if (!iframe) {
+    iframe = document.createElement("iframe");
+    iframe.id = "mainetti-print-iframe";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
   }
 
-  const iframe = document.createElement("iframe");
-  iframe.id = "mainetti-print-iframe";
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  iframe.style.visibility = "hidden";
-
-  document.body.appendChild(iframe);
-
-  const doc = iframe.contentDocument || iframe.contentWindow?.document;
-  if (!doc) {
+  const win = iframe.contentWindow;
+  const doc = iframe.contentDocument || win?.document;
+  if (!doc || !win) {
     window.print();
     return;
   }
 
+  // Inject self-contained onload print script if not already present (matches AssetQRModal)
+  const hasPrintScript = htmlContent.includes("window.print()");
+  const printableHtml = hasPrintScript
+    ? htmlContent
+    : htmlContent.replace(
+        /<\/body>/i,
+        `<script>
+          window.onload = function() {
+            setTimeout(function() {
+              try { window.focus(); window.print(); } catch (e) {}
+            }, 150);
+          };
+        </script></body>`
+      );
+
   doc.open();
-  doc.write(htmlContent);
+  doc.write(printableHtml);
   doc.close();
 
-  const triggerPrint = () => {
+  // Synchronous fallback when there are no external/pending images to decode
+  const imgs = Array.from(doc.images || []);
+  const hasPendingImages = imgs.some((img) => !img.complete);
+  if (!hasPendingImages) {
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
+      win.focus();
+      win.print();
     } catch {
-      window.print();
+      // Handled by onload script inside iframe
     }
-    setTimeout(() => {
-      if (iframe.parentNode) {
-        iframe.parentNode.removeChild(iframe);
-      }
-    }, 1500);
-  };
-
-  if (iframe.contentWindow) {
-    // Allow images (e.g., base64 digital signature PNG) to finish decoding before printing
-    setTimeout(triggerPrint, 250);
-  } else {
-    triggerPrint();
   }
 }

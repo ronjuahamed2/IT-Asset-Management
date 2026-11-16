@@ -103,7 +103,18 @@ interface Employee {
   department?: string;
   employeeId?: string;
   sisterConcern?: string;
+  status?: string;
 }
+
+const isITDepartment = (department?: string) => {
+  const dept = (department || "").trim().toLowerCase();
+  if (!dept) return false;
+  return (
+    dept.includes("information technology") ||
+    dept === "it" ||
+    /\bit\b/.test(dept)
+  );
+};
 
 const COMMON_ISSUE_PRESETS = [
   {
@@ -198,6 +209,9 @@ function TicketingSystemContent() {
 
   const brandName = settings.companyName || "Mainetti IT";
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+  const itEmployees = employees.filter(
+    (emp) => isITDepartment(emp.department) && emp.status !== "Inactive"
+  );
 
   const [newTicketForm, setNewTicketForm] = useState({
     title: "",
@@ -1248,9 +1262,16 @@ function TicketingSystemContent() {
                   onChange={(e) => handleAssigneeChange(activeTicket.id, e.target.value)}
                   className="mt-1 w-full text-[10px] font-bold bg-white border border-gray-200 rounded-lg p-1 outline-none cursor-pointer"
                 >
-                  <option value="">Select Assignee</option>
-                  {employees.map(emp => (
-                    <option key={emp.id} value={emp.name}>{emp.name}</option>
+                  <option value="">Select IT Assignee</option>
+                  {activeTicket.assignedTo &&
+                    activeTicket.assignedTo !== "Unassigned" &&
+                    !itEmployees.some((emp) => emp.name === activeTicket.assignedTo) && (
+                      <option value={activeTicket.assignedTo}>{activeTicket.assignedTo}</option>
+                    )}
+                  {itEmployees.map(emp => (
+                    <option key={emp.id} value={emp.name}>
+                      {emp.name} ({emp.department || "Information Technology"})
+                    </option>
                   ))}
                 </select>
               </div>
@@ -1520,7 +1541,7 @@ function TicketingSystemContent() {
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">
-                  Assign To Agent (Optional)
+                  Assign To IT Agent (Optional)
                 </label>
                 <select
                   value={newTicketForm.assignedTo}
@@ -1528,8 +1549,8 @@ function TicketingSystemContent() {
                   className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold focus:bg-white outline-none cursor-pointer"
                 >
                   <option value="">Unassigned</option>
-                  {employees.map(emp => (
-                    <option key={emp.id} value={emp.name}>{emp.name} ({emp.department || "Staff"})</option>
+                  {itEmployees.map(emp => (
+                    <option key={emp.id} value={emp.name}>{emp.name} ({emp.department || "Information Technology"})</option>
                   ))}
                 </select>
               </div>

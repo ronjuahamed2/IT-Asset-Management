@@ -16,7 +16,8 @@ import { collection, addDoc, updateDoc, doc, serverTimestamp } from "@/lib/data-
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { printHtmlDocument } from "@/lib/print-helper";
+import DocumentPreviewModal from "@/components/DocumentPreviewModal";
+import { generateHandoverSlipPdf } from "@/lib/pdf-generator";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,7 @@ interface Asset {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   status: string;
   location: string;
@@ -74,6 +76,7 @@ export default function HandoverSignatureModal({
   const [savedSlipId, setSavedSlipId] = useState<string | null>(null);
   const [savedSignatureUrl, setSavedSignatureUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const employeeCompany = employee?.sisterConcern || defaultCompany;
@@ -174,24 +177,38 @@ export default function HandoverSignatureModal({
     setSavedSignatureUrl(null);
   };
 
-  const generatePrintableHtml = (sigDataUrl: string | null) => {
+  const escapeHtml = (val: unknown) =>
+    String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const safeFileSlug = (employee.name || "employee")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  const generatePrintableHtml = (sigDataUrl: string | null, slipIdOverride?: string | null) => {
+    const activeSlipId = slipIdOverride ?? savedSlipId;
     const itemsRows = assignedDevices.map((d, index) => `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${d.name}</strong></td>
-        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${d.serialNumber}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.category}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.status}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${d.location || "Office"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(d.name)}</strong>${d.assetTag ? `<div style="font-size:10px;color:#851435;font-family:monospace;">Tag: ${escapeHtml(d.assetTag)}</div>` : ""}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(d.serialNumber || "N/A")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.category)}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.status)}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(d.location || "Office")}</td>
       </tr>
     `).join("");
 
     const softwareRows = assignedLicenses.map((lic, index) => `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${lic.name}</strong></td>
-        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${lic.licenseKey || "Standard Assigned"}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${lic.expiryDate || "Perpetual / Annual"}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(lic.name)}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(lic.licenseKey || "Standard Assigned")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(lic.expiryDate || "Perpetual / Annual")}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">Active Licensed Seat</td>
       </tr>
     `).join("");
@@ -200,9 +217,11 @@ export default function HandoverSignatureModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Equipment Handover Form - ${employee.name}</title>
+          <meta charset="utf-8" />
+          <title>Equipment Handover Form - ${escapeHtml(employee.name)}</title>
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 25px; color: #111; }
+            @page { size: A4 portrait; margin: 12mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 24px; color: #111; background: #fff; margin: 0; }
             .header { text-align: center; border-bottom: 2px solid #851435; padding-bottom: 12px; margin-bottom: 20px; }
             .title { font-size: 20px; font-weight: 900; color: #851435; text-transform: uppercase; margin: 0; }
             .subtitle { font-size: 13px; color: #555; margin-top: 4px; font-weight: bold; }
@@ -219,18 +238,18 @@ export default function HandoverSignatureModal({
         </head>
         <body>
           <div class="header">
-            <h1 class="title">${employeeCompany}</h1>
-            <p class="subtitle">IT ASSET & SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
-            ${savedSlipId ? `<p style="font-size: 10px; color: #666; margin: 2px 0 0 0;">Digital Slip Ref: ${savedSlipId}</p>` : ""}
+            <h1 class="title">${escapeHtml(employeeCompany)}</h1>
+            <p class="subtitle">IT ASSET &amp; SOFTWARE HANDOVER ACKNOWLEDGEMENT SLIP</p>
+            ${activeSlipId ? `<p style="font-size: 10px; color: #666; margin: 2px 0 0 0;">Digital Slip Ref: ${escapeHtml(activeSlipId)}</p>` : ""}
           </div>
 
           <div class="emp-card">
-            <div><strong>Employee Name:</strong> ${employee.name}</div>
-            <div><strong>Employee ID:</strong> ${employee.employeeId || "N/A"}</div>
-            <div><strong>Department:</strong> ${employee.department}</div>
-            <div><strong>Designation:</strong> ${employee.designation || "Staff"}</div>
-            <div><strong>Email Address:</strong> ${employee.email}</div>
-            <div><strong>Issue Date:</strong> ${new Date().toLocaleDateString()}</div>
+            <div><strong>Employee Name:</strong> ${escapeHtml(employee.name)}</div>
+            <div><strong>Employee ID:</strong> ${escapeHtml(employee.employeeId || "N/A")}</div>
+            <div><strong>Department:</strong> ${escapeHtml(employee.department)}</div>
+            <div><strong>Designation:</strong> ${escapeHtml(employee.designation || "Staff")}</div>
+            <div><strong>Email Address:</strong> ${escapeHtml(employee.email)}</div>
+            <div><strong>Issue Date:</strong> ${escapeHtml(new Date().toLocaleDateString())}</div>
           </div>
 
           <h3 style="font-size: 14px; margin-bottom: 5px; color: #851435;">Assigned Hardware / Equipment List (${assignedDevices.length} items):</h3>
@@ -270,22 +289,22 @@ export default function HandoverSignatureModal({
 
           <div class="terms">
             <p style="margin: 0;"><strong>Declaration:</strong> I acknowledge receipt of the company property and software credentials listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
-            ${acknowledgerNotes ? `<p style="margin: 6px 0 0 0;"><strong>Notes:</strong> ${acknowledgerNotes}</p>` : ""}
+            ${acknowledgerNotes ? `<p style="margin: 6px 0 0 0;"><strong>Notes:</strong> ${escapeHtml(acknowledgerNotes)}</p>` : ""}
           </div>
 
           <div class="signatures">
             <div class="sig-box">
               ${sigDataUrl ? `<img src="${sigDataUrl}" alt="Employee Digital Signature" class="sig-img" />` : `<div style="height: 65px;"></div>`}
               <div class="sig-line">
-                <p style="margin: 0; font-weight: bold; font-size: 13px;">${employee.name}</p>
-                Employee Signature & Date
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${escapeHtml(employee.name)}</p>
+                Employee Signature &amp; Date
               </div>
-              ${sigDataUrl ? `<div class="stamp">✓ Digitally Signed (${new Date().toLocaleString()})</div>` : ""}
+              ${sigDataUrl ? `<div class="stamp">&#10003; Digitally Signed (${escapeHtml(new Date().toLocaleString())})</div>` : ""}
             </div>
             <div class="sig-box">
               <div style="height: 65px;"></div>
               <div class="sig-line">
-                <p style="margin: 0; font-weight: bold; font-size: 13px;">${user?.displayName || "IT Engineer"}</p>
+                <p style="margin: 0; font-weight: bold; font-size: 13px;">${escapeHtml(user?.displayName || "IT Engineer")}</p>
                 IT Department Custodian
               </div>
             </div>
@@ -315,11 +334,14 @@ export default function HandoverSignatureModal({
         employeeEmail: employee.email,
         department: employee.department,
         sisterConcern: employeeCompany,
+        assetsCount: assignedDevices.length,
+        licensesCount: assignedLicenses.length,
         assetIds: assignedDevices.map(d => d.id),
         assetSummary: assignedDevices.map(d => `${d.name} (${d.serialNumber})`),
         licenseIds: assignedLicenses.map(l => l.id),
         licenseSummary: assignedLicenses.map(l => l.name),
         signatureDataUrl: sigDataUrl,
+        signerName: employee.name,
         notes: acknowledgerNotes.trim(),
         custodianName: user?.displayName || user?.email || "IT Admin",
         signedAt: serverTimestamp(),
@@ -342,8 +364,8 @@ export default function HandoverSignatureModal({
       setSavedSignatureUrl(sigDataUrl);
       if (onSignedSuccess) onSignedSuccess(sigDataUrl);
 
-      // Trigger iframe print with embedded signature
-      printHtmlDocument(generatePrintableHtml(sigDataUrl));
+      // Open interactive preview with embedded digital signature for print or download
+      setPreviewHtml(generatePrintableHtml(sigDataUrl, docRef.id));
     } catch (err: any) {
       try {
         handleFirestoreError(err, OperationType.CREATE, "handover_slips");
@@ -355,7 +377,7 @@ export default function HandoverSignatureModal({
   };
 
   const handleBlankPrint = () => {
-    printHtmlDocument(generatePrintableHtml(savedSignatureUrl));
+    setPreviewHtml(generatePrintableHtml(savedSignatureUrl));
   };
 
   return (
@@ -499,6 +521,28 @@ export default function HandoverSignatureModal({
           </div>
         </div>
       </div>
+
+      <DocumentPreviewModal
+        isOpen={!!previewHtml}
+        onClose={() => setPreviewHtml(null)}
+        title={`Signed Handover Slip — ${employee.name}`}
+        subtitle={`${assignedDevices.length} Hardware • ${assignedLicenses.length} Software Seat(s)`}
+        htmlContent={previewHtml || ""}
+        downloadFileName={`handover-slip-${safeFileSlug}.html`}
+        pdfFileName={`handover-slip-${safeFileSlug}.pdf`}
+        onGeneratePdf={() =>
+          generateHandoverSlipPdf({
+            companyName: employeeCompany,
+            employee,
+            assignedDevices,
+            assignedLicenses,
+            custodianName: user?.displayName || "IT Engineer",
+            slipId: savedSlipId,
+            notes: acknowledgerNotes.trim(),
+            signatureDataUrl: savedSignatureUrl,
+          })
+        }
+      />
     </div>
   );
 }

@@ -17,6 +17,8 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .tabular-nums {
@@ -36,6 +38,16 @@ body {
   scrollbar-width: none;
 }
 
+/* Accessible keyboard focus ring aligned with brand palette */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(133, 20, 53, 0.55);
+  outline-offset: 2px;
+}
+
 /* Smooth dark theme surface adaptation for form inputs and secondary cards without altering primary brand buttons */
 html.dark input:not([type="checkbox"]):not([type="radio"]),
 html.dark select,
@@ -45,6 +57,11 @@ html.dark textarea {
   border-color: #1e293b;
 }
 
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
 html.dark table thead {
   background-color: #0f172a;
   border-color: #1e293b;
@@ -52,4 +69,11 @@ html.dark table thead {
 
 html.dark table tbody tr:hover {
   background-color: rgba(30, 41, 59, 0.45);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
 }

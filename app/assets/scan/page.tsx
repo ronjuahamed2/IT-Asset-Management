@@ -42,6 +42,7 @@ interface AssetData {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   sisterConcern?: string;
   status: string;
@@ -218,20 +219,36 @@ function AssetScanContent() {
     setSearchingManual(true);
     setError(null);
     try {
-      const q = query(collection(db, "assets"), where("serialNumber", "==", manualInput.trim()));
+      const term = manualInput.trim();
+      const upperTerm = term.toUpperCase();
+      const q = query(collection(db, "assets"), where("serialNumber", "==", term));
       const snap = await getDocs(q);
       if (!snap.empty) {
         const first = snap.docs[0];
         setAsset({ id: first.id, ...first.data() } as AssetData);
         setIsScanning(false);
       } else {
-        const docRef = doc(db, "assets", manualInput.trim());
+        const docRef = doc(db, "assets", term);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           setAsset({ id: docSnap.id, ...docSnap.data() } as AssetData);
           setIsScanning(false);
         } else {
-          setError(`No asset found with Serial Number or ID "${manualInput.trim()}".`);
+          // Also check by Corporate Asset Tag (stored in extraJson on MS SQL / document field on Firestore)
+          const allSnap = await getDocs(collection(db, "assets"));
+          const matchedByTag = allSnap.docs.find((d) => {
+            const data = d.data() as any;
+            return (
+              String(data.assetTag || "").toUpperCase() === upperTerm ||
+              String(data.serialNumber || "").toUpperCase() === upperTerm
+            );
+          });
+          if (matchedByTag) {
+            setAsset({ id: matchedByTag.id, ...matchedByTag.data() } as AssetData);
+            setIsScanning(false);
+          } else {
+            setError(`No asset found with Asset Tag, Serial Number, or ID "${term}".`);
+          }
         }
       }
     } catch (err: any) {

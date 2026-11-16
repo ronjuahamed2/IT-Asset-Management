@@ -24,6 +24,8 @@ import {
   QrCode,
   Wifi,
   WifiOff,
+  Banknote,
+  TrendingUp,
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
@@ -59,11 +61,11 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 const CATEGORY_COLORS = [
   "#851435",
-  "#7c3aed",
-  "#db2777",
-  "#ea580c",
+  "#0f172a",
   "#059669",
   "#0284c7",
+  "#d97706",
+  "#64748b",
 ];
 
 function parseAnyDate(val: any): Date | null {
@@ -348,6 +350,17 @@ export default function Dashboard() {
       ispAvgUptime = Number((perLine.reduce((a, b) => a + b, 0) / perLine.length).toFixed(2));
     }
 
+    const hardwarePortfolioValue = filteredAssets
+      .filter((a) => a.status !== "Archived")
+      .reduce((acc, a) => acc + (Number(a.purchaseCost) || 0), 0);
+
+    const annualLicenseSpend = filteredLicenses.reduce((acc, l) => acc + (Number(l.cost) || 0), 0);
+    const monthlyEmailSpend = filteredEmails
+      .filter((e) => e.accountStatus === "Active")
+      .reduce((acc, e) => acc + (Number(e.monthlyCost) || 0), 0);
+    const monthlySoftwareAndMailOpEx = monthlyEmailSpend + annualLicenseSpend / 12;
+    const totalMonthlyOpEx = ispMonthlySpend + monthlySoftwareAndMailOpEx;
+
     return {
       assetCount: filteredAssets.length,
       assignedCount,
@@ -366,6 +379,10 @@ export default function Dashboard() {
       ispDownCount,
       ispMonthlySpend,
       ispAvgUptime,
+      hardwarePortfolioValue,
+      annualLicenseSpend,
+      monthlySoftwareAndMailOpEx,
+      totalMonthlyOpEx,
     };
   }, [filteredAssets, filteredLicenses, filteredEmails, filteredIsps, filteredIspLogs, supportLogsList, slipsList.length, auditsList.length]);
 
@@ -639,8 +656,8 @@ export default function Dashboard() {
       value: stats.licenseCount,
       badge: `${stats.totalSeatsUsed} Seats Used`,
       icon: FileText,
-      color: "text-purple-600 dark:text-purple-400",
-      bg: "bg-purple-50 dark:bg-purple-950/40",
+      color: "text-sky-600 dark:text-sky-400",
+      bg: "bg-sky-50 dark:bg-sky-950/40",
     },
     {
       label: "Supports (Month)",
@@ -859,14 +876,73 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Rapid Operational Action Hub */}
+      {/* IT Portfolio Valuation & Monthly Recurring OpEx Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              Hardware Portfolio Value
+            </p>
+            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
+              {loading ? "—" : formatCurrency(stats.hardwarePortfolioValue)}
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-mainetti-50 dark:bg-rose-950/40 text-mainetti-800 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Banknote size={19} />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              Software &amp; M365 / Mo
+            </p>
+            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
+              {loading ? "—" : formatCurrency(Math.round(stats.monthlySoftwareAndMailOpEx))}
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <FileText size={19} />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              Branch ISP Links / Mo
+            </p>
+            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
+              {loading ? "—" : formatCurrency(stats.ispMonthlySpend)}
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Wifi size={19} />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between gap-3 bg-slate-900 dark:bg-slate-900 border-slate-800 text-white">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Total IT OpEx Run-Rate / Mo
+            </p>
+            <p className="text-lg sm:text-xl font-bold text-white mt-0.5 tabular-nums truncate">
+              {loading ? "—" : formatCurrency(Math.round(stats.totalMonthlyOpEx))}
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-white/10 text-emerald-300 flex items-center justify-center shrink-0">
+            <TrendingUp size={19} />
+          </div>
+        </Card>
+      </div>
+
+      {/* Rapid Operational Action Hub (Harmonized Executive Palette) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
           onClick={() => router.push("/audit")}
-          className="p-5 bg-gradient-to-r from-emerald-900 to-emerald-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-emerald-800 space-y-2"
+          className="p-5 bg-gradient-to-br from-[#851435] to-[#560b21] text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-rose-900/50 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300 tabular-nums">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-200 tabular-nums">
               Floor Verification ({auditCoveragePct}% Verified)
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
@@ -874,17 +950,17 @@ export default function Dashboard() {
             </span>
           </div>
           <h4 className="text-base font-bold">Rapid Physical Audit Mode</h4>
-          <p className="text-xs text-emerald-100/75 font-medium">
+          <p className="text-xs text-rose-100/80 font-medium">
             Scan physical asset tags, verify location, &amp; print variance reports.
           </p>
         </div>
 
         <div
           onClick={() => router.push("/assets")}
-          className="p-5 bg-gradient-to-r from-purple-900 to-purple-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-purple-800 space-y-2"
+          className="p-5 bg-gradient-to-br from-slate-800 to-slate-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-slate-700/70 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-purple-300">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
               Spreadsheet Batching
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
@@ -892,26 +968,26 @@ export default function Dashboard() {
             </span>
           </div>
           <h4 className="text-base font-bold">Bulk Excel/CSV Importer</h4>
-          <p className="text-xs text-purple-100/75 font-medium">
+          <p className="text-xs text-slate-300/80 font-medium">
             Upload CSVs or paste tabular records to batch-create inventory &amp; staff.
           </p>
         </div>
 
         <div
           onClick={() => router.push("/employees")}
-          className="p-5 bg-gradient-to-r from-[#450719] to-[#70132E] text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-rose-900/60 space-y-2"
+          className="p-5 bg-gradient-to-br from-emerald-900 to-emerald-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-emerald-800/70 space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300 tabular-nums">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300 tabular-nums">
               {stats.signedSlipsCount} Signed Handover Slips
             </span>
             <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
               <FileSignature size={16} />
             </span>
           </div>
-          <h4 className="text-base font-bold">Digital Sign-off &amp; License Seats</h4>
-          <p className="text-xs text-rose-100/75 font-medium">
-            Capture employee signatures on handover slips &amp; manage software seats.
+          <h4 className="text-base font-bold">Digital Sign-off &amp; Clearance</h4>
+          <p className="text-xs text-emerald-100/80 font-medium">
+            Capture handover signatures, manage seats &amp; print IT clearance certificates.
           </p>
         </div>
       </div>
@@ -1012,7 +1088,7 @@ export default function Dashboard() {
                 <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Assets</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 bg-purple-600 rounded-full" />
+                <div className="w-3 h-3 bg-sky-600 rounded-full" />
                 <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Licenses</span>
               </div>
             </div>
@@ -1026,8 +1102,8 @@ export default function Dashboard() {
                     <stop offset="95%" stopColor="#851435" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="colorLicenses" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#7c3aed" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.14} />
+                    <stop offset="95%" stopColor="#0284c7" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
@@ -1069,7 +1145,7 @@ export default function Dashboard() {
                 <Area
                   type="monotone"
                   dataKey="licenses"
-                  stroke="#7c3aed"
+                  stroke="#0284c7"
                   strokeWidth={3.5}
                   fillOpacity={1}
                   fill="url(#colorLicenses)"

@@ -39,6 +39,7 @@ export interface DrawerAsset {
   id: string;
   name: string;
   serialNumber: string;
+  assetTag?: string;
   category: string;
   sisterConcern?: string;
   status: string;
@@ -218,17 +219,17 @@ export default function AssetDetailDrawer({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-gray-200 flex flex-col animate-in slide-in-from-right duration-200"
+        className="w-full max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-gray-200 dark:border-slate-800 flex flex-col animate-in slide-in-from-right duration-200"
       >
         {/* Drawer Header */}
-        <div className="p-6 border-b border-gray-100 flex items-start justify-between gap-4">
+        <div className="p-6 border-b border-gray-100 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-mainetti-50 text-mainetti-800 border border-mainetti-100 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 border border-mainetti-100 dark:border-rose-900/50 flex items-center justify-center shrink-0">
               {getCategoryIcon(asset.category)}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg font-bold text-gray-900 truncate">{asset.name}</h2>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white truncate">{asset.name}</h2>
                 <span
                   className={cn(
                     "px-2.5 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap",
@@ -238,8 +239,28 @@ export default function AssetDetailDrawer({
                   {asset.status}
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
-                <span className="font-mono font-semibold text-gray-700">
+              <div className="flex items-center gap-2 mt-1 text-xs text-gray-500 dark:text-slate-400 flex-wrap">
+                {asset.assetTag && (
+                  <>
+                    <span className="font-mono font-bold text-mainetti-800 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/50 border border-mainetti-200 dark:border-rose-900 px-1.5 py-0.5 rounded">
+                      {asset.assetTag}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyValue("tag", asset.assetTag)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-mainetti-800 cursor-pointer"
+                      title="Copy Asset Tag"
+                    >
+                      {copiedKey === "tag" ? (
+                        <Check size={12} className="text-emerald-600" />
+                      ) : (
+                        <Copy size={12} />
+                      )}
+                    </button>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span className="font-mono font-semibold text-gray-700 dark:text-slate-200">
                   S/N: {asset.serialNumber || "N/A"}
                 </span>
                 {asset.serialNumber && (
