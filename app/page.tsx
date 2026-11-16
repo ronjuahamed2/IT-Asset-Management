@@ -671,13 +671,22 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200/75 dark:border-slate-800/80">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-13 h-13 bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl flex items-center justify-center p-1.5 shadow-sm shrink-0 overflow-hidden">
+          <div className="w-14 h-14 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl flex items-center justify-center p-2 shadow-sm shrink-0 overflow-hidden">
             <BrandLogo size={42} />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-mainetti-700 dark:text-rose-400">
+              <span>
+                {activeSisterConcern !== "All" ? "Sister Concern Scope" : "Enterprise Portal"}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium tracking-wider">
+                IT Operations
+              </span>
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight truncate">
                 {activeSisterConcern !== "All"
                   ? activeSisterConcern
@@ -687,17 +696,15 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={openBrandModal}
-                  title="Customize Company Name"
-                  className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer shrink-0"
+                  title="Customize Company Name & Subtitle"
+                  aria-label="Customize Company Name and Subtitle"
+                  className="p-1.5 text-slate-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50/80 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
                 >
-                  <Pencil size={15} />
+                  <Pencil size={14} />
                 </button>
               )}
-              <span className="text-xs font-semibold text-gray-500 dark:text-slate-400 whitespace-nowrap">
-                · {activeSisterConcern !== "All" ? "Sister Concern Scope" : "Enterprise Portal"}
-              </span>
             </div>
-            <p className="text-gray-500 dark:text-slate-400 font-medium tracking-tight text-xs sm:text-sm mt-0.5 truncate">
+            <p className="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-[13px] tracking-[0.01em] truncate">
               {settings.divisionName ||
                 "Real-time IT asset performance, inventory & distribution."}
             </p>
@@ -707,7 +714,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => router.push("/assets/scan")}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-700 dark:text-slate-200 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
           >
             <QrCode size={15} className="text-mainetti-800 dark:text-rose-400" />
             <span>Scan QR Tag</span>

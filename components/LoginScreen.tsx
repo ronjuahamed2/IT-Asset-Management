@@ -4,7 +4,6 @@ import { useState } from "react";
 import Image from "next/image";
 import { useAuth, UserLookupResult } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import BrandLogo from "@/components/BrandLogo";
 import {
   ShieldCheck,
   Lock,
@@ -279,23 +278,8 @@ export default function LoginScreen() {
       {/* Top Spacer to keep card vertically centered */}
       <div className="h-1 z-10" aria-hidden="true" />
 
-      {/* Center Compact Auth Card with Brand Header Directly Above */}
-      <main className="w-full max-w-[392px] mx-auto my-auto z-10 py-2 space-y-3.5">
-        {/* Centered Brand Mark, Company Name & IT Subtitle above Login Card */}
-        <div className="flex items-center justify-center gap-3 px-2">
-          <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-lg border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-            <BrandLogo size={32} />
-          </div>
-          <div className="leading-tight text-left">
-            <span className="text-white font-bold text-sm sm:text-base tracking-tight block drop-shadow-sm">
-              {brandName}
-            </span>
-            <span className="text-[10px] font-medium lowercase tracking-[0.05em] text-rose-200/90 block mt-0.5">
-              {settings.portalSubtitle || "information technology"}
-            </span>
-          </div>
-        </div>
-
+      {/* Center Compact Auth Card */}
+      <main className="w-full max-w-[392px] mx-auto my-auto z-10 py-2">
         <div className="bg-white/95 backdrop-blur-xl rounded-[26px] p-6 sm:p-7 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] border border-white/30 space-y-4 animate-in fade-in zoom-in-95 duration-200">
           {/* ------------------------------------------------------------- */}
           {/* VIEW A: 2FA CHALLENGE STEP (When 2FA is active for logging user) */}

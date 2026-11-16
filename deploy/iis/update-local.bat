@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0\..\.."
 
 echo =====================================================
-echo  Mainetti IT Asset Portal - Safe Update (ZIP / Local)
+echo  Mainetti IT Asset Portal - 1-Click Local Update
 echo =====================================================
 
 if not exist ".env" (
@@ -13,7 +13,11 @@ if not exist ".env" (
   exit /b 1
 )
 
-echo [1/4] Installing Node dependencies...
+echo [1/5] Stopping PM2 app and clearing stale .next build cache...
+call pm2 stop mainetti-itam >nul 2>&1
+if exist ".next" rmdir /s /q ".next"
+
+echo [2/5] Installing Node dependencies...
 call npm install
 if errorlevel 1 (
   echo ERROR: npm install failed.
@@ -21,7 +25,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [2/4] Updating Prisma Client and syncing MS SQL schema...
+echo [3/5] Updating Prisma Client and syncing MS SQL schema...
 call npx prisma generate
 if errorlevel 1 (
   echo ERROR: prisma generate failed.
@@ -36,22 +40,24 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [3/4] Building Next.js production bundle...
+echo [4/5] Building clean Next.js production bundle...
 call npm run build
 if errorlevel 1 (
-  echo ERROR: npm run build failed. Existing PM2 process was NOT restarted.
+  echo ERROR: npm run build failed. Fix the error above and re-run this script.
   pause
   exit /b 1
 )
 
-echo [4/4] Restarting PM2 process (with updated env)...
-call pm2 restart mainetti-itam --update-env
+echo [5/5] Starting fresh PM2 process...
+call pm2 delete mainetti-itam >nul 2>&1
+call pm2 start deploy\iis\ecosystem.config.cjs
 if errorlevel 1 (
-  echo PM2 process not found, starting fresh...
-  call pm2 start deploy\iis\ecosystem.config.cjs
+  echo ERROR: PM2 start failed. Ensure PM2 is installed globally: npm install -g pm2
+  pause
+  exit /b 1
 )
 call pm2 save
 
 echo.
-echo UPDATE COMPLETE! Portal restarted cleanly on http://127.0.0.1:3000
+echo UPDATE COMPLETE! Press Ctrl+Shift+R in your browser to view updates.
 pause
