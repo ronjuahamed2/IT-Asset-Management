@@ -8,12 +8,14 @@ interface BrandLogoProps {
   size?: number;
   className?: string;
   alt?: string;
+  tone?: "auto" | "burgundy" | "white";
 }
 
 export default function BrandLogo({
   size = 36,
   className,
   alt,
+  tone = "auto",
 }: BrandLogoProps) {
   const { settings } = useSettings();
   const label = alt || `${settings.companyName || "Mainetti IT"} Logo`;
@@ -27,19 +29,55 @@ export default function BrandLogo({
         width={size}
         height={size}
         referrerPolicy="no-referrer"
-        className={cn("object-contain", className)}
+        className={cn("object-contain bg-transparent", className)}
+      />
+    );
+  }
+
+  if (tone === "white") {
+    return (
+      <Image
+        src="/assets/aistudio/mainetti-mark-white.png"
+        alt={label}
+        width={size}
+        height={size}
+        className={cn("object-contain bg-transparent select-none", className)}
+        referrerPolicy="no-referrer"
+      />
+    );
+  }
+
+  if (tone === "burgundy") {
+    return (
+      <Image
+        src="/assets/aistudio/mainetti-mark-burgundy.png"
+        alt={label}
+        width={size}
+        height={size}
+        className={cn("object-contain bg-transparent select-none", className)}
+        referrerPolicy="no-referrer"
       />
     );
   }
 
   return (
-    <Image
-      src="/assets/aistudio/download_98cde22c.jpg"
-      alt={label}
-      width={size}
-      height={size}
-      className={cn("object-contain", className)}
-      referrerPolicy="no-referrer"
-    />
+    <>
+      <Image
+        src="/assets/aistudio/mainetti-mark-burgundy.png"
+        alt={label}
+        width={size}
+        height={size}
+        className={cn("object-contain bg-transparent select-none dark:hidden", className)}
+        referrerPolicy="no-referrer"
+      />
+      <Image
+        src="/assets/aistudio/mainetti-mark-white.png"
+        alt={label}
+        width={size}
+        height={size}
+        className={cn("object-contain bg-transparent select-none hidden dark:block", className)}
+        referrerPolicy="no-referrer"
+      />
+    </>
   );
 }

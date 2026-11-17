@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
 import { doc, onSnapshot, setDoc, updateDoc } from "@/lib/data-client";
 import { useAuth } from "@/context/AuthContext";
+import { formatPortalSubtitle } from "@/lib/utils";
 
 export interface SisterConcernItem {
   id: string;
@@ -117,7 +118,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           setSettings(prev => ({
             ...prev,
             companyName: parsed.companyName || prev.companyName,
-            portalSubtitle: parsed.portalSubtitle || prev.portalSubtitle,
+            portalSubtitle: formatPortalSubtitle(parsed.portalSubtitle || prev.portalSubtitle),
             divisionName: parsed.divisionName || prev.divisionName,
             logoDataUrl: parsed.logoDataUrl ?? prev.logoDataUrl,
             sidebarTheme: parsed.sidebarTheme || prev.sidebarTheme,
@@ -134,7 +135,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           ...defaultSettings,
           ...data,
           companyName: data.companyName && data.companyName !== "ITAM Pro" ? data.companyName : "Mainetti IT",
-          portalSubtitle: data.portalSubtitle || "IT Portal",
+          portalSubtitle: formatPortalSubtitle(data.portalSubtitle || "IT Portal"),
           sisterConcerns: Array.isArray(data.sisterConcerns) && data.sisterConcerns.length > 0 
             ? data.sisterConcerns 
             : DEFAULT_SISTER_CONCERNS,
@@ -181,7 +182,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateSettings = async (newSettings: Partial<Settings>) => {
-    const updated = { ...settings, ...newSettings, updatedAt: new Date().toISOString() };
+    const normalizedPatch: Partial<Settings> = {
+      ...newSettings,
+      ...(newSettings.portalSubtitle !== undefined
+        ? { portalSubtitle: formatPortalSubtitle(newSettings.portalSubtitle) }
+        : {}),
+    };
+    const updated = { ...settings, ...normalizedPatch, updatedAt: new Date().toISOString() };
     setSettings(updated);
     if (typeof window !== "undefined") {
       try {

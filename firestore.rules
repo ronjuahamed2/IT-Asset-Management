@@ -97,5 +97,13 @@ service cloud.firestore {
     match /software_licenses/{licenseId} {
       allow read, write: if true;
     }
+
+    match /sim_cards/{simId} {
+      allow read, write: if true;
+    }
+
+    match /sim_bills/{billId} {
+      allow read, write: if true;
+    }
   }
 }

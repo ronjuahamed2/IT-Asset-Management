@@ -20,13 +20,19 @@ import {
   ExternalLink,
   Upload,
   UserX,
-  UserCheck
+  UserCheck,
+  Contact,
+  Download,
+  Smartphone,
+  PhoneCall,
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
 import EmployeeForm, { SavedEmployeeSummary } from "@/components/EmployeeForm";
 import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
 import BulkImportModal from "@/components/BulkImportModal";
+import ExportContactsModal from "@/components/ExportContactsModal";
+import { downloadVCardFile, normalizePhoneNumber } from "@/lib/vcard";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -69,12 +75,27 @@ interface Asset {
   vendor?: string;
 }
 
+interface SimCardRecord {
+  id: string;
+  mobileNumber: string;
+  operator?: string;
+  creditLimit?: number;
+  status?: string;
+  sisterConcern?: string;
+  employeeId?: string | null;
+  employeeName?: string;
+  employeeEmail?: string;
+  department?: string;
+  designation?: string;
+}
+
 export default function EmployeeList() {
   const { user } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { toast } = useToast();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [simCards, setSimCards] = useState<SimCardRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -87,6 +108,7 @@ export default function EmployeeList() {
   const [selectedEmployeeIdForDevices, setSelectedEmployeeIdForDevices] = useState<string | null>(null);
   const [openAssignOnOpen, setOpenAssignOnOpen] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
+  const [isExportContactsOpen, setIsExportContactsOpen] = useState(false);
 
   const selectedEmployeeForDevices = selectedEmployeeIdForDevices
     ? employees.find((e) => e.id === selectedEmployeeIdForDevices) || null
@@ -154,9 +176,20 @@ export default function EmployeeList() {
       } catch {}
     });
 
+    // Subscribe to SIM cards in real-time to display official SIM badges & include in .vcf export
+    const unsubscribeSims = onSnapshot(collection(db, "sim_cards"), (snapshot) => {
+      setSimCards(
+        snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        } as SimCardRecord))
+      );
+    });
+
     return () => {
       unsubscribeEmployees();
       unsubscribeAssets();
+      unsubscribeSims();
     };
   }, [user, reloadTick]);
 
@@ -306,13 +339,22 @@ export default function EmployeeList() {
   const onLeaveCount = companyScopedEmployees.filter(e => e.status === "On Leave").length;
   const inactiveCount = companyScopedEmployees.filter(e => e.status === "Inactive").length;
 
+  const getAssignedSimsForEmployee = (emp: Employee) =>
+    simCards.filter((s) => s.employeeId === emp.id && s.status === "Active");
+
   const filteredEmployees = companyScopedEmployees.filter(e => {
     const q = search.toLowerCase();
     const empCompany = e.sisterConcern || defaultCompany;
+    const empSimNumbers = getAssignedSimsForEmployee(e)
+      .map((s) => s.mobileNumber || "")
+      .join(" ")
+      .toLowerCase();
 
     const matchesSearch = 
       e.name?.toLowerCase().includes(q) || 
       e.email?.toLowerCase().includes(q) ||
+      (e.phone || "").toLowerCase().includes(q) ||
+      empSimNumbers.includes(q) ||
       (e.employeeId || "").toLowerCase().includes(q) ||
       (e.designation || "").toLowerCase().includes(q) ||
       empCompany.toLowerCase().includes(q) ||
@@ -332,7 +374,15 @@ export default function EmployeeList() {
           <h2 className="text-2xl font-bold text-gray-900">Employees Directory</h2>
           <p className="text-gray-500">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <button
+            onClick={() => setIsExportContactsOpen(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold hover:border-mainetti-300 hover:bg-mainetti-50/50 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+            title="Export staff & corporate SIM contacts as .vcf for Android & iPhone"
+          >
+            <Contact size={17} className="text-mainetti-800" />
+            <span>Export .vcf</span>
+          </button>
           <button
             onClick={() => setIsBulkImportOpen(true)}
             className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl font-bold hover:bg-purple-100 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
@@ -690,6 +740,10 @@ export default function EmployeeList() {
                 {filteredEmployees.map((employee) => {
                   const company = employee.sisterConcern || defaultCompany;
                   const assignedAssets = getAssignedAssetsForEmployee(employee);
+                  const empSims = getAssignedSimsForEmployee(employee);
+                  const hasVCardPhone =
+                    empSims.some((s) => Boolean(normalizePhoneNumber(s.mobileNumber))) ||
+                    Boolean(normalizePhoneNumber(employee.phone));
 
                   return (
                     <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors group">
@@ -700,7 +754,7 @@ export default function EmployeeList() {
                           className="flex items-center gap-3 cursor-pointer"
                           title="Click to view or assign hardware devices"
                         >
-                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-800 group-hover:text-white transition-colors border border-mainetti-100/60 shadow-2xs">
+                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-800 group-hover:text-white transition-colors border border-mainetti-100/60 shadow-2xs shrink-0">
                             {employee.name.charAt(0)}
                           </div>
                           <div>
@@ -711,6 +765,34 @@ export default function EmployeeList() {
                               <Mail size={12} />
                               <span>{employee.email}</span>
                             </div>
+                            {(empSims.length > 0 || employee.phone) && (
+                              <div
+                                className="flex flex-wrap items-center gap-1.5 mt-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {empSims.map((sim) => (
+                                  <a
+                                    key={sim.id}
+                                    href={`tel:${normalizePhoneNumber(sim.mobileNumber)}`}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-mono font-bold tabular-nums transition-colors"
+                                    title={`Call ${sim.mobileNumber} (${sim.operator || "SIM"} · Limit: ${settings.currency || "BDT"} ${(Number(sim.creditLimit) || 0).toLocaleString()})`}
+                                  >
+                                    <Smartphone size={10} />
+                                    {sim.mobileNumber}
+                                  </a>
+                                ))}
+                                {employee.phone && !empSims.some((s) => s.mobileNumber === employee.phone) && (
+                                  <a
+                                    href={`tel:${normalizePhoneNumber(employee.phone)}`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-mono text-gray-600 hover:text-mainetti-800 tabular-nums transition-colors"
+                                    title={`Call ${employee.phone}`}
+                                  >
+                                    <PhoneCall size={10} />
+                                    {employee.phone}
+                                  </a>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -800,6 +882,53 @@ export default function EmployeeList() {
                       {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {hasVCardPhone && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const phones = [
+                                  ...empSims.map((s) => ({
+                                    number: s.mobileNumber,
+                                    label: "Work SIM" as const,
+                                  })),
+                                  ...(employee.phone
+                                    ? [{ number: employee.phone, label: "Mobile" as const }]
+                                    : []),
+                                ];
+                                const primarySim = empSims[0];
+                                const saved = downloadVCardFile(
+                                  [
+                                    {
+                                      id: employee.id,
+                                      fullName: employee.name,
+                                      phoneNumbers: phones,
+                                      email: employee.email,
+                                      organization: company,
+                                      department: employee.department,
+                                      designation: employee.designation,
+                                      employeeCode: employee.employeeId,
+                                      operator: primarySim?.operator,
+                                      creditLimit: primarySim
+                                        ? Number(primarySim.creditLimit) || 0
+                                        : undefined,
+                                      currency: settings.currency || "BDT",
+                                    },
+                                  ],
+                                  `${employee.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.vcf`
+                                );
+                                if (saved > 0) {
+                                  toast.success(
+                                    "Contact downloaded (.vcf)",
+                                    `${employee.name} saved for Android / iPhone.`
+                                  );
+                                }
+                              }}
+                              title="Download Contact (.vcf) for Android & iPhone"
+                              className="p-2 text-sky-700 hover:text-sky-900 hover:bg-sky-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <Download size={16} />
+                            </button>
+                          )}
                           {/* Dedicated Device Allocation Button */}
                           <button 
                             type="button"
@@ -885,6 +1014,15 @@ export default function EmployeeList() {
         isOpen={isBulkImportOpen}
         onClose={() => setIsBulkImportOpen(false)}
         defaultType="employees"
+      />
+
+      {/* Export Staff & Corporate SIM Contacts (.vcf for Android & iPhone) */}
+      <ExportContactsModal
+        isOpen={isExportContactsOpen}
+        onClose={() => setIsExportContactsOpen(false)}
+        simCards={simCards}
+        employees={employees}
+        defaultSource="employees"
       />
     </div>
   );

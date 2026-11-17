@@ -407,6 +407,56 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["connectionId", "providerName", "startedAt", "status"]
+    },
+    "SimCard": {
+      "title": "SimCard",
+      "description": "Corporate SIM card registry with operator, credit limit, and employee assignment.",
+      "type": "object",
+      "properties": {
+        "mobileNumber": { "type": "string" },
+        "operator": { "type": "string", "enum": ["Grameenphone", "Robi", "Banglalink", "Airtel", "Teletalk"] },
+        "simSerial": { "type": "string" },
+        "planType": { "type": "string", "enum": ["Postpaid", "Prepaid", "Corporate Bundle"] },
+        "packageName": { "type": "string" },
+        "creditLimit": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "In Stock", "Suspended", "Lost / Replaced", "Returned"] },
+        "sisterConcern": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "employeeEmail": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "issuedDate": { "type": "string", "format": "date-time" },
+        "returnedDate": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mobileNumber", "operator", "creditLimit", "status"]
+    },
+    "SimBill": {
+      "title": "SimBill",
+      "description": "Monthly corporate SIM billing and credit limit overage tracking.",
+      "type": "object",
+      "properties": {
+        "simId": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "operator": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "sisterConcern": { "type": "string" },
+        "billingMonth": { "type": "string" },
+        "creditLimit": { "type": "number" },
+        "billedAmount": { "type": "number" },
+        "excessAmount": { "type": "number" },
+        "excessHandling": { "type": "string", "enum": ["Within Limit", "Pending Review", "Employee Deduction", "Company Approved"] },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Unpaid", "Deducted"] },
+        "invoiceNo": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["simId", "mobileNumber", "billingMonth", "billedAmount"]
     }
   },
   "firestore": {
@@ -423,6 +473,8 @@
     "/accessory_logs/{logId}": { "schema": "AccessoryLog", "description": "Movement logs for accessories and consumables." },
     "/isp_connections/{connectionId}": { "schema": "IspConnection", "description": "Collection of branch ISP internet connections." },
     "/isp_downtime_logs/{logId}": { "schema": "IspDowntimeLog", "description": "Downtime and outage history logs for ISP connections." },
+    "/sim_cards/{simId}": { "schema": "SimCard", "description": "Corporate SIM registry, employee assignments, and credit limits." },
+    "/sim_bills/{billId}": { "schema": "SimBill", "description": "Monthly corporate SIM billing and credit limit overage logs." },
     "/settings/{settingId}": { "schema": "SystemSettings", "description": "Global settings document." },
     "/locations/{locationId}": { "schema": "Location", "description": "Collection of locations." },
     "/departments/{departmentId}": { "schema": "Department", "description": "Collection of departments." },

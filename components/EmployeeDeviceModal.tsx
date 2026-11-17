@@ -27,8 +27,12 @@ import {
   Briefcase,
   FileText,
   Key,
-  PenTool
+  PenTool,
+  Download,
+  CreditCard
 } from "lucide-react";
+import Link from "next/link";
+import { downloadVCardFile, normalizePhoneNumber } from "@/lib/vcard";
 import Modal from "@/components/Modal";
 import AssetQRModal from "@/components/AssetQRModal";
 import HandoverSignatureModal from "@/components/HandoverSignatureModal";
@@ -117,10 +121,11 @@ export default function EmployeeDeviceModal({
   const [transferAssetCompany, setTransferAssetCompany] = useState(false);
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
 
-  // Software license tab state
-  const [activeModalTab, setActiveModalTab] = useState<"hardware" | "software">("hardware");
+  // Software license & SIM tab state
+  const [activeModalTab, setActiveModalTab] = useState<"hardware" | "software" | "sim">("hardware");
   const [licenses, setLicenses] = useState<any[]>([]);
   const [emailAccounts, setEmailAccounts] = useState<any[]>([]);
+  const [simCards, setSimCards] = useState<any[]>([]);
   const [selectedLicenseToAssign, setSelectedLicenseToAssign] = useState<string>("");
   const [assigningLicense, setAssigningLicense] = useState(false);
   const [unassigningLicenseId, setUnassigningLicenseId] = useState<string | null>(null);
@@ -162,9 +167,13 @@ export default function EmployeeDeviceModal({
     const unsubEmails = onSnapshot(collection(db, "email_accounts"), (snapshot) => {
       setEmailAccounts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     });
+    const unsubSims = onSnapshot(collection(db, "sim_cards"), (snapshot) => {
+      setSimCards(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
     return () => {
       unsub();
       unsubEmails();
+      unsubSims();
     };
   }, [isOpen]);
 
@@ -193,6 +202,14 @@ export default function EmployeeDeviceModal({
       return matchName || matchAssignedName || matchInEmployeeArray;
     });
   }, [employee, assets]);
+
+  // Find linked Corporate SIM cards
+  const assignedSims = useMemo(() => {
+    if (!employee) return [];
+    return simCards.filter(
+      (s) => s.employeeId === employee.id
+    );
+  }, [employee, simCards]);
 
   // Find linked Email & Security Account
   const employeeEmailProfile = useMemo(() => {
@@ -282,6 +299,44 @@ export default function EmployeeDeviceModal({
   const isCrossCompanyAsset = Boolean(selectedAssetObj && selectedAssetCompany !== employeeCompany);
 
   if (!employee) return null;
+
+  const hasContactPhone =
+    Boolean(normalizePhoneNumber(employee.phone)) ||
+    assignedSims.some((s) => Boolean(normalizePhoneNumber(s.mobileNumber)));
+
+  const handleSaveEmployeeVcf = () => {
+    const phones = [
+      ...assignedSims
+        .filter((s) => s.status === "Active" || assignedSims.length > 0)
+        .map((s) => ({ number: s.mobileNumber, label: "Work SIM" as const })),
+      ...(employee.phone ? [{ number: employee.phone, label: "Mobile" as const }] : []),
+    ];
+    const primarySim = assignedSims.find((s) => s.status === "Active") || assignedSims[0];
+    const count = downloadVCardFile(
+      [
+        {
+          id: employee.id,
+          fullName: employee.name,
+          phoneNumbers: phones,
+          email: employee.email,
+          organization: employeeCompany,
+          department: employee.department,
+          designation: employee.designation,
+          employeeCode: employee.employeeId,
+          operator: primarySim?.operator,
+          creditLimit: primarySim ? Number(primarySim.creditLimit) || 0 : undefined,
+          currency: settings.currency || "BDT",
+        },
+      ],
+      `${safeFileSlug || "employee"}.vcf`
+    );
+    if (count > 0) {
+      setStatusMessage({
+        type: "success",
+        text: `Downloaded ${employee.name}.vcf (compatible with Android & iPhone Contacts).`,
+      });
+    }
+  };
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
@@ -870,9 +925,22 @@ export default function EmployeeDeviceModal({
                   {employeeCompany}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0 bg-white border border-gray-200 px-3 py-1 rounded-xl shadow-2xs text-xs font-bold text-gray-700">
-                <Laptop size={14} className="text-mainetti-800" />
-                <span>Total Devices: <strong className="text-mainetti-800 font-black">{assignedDevices.length}</strong></span>
+              <div className="flex items-center gap-2 shrink-0">
+                {hasContactPhone && (
+                  <button
+                    type="button"
+                    onClick={handleSaveEmployeeVcf}
+                    className="flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 px-3 py-1 rounded-xl shadow-2xs text-xs font-bold transition-all cursor-pointer"
+                    title="Save contact (.vcf) for Android & iPhone"
+                  >
+                    <Download size={13} className="text-sky-700" />
+                    <span>Save .vcf</span>
+                  </button>
+                )}
+                <div className="flex items-center gap-1.5 bg-white border border-gray-200 px-3 py-1 rounded-xl shadow-2xs text-xs font-bold text-gray-700">
+                  <Laptop size={14} className="text-mainetti-800" />
+                  <span>Total Devices: <strong className="text-mainetti-800 font-black">{assignedDevices.length}</strong></span>
+                </div>
               </div>
             </div>
 
@@ -996,7 +1064,7 @@ export default function EmployeeDeviceModal({
           )}
 
           {/* Resource Category Tabs */}
-          <div className="flex p-1 bg-gray-100 rounded-2xl">
+          <div className="flex p-1 bg-gray-100 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => setActiveModalTab("hardware")}
@@ -1006,7 +1074,7 @@ export default function EmployeeDeviceModal({
               )}
             >
               <Laptop size={15} />
-              <span>Hardware Equipment ({assignedDevices.length})</span>
+              <span>Hardware ({assignedDevices.length})</span>
             </button>
             <button
               type="button"
@@ -1017,7 +1085,18 @@ export default function EmployeeDeviceModal({
               )}
             >
               <FileText size={15} />
-              <span>Software Licenses ({assignedLicenses.length})</span>
+              <span>Software ({assignedLicenses.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModalTab("sim")}
+              className={cn(
+                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                activeModalTab === "sim" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              <Smartphone size={15} />
+              <span>SIM &amp; Credit Limit ({assignedSims.length})</span>
             </button>
           </div>
 
@@ -1513,6 +1592,143 @@ export default function EmployeeDeviceModal({
                       </div>
                     );
                   })
+                )}
+              </div>
+            </>
+          )}
+
+          {/* TAB 3: Corporate SIM & Credit Limit */}
+          {activeModalTab === "sim" && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <Smartphone size={18} className="text-mainetti-800" />
+                  <h4 className="text-sm font-black text-gray-900 tracking-tight">
+                    Corporate SIM Cards &amp; Credit Limits ({assignedSims.length})
+                  </h4>
+                </div>
+                <div className="flex items-center gap-2">
+                  {hasContactPhone && (
+                    <button
+                      type="button"
+                      onClick={handleSaveEmployeeVcf}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    >
+                      <Download size={14} />
+                      <span>Download .vcf</span>
+                    </button>
+                  )}
+                  <Link
+                    href="/sim-cards"
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+                  >
+                    <CreditCard size={14} />
+                    <span>Manage SIMs &amp; Bills</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+                {assignedSims.length === 0 ? (
+                  <div className="py-10 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
+                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
+                      <Smartphone size={24} />
+                    </div>
+                    <p className="text-sm font-bold text-gray-700">
+                      No corporate SIM cards assigned to {employee.name}.
+                    </p>
+                    <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                      Assign official SIM cards and set monthly credit limits from the SIM &amp; Telecom console.
+                    </p>
+                    <Link
+                      href="/sim-cards"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+                    >
+                      <Plus size={14} />
+                      <span>Assign Corporate SIM</span>
+                    </Link>
+                  </div>
+                ) : (
+                  assignedSims.map((sim) => (
+                    <div
+                      key={sim.id}
+                      className="p-4 sm:p-5 bg-white border border-gray-200/80 hover:border-mainetti-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="w-11 h-11 bg-sky-50 text-sky-700 rounded-2xl flex items-center justify-center shrink-0 border border-sky-100">
+                          <Smartphone size={20} />
+                        </div>
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h5 className="text-sm font-black font-mono text-gray-900 tracking-tight tabular-nums">
+                              {sim.mobileNumber}
+                            </h5>
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                              {sim.operator || "Grameenphone"}
+                            </span>
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider border",
+                                sim.status === "Active"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-gray-100 text-gray-600 border-gray-200"
+                              )}
+                            >
+                              {sim.status || "Active"}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600 font-medium">
+                            <span className="font-bold text-mainetti-800 tabular-nums">
+                              Monthly Credit Limit: {formatCurrency(Number(sim.creditLimit) || 0)}
+                            </span>
+                            {sim.planType && (
+                              <span className="text-gray-500 text-[11px]">
+                                • Plan: {sim.planType}
+                              </span>
+                            )}
+                            {sim.assignedDate && (
+                              <span className="text-gray-500 text-[11px] flex items-center gap-1">
+                                <Calendar size={11} /> {formatDate(sim.assignedDate)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          downloadVCardFile(
+                            [
+                              {
+                                id: sim.id,
+                                fullName: employee.name,
+                                phoneNumbers: [{ number: sim.mobileNumber, label: "Work SIM" }],
+                                email: employee.email,
+                                organization: employeeCompany,
+                                department: employee.department,
+                                designation: employee.designation,
+                                employeeCode: employee.employeeId,
+                                operator: sim.operator,
+                                creditLimit: Number(sim.creditLimit) || 0,
+                                currency: settings.currency || "BDT",
+                              },
+                            ],
+                            `${safeFileSlug}-${(sim.mobileNumber || "sim").replace(/[^\d]/g, "")}.vcf`
+                          );
+                          setStatusMessage({
+                            type: "success",
+                            text: `Saved ${sim.mobileNumber} contact as .vcf.`,
+                          });
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+                        title="Export this SIM contact as .vcf for Android & iPhone"
+                      >
+                        <Download size={13} />
+                        <span>.vcf</span>
+                      </button>
+                    </div>
+                  ))
                 )}
               </div>
             </>

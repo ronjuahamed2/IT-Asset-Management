@@ -24,6 +24,8 @@ const collectionsToClear = [
   "accessory_logs",
   "isp_connections",
   "isp_downtime_logs",
+  "sim_bills",
+  "sim_cards",
 ];
 
 const DEFAULT_SUPER_ADMIN = "ronjuahamed24@gmail.com";

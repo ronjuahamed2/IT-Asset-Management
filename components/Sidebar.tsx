@@ -29,8 +29,9 @@ import {
   Boxes,
   Pencil,
   Wifi,
+  Smartphone,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatPortalSubtitle } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { getActiveDbMode, DbMode } from "@/lib/data-client";
@@ -58,13 +59,14 @@ const navGroups = [
     title: "Operations & People",
     items: [
       { icon: Users, label: "Employees", href: "/employees" },
+      { icon: Smartphone, label: "SIM & Telecom", href: "/sim-cards" },
       { icon: Ticket, label: "Ticketing System", href: "/tickets" },
       { icon: LifeBuoy, label: "Support Desk", href: "/support" },
       { icon: Monitor, label: "Maintenance", href: "/maintenance" },
       { icon: Building2, label: "Vendors", href: "/vendors" },
       { icon: Layers, label: "Departments", href: "/departments" },
       { icon: MapPin, label: "Locations", href: "/locations" },
-      { icon: Wifi, label: "Internet & ISP", href: "/internet" },
+      { icon: Wifi, label: "ISP Information", href: "/internet" },
     ],
   },
   {
@@ -142,69 +144,84 @@ export default function Sidebar({
           isCollapsed ? "lg:w-20" : "lg:w-64"
         )}
       >
+        {/* Desktop Collapse / Expand Toggle Button */}
+        <button
+          onClick={onToggleCollapse}
+          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={cn(
+            "hidden lg:flex w-7 h-7 border rounded-full items-center justify-center transition-all shadow-md cursor-pointer active:scale-95 lg:absolute lg:-right-3.5 lg:top-6 lg:z-50",
+            isDarkSidebar
+              ? "bg-slate-900 border-slate-700 text-white/80 hover:text-white hover:bg-mainetti-800 hover:border-mainetti-600"
+              : "bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 hover:border-mainetti-300 text-gray-600 dark:text-slate-300 hover:text-mainetti-800 hover:bg-mainetti-50"
+          )}
+          title={isCollapsed ? "Expand menu" : "Collapse menu"}
+        >
+          {isCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        </button>
+
         {/* Brand / Logo Header */}
-        <div className="flex items-center justify-between px-1.5 py-2.5 mb-3 relative min-h-[52px]">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div
+          className={cn(
+            "flex items-center justify-between py-2.5 mb-3 relative min-h-[52px]",
+            isCollapsed ? "lg:justify-center lg:px-0 px-1.5" : "px-1.5"
+          )}
+        >
+          <div
+            className={cn(
+              "flex items-center gap-2 min-w-0 flex-1",
+              isCollapsed && "lg:justify-center lg:flex-none"
+            )}
+          >
             <Link
               href="/"
               onClick={onCloseMobile}
-              className="flex items-center gap-3 overflow-hidden group outline-none min-w-0"
-            >
-              <div className="w-10 h-10 bg-white border border-gray-200 rounded-xl flex items-center justify-center shadow-sm overflow-hidden shrink-0 group-hover:scale-105 transition-transform p-0.5">
-                <BrandLogo size={36} className="w-full h-full rounded-lg" />
-              </div>
-              {!isCollapsed && (
-                <div className="flex flex-col min-w-0">
-                  <span
-                    className={cn(
-                      "text-base font-bold tracking-tight truncate leading-tight",
-                      isDarkSidebar ? "text-white" : "text-gray-900 dark:text-white"
-                    )}
-                  >
-                    {settings.companyName || "Mainetti IT"}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-[9.5px] font-medium lowercase tracking-[0.04em] truncate leading-tight mt-0.5",
-                      isDarkSidebar ? "text-rose-200/80" : "text-[#8b152d]/80 dark:text-rose-300/80"
-                    )}
-                  >
-                    {settings.portalSubtitle || "it portal"}
-                  </span>
-                </div>
+              title={isCollapsed ? settings.companyName || "Mainetti IT" : undefined}
+              className={cn(
+                "flex items-center gap-3 overflow-hidden group outline-none min-w-0",
+                isCollapsed && "lg:justify-center"
               )}
+            >
+              <div className="w-10 h-10 flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-transform bg-transparent">
+                <BrandLogo
+                  size={38}
+                  tone={isDarkSidebar ? "white" : "auto"}
+                  className="w-9 h-9"
+                />
+              </div>
+              <div className={cn("flex flex-col min-w-0", isCollapsed && "lg:hidden")}>
+                <span
+                  className={cn(
+                    "text-base font-bold tracking-tight truncate leading-tight",
+                    isDarkSidebar ? "text-white" : "text-gray-900 dark:text-white"
+                  )}
+                >
+                  {settings.companyName || "Mainetti IT"}
+                </span>
+                <span
+                  className={cn(
+                    "text-[9.5px] font-medium tracking-[0.04em] truncate leading-tight mt-0.5",
+                    isDarkSidebar ? "text-rose-200/80" : "text-[#8b152d]/80 dark:text-rose-300/80"
+                  )}
+                >
+                  {formatPortalSubtitle(settings.portalSubtitle)}
+                </span>
+              </div>
             </Link>
-            {!isCollapsed && (
-              <Link
-                href="/settings?tab=general"
-                onClick={onCloseMobile}
-                title="Customize Company Name & Logo"
-                className={cn(
-                  "p-1.5 rounded-lg transition-colors shrink-0",
-                  isDarkSidebar
-                    ? "text-white/40 hover:text-white hover:bg-white/10"
-                    : "text-gray-300 hover:text-mainetti-800 hover:bg-mainetti-50"
-                )}
-              >
-                <Pencil size={13} />
-              </Link>
-            )}
+            <Link
+              href="/settings?tab=general"
+              onClick={onCloseMobile}
+              title="Customize Company Name & Logo"
+              className={cn(
+                "p-1.5 rounded-lg transition-colors shrink-0",
+                isCollapsed && "lg:hidden",
+                isDarkSidebar
+                  ? "text-white/40 hover:text-white hover:bg-white/10"
+                  : "text-gray-300 hover:text-mainetti-800 hover:bg-mainetti-50"
+              )}
+            >
+              <Pencil size={13} />
+            </Link>
           </div>
-
-          {/* Desktop Collapse / Expand Toggle Button */}
-          <button
-            onClick={onToggleCollapse}
-            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className={cn(
-              "hidden lg:flex w-7 h-7 border rounded-full items-center justify-center transition-all shadow-sm cursor-pointer active:scale-95",
-              isDarkSidebar
-                ? "bg-white/10 border-white/15 text-white/70 hover:text-white hover:bg-white/20"
-                : "bg-gray-50 border-gray-200 hover:border-mainetti-300 text-gray-500 hover:text-mainetti-800 hover:bg-mainetti-50"
-            )}
-            title={isCollapsed ? "Expand menu" : "Collapse menu"}
-          >
-            {isCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-          </button>
 
           {/* Mobile Drawer Close Button */}
           <button

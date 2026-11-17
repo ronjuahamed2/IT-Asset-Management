@@ -28,8 +28,8 @@ function AppContent({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center p-4 space-y-4">
-        <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-2xl flex items-center justify-center animate-pulse">
-          <BrandLogo size={48} />
+        <div className="w-16 h-16 flex items-center justify-center animate-pulse bg-transparent">
+          <BrandLogo size={52} tone="white" />
         </div>
         <div className="flex items-center gap-2 text-white/70 text-xs font-bold">
           <Loader2 size={16} className="animate-spin text-mainetti-400" />

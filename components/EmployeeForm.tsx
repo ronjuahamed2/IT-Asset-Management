@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { User, Mail, Building2, Phone, Briefcase, MapPin, Calendar, Activity, Hash, Loader2, AlertCircle } from "lucide-react";
+import { User, Mail, Building2, Phone, Briefcase, MapPin, Calendar, Activity, Hash, Loader2, AlertCircle, Smartphone, CreditCard } from "lucide-react";
 
-import { collection, addDoc, updateDoc, doc, getDocs, serverTimestamp } from "@/lib/data-client";
+import { collection, addDoc, updateDoc, doc, getDocs, query, where, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
+import { canonicalPhoneKey, detectBdOperator, normalizePhoneNumber } from "@/lib/vcard";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -33,6 +34,13 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
+  const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
+  const [trackCorporateSim, setTrackCorporateSim] = useState<boolean>(false);
+  const [linkedSimId, setLinkedSimId] = useState<string | null>(null);
+  const [simOperator, setSimOperator] = useState<"Grameenphone" | "Robi" | "Banglalink" | "Airtel" | "Teletalk">(
+    detectBdOperator(initialData?.phone)
+  );
+  const [simCreditLimit, setSimCreditLimit] = useState<string>("1000");
 
   const defaultCompany =
     settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
@@ -59,6 +67,22 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         ]);
         setLocations(locSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
         setDepartments(deptSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
+        if (employeeId) {
+          const simSnap = await getDocs(
+            query(collection(db, "sim_cards"), where("employeeId", "==", employeeId))
+          );
+          const firstSim = simSnap.docs[0];
+          if (firstSim) {
+            const simData = firstSim.data() as any;
+            setLinkedSimId(firstSim.id);
+            setTrackCorporateSim(true);
+            setSimOperator(simData.operator || detectBdOperator(simData.mobileNumber));
+            setSimCreditLimit(String(simData.creditLimit ?? 1000));
+            if (!initialData?.phone && simData.mobileNumber) {
+              setPhoneValue(simData.mobileNumber);
+            }
+          }
+        }
       } catch (err) {
         try {
           handleFirestoreError(err, OperationType.GET, "locations");
@@ -69,7 +93,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
     };
 
     fetchDropdownData();
-  }, []);
+  }, [employeeId, initialData?.phone]);
 
   // Compute available choices, falling back to standard Mainetti departments & locations if collections are empty
   const availableDepartments = departments.length > 0
@@ -110,11 +134,12 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         initialData?.sisterConcern ||
         (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany);
 
+      const trimmedPhone = phoneValue.trim();
       const employeeData = {
         employeeId: trimmedEmployeeId,
         name: trimmedName,
         email: trimmedEmail,
-        phone: (data.phone as string)?.trim() || "",
+        phone: trimmedPhone,
         designation: (data.designation as string)?.trim() || "Staff Member",
         sisterConcern: resolvedConcern,
         department: (data.department as string) || availableDepartments[0] || "Information Technology (IT)",
@@ -126,14 +151,56 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         updatedAt: serverTimestamp(),
       };
 
+      let savedEmpId = employeeId;
       if (employeeId) {
         await updateDoc(doc(db, "employees", employeeId), employeeData);
       } else {
-        await addDoc(collection(db, "employees"), {
+        const addedRef = await addDoc(collection(db, "employees"), {
           ...employeeData,
           assets: [],
           createdAt: serverTimestamp(),
         });
+        savedEmpId = addedRef.id;
+      }
+
+      // Sync linked corporate SIM & Credit Limit in one step so the user never enters mobile numbers twice
+      if (trackCorporateSim && normalizePhoneNumber(trimmedPhone) && savedEmpId) {
+        try {
+          const parsedLimit = Math.max(0, Number(simCreditLimit) || 0);
+          const simPayload = {
+            mobileNumber: trimmedPhone,
+            operator: simOperator,
+            planType: "Postpaid",
+            creditLimit: parsedLimit,
+            status: employeeData.status === "Inactive" ? "Returned" : "Active",
+            sisterConcern: employeeData.sisterConcern,
+            employeeId: savedEmpId,
+            employeeName: employeeData.name,
+            employeeEmail: employeeData.email,
+            department: employeeData.department,
+            designation: employeeData.designation,
+            updatedAt: serverTimestamp(),
+          };
+
+          if (linkedSimId) {
+            await updateDoc(doc(db, "sim_cards", linkedSimId), simPayload);
+          } else {
+            const allSimsSnap = await getDocs(collection(db, "sim_cards"));
+            const targetKey = canonicalPhoneKey(trimmedPhone);
+            const existingByNum = allSimsSnap.docs.find(
+              (d) => canonicalPhoneKey((d.data() as any).mobileNumber) === targetKey
+            );
+            if (existingByNum) {
+              await updateDoc(doc(db, "sim_cards", existingByNum.id), simPayload);
+            } else {
+              await addDoc(collection(db, "sim_cards"), {
+                ...simPayload,
+                issuedDate: new Date().toISOString(),
+                createdAt: serverTimestamp(),
+              });
+            }
+          }
+        } catch {}
       }
 
       onSuccess({
@@ -247,16 +314,75 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Contact Phone</label>
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Contact Phone / Corporate Mobile</label>
           <div className="relative">
             <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
             <input
               name="phone"
-              defaultValue={initialData?.phone}
+              value={phoneValue}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setPhoneValue(nextVal);
+                if (!linkedSimId && normalizePhoneNumber(nextVal).length >= 3) {
+                  setSimOperator(detectBdOperator(nextVal));
+                }
+              }}
               placeholder="e.g. +880 1712-345678"
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
             />
           </div>
+          {normalizePhoneNumber(phoneValue).length >= 7 && (
+            <div className="pt-1.5 space-y-2">
+              <label className="inline-flex items-center gap-2 text-[11px] font-bold text-mainetti-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackCorporateSim}
+                  onChange={(e) => setTrackCorporateSim(e.target.checked)}
+                  className="rounded border-gray-300 text-mainetti-800 focus:ring-mainetti-800"
+                />
+                <Smartphone size={13} className="text-mainetti-800" />
+                <span>
+                  {linkedSimId
+                    ? "Linked Corporate SIM & Credit Limit"
+                    : "Track this number with a Monthly Credit Limit"}
+                </span>
+              </label>
+
+              {trackCorporateSim && (
+                <div className="grid grid-cols-2 gap-2 p-2.5 bg-mainetti-50/50 border border-mainetti-100 rounded-xl">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-gray-500 mb-0.5">
+                      Operator
+                    </label>
+                    <select
+                      value={simOperator}
+                      onChange={(e) => setSimOperator(e.target.value as any)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-800 outline-none"
+                    >
+                      <option value="Grameenphone">Grameenphone</option>
+                      <option value="Robi">Robi</option>
+                      <option value="Banglalink">Banglalink</option>
+                      <option value="Airtel">Airtel</option>
+                      <option value="Teletalk">Teletalk</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-gray-500 mb-0.5 flex items-center gap-1">
+                      <CreditCard size={10} /> Credit Limit ({settings.currency || "BDT"})
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={simCreditLimit}
+                      onChange={(e) => setSimCreditLimit(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-mono font-bold text-gray-900 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">

@@ -28,6 +28,8 @@ const collectionsToExport = [
   "accessory_logs",
   "isp_connections",
   "isp_downtime_logs",
+  "sim_cards",
+  "sim_bills",
   "settings",
 ];
 

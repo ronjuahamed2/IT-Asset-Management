@@ -26,6 +26,7 @@ import {
   CornerDownLeft,
   X,
   Laptop,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
@@ -34,7 +35,7 @@ import { cn } from "@/lib/utils";
 
 interface SearchHit {
   id: string;
-  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP";
+  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM";
   title: string;
   subtitle: string;
   href: string;
@@ -135,7 +136,7 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
       {
         id: "nav-isp",
         section: "Navigation",
-        title: "Internet & ISP Management",
+        title: "ISP Information",
         subtitle: "Branch ISP links, downtime outage logs & SLA tracking",
         badge: "/internet",
         icon: Wifi,
@@ -189,6 +190,18 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
         icon: Users,
         onSelect: () => {
           router.push("/employees");
+          onClose();
+        },
+      },
+      {
+        id: "nav-sim",
+        section: "Navigation",
+        title: "Corporate SIM & Credit Limits",
+        subtitle: "SIM allocations, monthly credit limits, bills & .vcf contacts",
+        badge: "/sim-cards",
+        icon: Smartphone,
+        onSelect: () => {
+          router.push("/sim-cards");
           onClose();
         },
       },
@@ -303,6 +316,8 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
       icon:
         r.kind === "ISP"
           ? Wifi
+          : r.kind === "SIM"
+          ? Smartphone
           : r.kind === "Employee"
           ? Users
           : r.kind === "License"

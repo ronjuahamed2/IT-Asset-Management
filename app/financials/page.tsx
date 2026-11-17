@@ -499,7 +499,7 @@ export default function Financials() {
                 <div className="flex justify-between text-xs font-bold tabular-nums">
                   <span className="text-gray-700 dark:text-slate-200 flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
-                    Internet &amp; ISP Connectivity (Annualized OpEx)
+                    ISP Information (Annualized OpEx)
                   </span>
                   <span className="text-gray-900 dark:text-white">{formatCurrency(annualIspSpend)} ({ispSpendPercent}%)</span>
                 </div>

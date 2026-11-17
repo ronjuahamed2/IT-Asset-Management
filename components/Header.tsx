@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal } from "lucide-react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal, Smartphone } from "lucide-react";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -19,7 +19,7 @@ interface HeaderProps {
 
 interface AlertItem {
   id: string;
-  type: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp";
+  type: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp" | "sim";
   title: string;
   description: string;
   link: string;
@@ -28,7 +28,7 @@ interface AlertItem {
 
 interface SearchHit {
   id: string;
-  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP";
+  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM";
   title: string;
   subtitle: string;
   href: string;
@@ -50,6 +50,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [searchEmails, setSearchEmails] = useState<any[]>([]);
   const [searchAccessories, setSearchAccessories] = useState<any[]>([]);
   const [searchIsps, setSearchIsps] = useState<any[]>([]);
+  const [searchSims, setSearchSims] = useState<any[]>([]);
 
   const [isCommandOpen, setIsCommandOpen] = useState(false);
 
@@ -97,6 +98,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       setSearchEmails([]);
       setSearchAccessories([]);
       setSearchIsps([]);
+      setSearchSims([]);
       return;
     }
 
@@ -398,6 +400,38 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       ]);
     });
 
+    // 9. Corporate SIM cards search cache
+    const unsubSims = onSnapshot(collection(db, "sim_cards"), (snapshot) => {
+      setSearchSims(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any)));
+    });
+
+    // 10. SIM Over-Limit Billing Review Alerts
+    const unsubSimBills = onSnapshot(collection(db, "sim_bills"), (snapshot) => {
+      const simAlerts: AlertItem[] = [];
+      snapshot.docs.forEach((docSnap) => {
+        const data = docSnap.data();
+        const comp = data.sisterConcern || defaultCompany;
+        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+
+        const excess = Number(data.excessAmount) || 0;
+        if (excess > 0 && data.excessStatus === "Pending Review") {
+          simAlerts.push({
+            id: `sim-over-${docSnap.id}`,
+            type: "sim",
+            title: "SIM Credit Limit Exceeded",
+            description: `${data.employeeName || data.mobileNumber} (${data.billingMonth}) over limit by ${settings.currency || "BDT"} ${excess.toLocaleString()}.`,
+            link: "/sim-cards",
+            urgency: "high",
+          });
+        }
+      });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "sim"),
+        ...simAlerts.slice(0, 4)
+      ]);
+    });
+
     return () => {
       unsubAssets();
       unsubLicenses();
@@ -407,6 +441,8 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       unsubEmails();
       unsubAccessories();
       unsubIsps();
+      unsubSims();
+      unsubSimBills();
     };
   }, [user, activeSisterConcern, settings]);
 
@@ -449,6 +485,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       .filter(e =>
         e.name?.toLowerCase().includes(q) ||
         e.email?.toLowerCase().includes(q) ||
+        e.phone?.toLowerCase().includes(q) ||
         e.employeeId?.toLowerCase().includes(q)
       )
       .slice(0, 3)
@@ -456,7 +493,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         id: `emp-${e.id}`,
         kind: "Employee",
         title: e.name,
-        subtitle: `${e.department || "Staff"} • ${e.email}`,
+        subtitle: `${e.department || "Staff"}${e.phone ? ` · ${e.phone}` : ""} · ${e.email}`,
         href: "/employees"
       }));
 
@@ -544,8 +581,27 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         });
       });
 
+      searchSims
+        .filter(sim =>
+          sim.mobileNumber?.toLowerCase().includes(q) ||
+          sim.employeeName?.toLowerCase().includes(q) ||
+          sim.operator?.toLowerCase().includes(q) ||
+          sim.department?.toLowerCase().includes(q) ||
+          sim.sisterConcern?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(sim => {
+          hits.push({
+            id: `sim-${sim.id}`,
+            kind: "SIM",
+            title: `${sim.mobileNumber}${sim.employeeName ? ` — ${sim.employeeName}` : ""}`,
+            subtitle: `${sim.operator || "SIM"} · Limit: ${settings.currency || "BDT"} ${(Number(sim.creditLimit) || 0).toLocaleString()} · ${sim.status}`,
+            href: "/sim-cards",
+          });
+        });
+
     return hits;
-  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories, searchIsps]);
+  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories, searchIsps, searchSims, settings.currency]);
 
   const allPaletteRecords: SearchHit[] = useMemo(() => {
     const hits: SearchHit[] = [];
@@ -556,6 +612,15 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
         subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
         href: "/internet",
+      })
+    );
+    searchSims.forEach((sim) =>
+      hits.push({
+        id: `sim-${sim.id}`,
+        kind: "SIM",
+        title: `${sim.mobileNumber}${sim.employeeName ? ` — ${sim.employeeName}` : ""}`,
+        subtitle: `${sim.operator || "SIM"} · Limit: ${(Number(sim.creditLimit) || 0).toLocaleString()} · ${sim.status}`,
+        href: "/sim-cards",
       })
     );
     searchAssets.forEach((a) =>
@@ -586,7 +651,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       })
     );
     return hits;
-  }, [searchAssets, searchEmployees, searchTickets, searchIsps]);
+  }, [searchAssets, searchEmployees, searchTickets, searchIsps, searchSims]);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -633,11 +698,11 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           <Menu size={22} />
         </button>
 
-        <div className="flex items-center gap-2 lg:hidden">
-          <div className="w-8 h-8 rounded-lg border border-gray-100 dark:border-slate-800 bg-white p-0.5 shadow-xs flex items-center justify-center overflow-hidden">
-            <BrandLogo size={26} />
+        <div className="flex items-center gap-2.5 lg:hidden min-w-0">
+          <div className="w-8 h-8 flex items-center justify-center overflow-hidden shrink-0 bg-transparent">
+            <BrandLogo size={30} tone="auto" />
           </div>
-          <span className="text-sm font-bold text-gray-900 dark:text-white tracking-tight truncate max-w-[140px]">
+          <span className="text-sm font-bold text-gray-900 dark:text-white tracking-tight truncate max-w-[150px] sm:max-w-[220px]">
             {settings.companyName || "Mainetti IT"}
           </span>
         </div>
@@ -706,6 +771,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                         {hit.kind === "Email" && <MailCheck size={15} />}
                         {hit.kind === "Accessory" && <Boxes size={15} />}
                         {hit.kind === "ISP" && <Wifi size={15} />}
+                        {hit.kind === "SIM" && <Smartphone size={15} />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{hit.title}</p>
@@ -856,6 +922,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                            alert.type === "email" ? <MailCheck size={13} /> :
                            alert.type === "accessory" ? <Boxes size={13} /> :
                            alert.type === "isp" ? <Wifi size={13} /> :
+                           alert.type === "sim" ? <Smartphone size={13} /> :
                            <AlertTriangle size={13} />}
                           {alert.title}
                         </p>

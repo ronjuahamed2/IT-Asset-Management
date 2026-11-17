@@ -180,6 +180,10 @@ function getDelegate(modelKey: string): any {
       return prisma.ispConnection;
     case "isp_downtime_logs":
       return prisma.ispDowntimeLog;
+    case "sim_cards":
+      return prisma.simCard;
+    case "sim_bills":
+      return prisma.simBill;
     case "settings":
       return prisma.systemSettings;
     default:
@@ -280,6 +284,18 @@ const KNOWN_COLUMNS: Record<string, Set<string>> = {
     "startedAt", "restoredAt", "durationMinutes", "status", "cause",
     "ispTicketNo", "notes", "loggedBy", "restoredBy", "connectionId",
     "createdAt", "updatedAt",
+  ]),
+  sim_cards: new Set([
+    "id", "mobileNumber", "operator", "simSerial", "planType", "packageName",
+    "creditLimit", "status", "sisterConcern", "employeeName", "employeeEmail",
+    "department", "designation", "issuedDate", "returnedDate", "notes",
+    "employeeId", "sisterConcernId", "createdAt", "updatedAt",
+  ]),
+  sim_bills: new Set([
+    "id", "mobileNumber", "operator", "employeeId", "employeeName",
+    "sisterConcern", "billingMonth", "creditLimit", "billedAmount",
+    "excessAmount", "excessHandling", "paymentStatus", "invoiceNo",
+    "notes", "simId", "createdAt", "updatedAt",
   ]),
   settings: new Set([
     "id", "companyName", "portalSubtitle", "divisionName", "logoDataUrl",
@@ -546,6 +562,26 @@ function serializePayload(
     pickDate("createdAt");
     pickDate("updatedAt");
     if (isCreate && !data.providerName) data.providerName = "ISP";
+  } else if (modelKey === "sim_cards") {
+    if ("creditLimit" in data) data.creditLimit = toFloat(data.creditLimit, 0);
+    pickFk("employeeId");
+    pickFk("sisterConcernId");
+    pickDate("issuedDate");
+    pickDate("returnedDate");
+    pickDate("createdAt");
+    pickDate("updatedAt");
+    if (isCreate && !data.mobileNumber) data.mobileNumber = `SIM-${Date.now()}`;
+  } else if (modelKey === "sim_bills") {
+    if ("creditLimit" in data) data.creditLimit = toFloat(data.creditLimit, 0);
+    if ("billedAmount" in data) data.billedAmount = toFloat(data.billedAmount, 0);
+    if ("excessAmount" in data) data.excessAmount = toFloat(data.excessAmount, 0);
+    pickFk("employeeId");
+    pickDate("createdAt");
+    pickDate("updatedAt");
+    if (isCreate) {
+      if (!data.mobileNumber) data.mobileNumber = "Unknown";
+      if (!data.billingMonth) data.billingMonth = new Date().toISOString().slice(0, 7);
+    }
   } else if (modelKey === "settings") {
     if ("sisterConcerns" in data) {
       data.sisterConcernsJson = JSON.stringify(
@@ -723,6 +759,7 @@ export async function mssqlDeleteDoc(colPath: string, id: string): Promise<void>
     await prisma.asset.updateMany({ where: { employeeId: id }, data: { employeeId: null } });
     await prisma.ticket.updateMany({ where: { employeeId: id }, data: { employeeId: null } });
     await prisma.emailAccount.updateMany({ where: { employeeId: id }, data: { employeeId: null } });
+    await prisma.simCard.updateMany({ where: { employeeId: id }, data: { employeeId: null } });
   } else if (modelKey === "assets") {
     await prisma.ticket.updateMany({ where: { assetId: id }, data: { assetId: null } });
     await prisma.supportLog.updateMany({ where: { assetId: id }, data: { assetId: null } });
@@ -737,6 +774,7 @@ export async function mssqlDeleteDoc(colPath: string, id: string): Promise<void>
     await prisma.emailAccount.updateMany({ where: { sisterConcernId: id }, data: { sisterConcernId: null } });
     await prisma.accessory.updateMany({ where: { sisterConcernId: id }, data: { sisterConcernId: null } });
     await prisma.ispConnection.updateMany({ where: { sisterConcernId: id }, data: { sisterConcernId: null } });
+    await prisma.simCard.updateMany({ where: { sisterConcernId: id }, data: { sisterConcernId: null } });
   }
 
   await delegate.deleteMany({ where: { id } });
@@ -779,6 +817,8 @@ export const ALL_EXPORT_COLLECTIONS = [
   "accessory_logs",
   "isp_connections",
   "isp_downtime_logs",
+  "sim_cards",
+  "sim_bills",
   "settings",
 ];
 
@@ -830,6 +870,8 @@ export async function mssqlImportAll(
     "accessory_logs",
     "isp_connections",
     "isp_downtime_logs",
+    "sim_cards",
+    "sim_bills",
     "settings",
   ];
 
@@ -865,6 +907,8 @@ export async function mssqlImportAll(
 export async function mssqlClearOperationalData(): Promise<Record<string, number>> {
   const prisma = getPrisma();
   const deleteOrder: Array<{ name: string; fn: () => Promise<{ count: number }> }> = [
+    { name: "sim_bills", fn: () => prisma.simBill.deleteMany() },
+    { name: "sim_cards", fn: () => prisma.simCard.deleteMany() },
     { name: "isp_downtime_logs", fn: () => prisma.ispDowntimeLog.deleteMany() },
     { name: "isp_connections", fn: () => prisma.ispConnection.deleteMany() },
     { name: "accessory_logs", fn: () => prisma.accessoryLog.deleteMany() },

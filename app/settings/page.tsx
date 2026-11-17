@@ -38,6 +38,7 @@ import {
 import Link from "next/link";
 import QRCode from "qrcode";
 import BrandLogo from "@/components/BrandLogo";
+import { formatPortalSubtitle } from "@/lib/utils";
 import Card from "@/components/Card";
 import { useSettings } from "@/context/SettingsContext";
 import UserManagement from "@/components/UserManagement";
@@ -459,7 +460,7 @@ function SettingsContent() {
     try {
       await updateSettings({
         companyName: trimmedName,
-        portalSubtitle: settings.portalSubtitle.trim() || "IT Portal",
+        portalSubtitle: formatPortalSubtitle(settings.portalSubtitle),
         divisionName: settings.divisionName.trim() || "Enterprise Technology & Infrastructure",
         logoDataUrl: settings.logoDataUrl || "",
         sidebarTheme: settings.sidebarTheme,
@@ -561,22 +562,22 @@ function SettingsContent() {
                 </div>
 
                 {/* Live Brand Preview + Logo Uploader */}
-                <div className="mb-8 p-4 bg-gray-50 rounded-2xl border border-gray-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="mb-8 p-4 bg-gray-50 dark:bg-slate-800/60 rounded-2xl border border-gray-200/70 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-gray-200 p-1 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
+                    <div className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 bg-transparent">
                       {settings.logoDataUrl ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={settings.logoDataUrl} alt="Custom Logo Preview" className="w-full h-full object-contain" />
+                        <img src={settings.logoDataUrl} alt="Custom Logo Preview" className="w-full h-full object-contain bg-transparent" />
                       ) : (
-                        <BrandLogo size={40} />
+                        <BrandLogo size={44} tone="auto" />
                       )}
                     </div>
                     <div>
                       <p className="text-base font-black text-gray-900 leading-tight">
                         {settings.companyName || "Mainetti IT"}
                       </p>
-                      <p className="text-[9.5px] font-medium lowercase tracking-[0.04em] text-mainetti-800/80 mt-0.5">
-                        {settings.portalSubtitle || "it portal"}
+                      <p className="text-[9.5px] font-medium tracking-[0.04em] text-mainetti-800/80 mt-0.5">
+                        {formatPortalSubtitle(settings.portalSubtitle)}
                       </p>
                     </div>
                   </div>
