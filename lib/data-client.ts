@@ -72,14 +72,19 @@ export async function getActiveDbMode(): Promise<DbMode> {
   if (typeof window === "undefined") return "firestore";
   if (!cachedModePromise) {
     cachedModePromise = fetch("/api/db", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { mode: "firestore" }))
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`DB mode check failed (${res.status})`);
+        }
+        return res.json();
+      })
       .then((json) => {
         cachedModeValue = json?.mode === "mssql" ? "mssql" : "firestore";
         return cachedModeValue;
       })
       .catch(() => {
-        cachedModeValue = "firestore";
-        return "firestore";
+        cachedModePromise = null;
+        return "firestore" as DbMode;
       });
   }
   return cachedModePromise;

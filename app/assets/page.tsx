@@ -41,7 +41,7 @@ import QRCode from "qrcode";
 import { downloadCsv } from "@/lib/google-sheets";
 import Link from "next/link";
 import Modal from "@/components/Modal";
-import AssetForm from "@/components/AssetForm";
+import AssetForm, { SavedAssetSummary } from "@/components/AssetForm";
 import AssignAssetForm from "@/components/AssignAssetForm";
 import AssetQRModal from "@/components/AssetQRModal";
 import BulkImportModal from "@/components/BulkImportModal";
@@ -66,7 +66,7 @@ interface Asset {
   status: string;
   location: string;
   employeeId: string | null;
-  employee?: { name: string };
+  employee?: { name: string; sisterConcern?: string };
   purchaseDate: string;
   warrantyExpiry: string;
   purchaseCost: number;
@@ -88,6 +88,8 @@ function AssetListContent() {
   const { toast } = useToast();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<"add" | "edit" | "assign" | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
@@ -126,17 +128,23 @@ function AssetListContent() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+  const defaultCompany =
+    settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
+    settings.sisterConcerns?.[0]?.name ||
+    settings.companyName ||
+    "Mainetti Bangladesh Ltd.";
 
   useEffect(() => {
     if (!user) {
       setLoading(false);
       return;
     }
+    setLoadError(null);
     const q = query(collection(db, "assets"), orderBy("name", "asc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
       setAssets(data);
+      setLoadError(null);
       setLoading(false);
     }, (err) => {
       try {
@@ -144,11 +152,12 @@ function AssetListContent() {
       } catch {
         // Fallback
       }
+      setLoadError(err?.message || "Could not load asset inventory. Check your database or network connection.");
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, reloadTick]);
 
   const confirmDelete = async () => {
     if (!assetToDelete) return;
@@ -866,6 +875,25 @@ function AssetListContent() {
         </div>
       </Modal>
 
+      {loadError && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2.5 text-red-800 font-bold">
+            <AlertTriangle size={18} className="text-red-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setReloadTick((t) => t + 1);
+            }}
+            className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Toast feedback */}
       {toastMsg && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-3">
@@ -1210,11 +1238,18 @@ function AssetListContent() {
                           </span>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
-                          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-slate-300">
-                            <User size={13} className={asset.employee?.name ? "text-mainetti-800 dark:text-rose-400 shrink-0" : "text-gray-300 dark:text-slate-600 shrink-0"} />
-                            <span className={asset.employee?.name ? "text-gray-900 dark:text-white font-bold" : "text-gray-400 font-medium"}>
-                              {asset.employee?.name || "In Stock"}
-                            </span>
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-slate-300">
+                              <User size={13} className={asset.employee?.name ? "text-mainetti-800 dark:text-rose-400 shrink-0" : "text-gray-300 dark:text-slate-600 shrink-0"} />
+                              <span className={asset.employee?.name ? "text-gray-900 dark:text-white font-bold" : "text-gray-400 font-medium"}>
+                                {asset.employee?.name || "In Stock"}
+                              </span>
+                            </div>
+                            {asset.employee?.name && asset.employee?.sisterConcern && asset.employee.sisterConcern !== company && (
+                              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-400 pl-4.5">
+                                ({asset.employee.sisterConcern})
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className={`px-4 ${cellPad}`}>
@@ -1380,7 +1415,19 @@ function AssetListContent() {
             initialData={{
               sisterConcern: activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany
             }}
-            onSuccess={() => setIsModalOpen(false)}
+            onSuccess={(saved?: SavedAssetSummary) => {
+              setIsModalOpen(false);
+              if (saved) {
+                setSearchQuery("");
+                setStatusFilter("All");
+                setCategoryGroupTab("all");
+                setCurrentPage(1);
+                if (activeSisterConcern !== "All" && saved.sisterConcern !== activeSisterConcern) {
+                  setActiveSisterConcern("All");
+                }
+                toast.success("Asset added", `${saved.name} (${saved.sisterConcern})`);
+              }
+            }}
             onCancel={() => setIsModalOpen(false)}
           />
         )}
@@ -1388,7 +1435,12 @@ function AssetListContent() {
           <AssetForm 
             assetId={selectedAsset.id}
             initialData={selectedAsset}
-            onSuccess={() => setIsModalOpen(false)}
+            onSuccess={(saved?: SavedAssetSummary) => {
+              setIsModalOpen(false);
+              if (saved) {
+                toast.success("Asset updated", `${saved.name} (${saved.sisterConcern})`);
+              }
+            }}
             onCancel={() => setIsModalOpen(false)}
           />
         )}

@@ -57,8 +57,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
   const [error, setError] = useState("");
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterByCompanyOnly, setFilterByCompanyOnly] = useState(true);
+  const [filterByCompanyOnly, setFilterByCompanyOnly] = useState(false);
+  const [companyFilter, setCompanyFilter] = useState<string>("All");
   const [hideInactive, setHideInactive] = useState(true);
+  const [transferAssetCompany, setTransferAssetCompany] = useState(false);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
@@ -86,7 +88,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         const empList = empSnap.docs.map(d => ({ id: d.id, ...d.data() } as Employee));
         setEmployees(empList);
       } catch (err: any) {
-        handleFirestoreError(err, OperationType.GET, `assets/${assetId}`);
+        try {
+          handleFirestoreError(err, OperationType.GET, `assets/${assetId}`);
+        } catch {}
+        setError(err?.message || "Failed to load asset or employee list.");
       } finally {
         setLoading(false);
       }
@@ -97,7 +102,11 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
   const assetCompany = asset?.sisterConcern || defaultCompany;
 
-  // Filter employees according to company toggle, active status, and search
+  const availableCompanies = Array.from(
+    new Set(employees.map(emp => emp.sisterConcern || defaultCompany))
+  ).sort();
+
+  // Filter employees according to company filter, active status, and search
   const filteredEmployees = employees.filter(emp => {
     if (hideInactive && emp.status === "Inactive") {
       return false;
@@ -106,16 +115,24 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
     if (filterByCompanyOnly && empCompany !== assetCompany) {
       return false;
     }
+    if (!filterByCompanyOnly && companyFilter !== "All" && empCompany !== companyFilter) {
+      return false;
+    }
 
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
     return (
-      emp.name?.toLowerCase().includes(q) ||
-      emp.email?.toLowerCase().includes(q) ||
-      emp.department?.toLowerCase().includes(q) ||
-      emp.employeeId?.toLowerCase().includes(q)
+      (emp.name || "").toLowerCase().includes(q) ||
+      (emp.email || "").toLowerCase().includes(q) ||
+      (emp.department || "").toLowerCase().includes(q) ||
+      (emp.employeeId || "").toLowerCase().includes(q) ||
+      empCompany.toLowerCase().includes(q)
     );
   });
+
+  const selectedEmployee = employees.find(e => e.id === selectedEmployeeId) || null;
+  const selectedEmployeeCompany = selectedEmployee ? (selectedEmployee.sisterConcern || defaultCompany) : "";
+  const isCrossCompanySelection = Boolean(selectedEmployee && selectedEmployeeCompany !== assetCompany);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,6 +161,9 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
       const assetData = assetSnap.data();
       const employeeData = employeeSnap.data();
+      const targetEmpCompany = employeeData.sisterConcern || defaultCompany;
+      const currentAssetCompany = assetData.sisterConcern || defaultCompany;
+      const crossCompany = targetEmpCompany !== currentAssetCompany;
 
       // If previously assigned to another employee, remove asset from old employee
       if (assetData.employeeId && assetData.employeeId !== selectedEmployeeId) {
@@ -156,17 +176,27 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         } catch {}
       }
 
-      // Update asset record
-      await updateDoc(assetRef, {
+      // Update asset record (supports cross-company allocation cleanly)
+      const assetUpdates: Record<string, any> = {
         employeeId: selectedEmployeeId,
         employee: {
           name: employeeData.name,
-          email: employeeData.email,
-          department: employeeData.department
+          email: employeeData.email || "",
+          department: employeeData.department || "",
+          sisterConcern: targetEmpCompany
         },
+        assignedEmployeeName: employeeData.name,
+        assignedAt: serverTimestamp(),
         status: "Deployed",
         updatedAt: serverTimestamp()
-      });
+      };
+
+      if (crossCompany && transferAssetCompany) {
+        assetUpdates.sisterConcern = targetEmpCompany;
+        assetUpdates.sisterConcernId = null;
+      }
+
+      await updateDoc(assetRef, assetUpdates);
 
       // Update employee's assets array
       await updateDoc(employeeRef, {
@@ -174,26 +204,39 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         updatedAt: serverTimestamp()
       });
 
-      // Log assignment history
-      await addDoc(collection(db, "asset_history"), {
-        assetId,
-        asset: {
-          name: assetData.name,
-          serialNumber: assetData.serialNumber,
-          sisterConcern: assetData.sisterConcern || defaultCompany
-        },
-        employeeId: selectedEmployeeId,
-        employee: {
-          name: employeeData.name,
-          sisterConcern: employeeData.sisterConcern || defaultCompany
-        },
-        action: `Checked out to ${employeeData.name} (${employeeData.sisterConcern || defaultCompany})`,
-        timestamp: serverTimestamp()
-      });
+      // Log assignment history (non-blocking if audit insert hits secondary constraint)
+      try {
+        await addDoc(collection(db, "asset_history"), {
+          assetId,
+          assetName: assetData.name,
+          sisterConcern: crossCompany && transferAssetCompany ? targetEmpCompany : currentAssetCompany,
+          asset: {
+            name: assetData.name,
+            serialNumber: assetData.serialNumber || "",
+            sisterConcern: currentAssetCompany
+          },
+          employeeId: selectedEmployeeId,
+          employeeName: employeeData.name,
+          employee: {
+            name: employeeData.name,
+            sisterConcern: targetEmpCompany
+          },
+          performedBy: user?.displayName || user?.email || "Admin",
+          action: crossCompany
+            ? `Cross-company checked out (${currentAssetCompany}) to ${employeeData.name} (${targetEmpCompany})`
+            : `Checked out to ${employeeData.name} (${targetEmpCompany})`,
+          notes: crossCompany
+            ? `Asset owned by ${currentAssetCompany} assigned to ${employeeData.name} (${targetEmpCompany})${transferAssetCompany ? " — Company ownership transferred" : ""}`
+            : `Checked out to ${employeeData.name} (${employeeData.department || "Staff"})`,
+          timestamp: serverTimestamp()
+        });
+      } catch {}
 
       onSuccess();
     } catch (err: any) {
-      handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/assign`);
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/assign`);
+      } catch {}
       setError(err?.message || "Failed to complete asset assignment.");
     } finally {
       setSubmitting(false);
@@ -216,43 +259,55 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       const currentEmployeeId = assetData.employeeId;
 
       if (currentEmployeeId) {
-        const employeeRef = doc(db, "employees", currentEmployeeId);
-        const employeeSnap = await getDoc(employeeRef);
-        
-        if (employeeSnap.exists()) {
-          const employeeData = employeeSnap.data();
+        try {
+          const employeeRef = doc(db, "employees", currentEmployeeId);
+          const employeeSnap = await getDoc(employeeRef);
           
-          await addDoc(collection(db, "asset_history"), {
-            assetId,
-            asset: {
-              name: assetData.name,
-              serialNumber: assetData.serialNumber
-            },
-            employeeId: currentEmployeeId,
-            employee: {
-              name: employeeData.name
-            },
-            action: `Returned to stock from ${employeeData.name}`,
-            timestamp: serverTimestamp()
-          });
+          if (employeeSnap.exists()) {
+            const employeeData = employeeSnap.data();
+            
+            try {
+              await addDoc(collection(db, "asset_history"), {
+                assetId,
+                assetName: assetData.name,
+                sisterConcern: assetData.sisterConcern || defaultCompany,
+                asset: {
+                  name: assetData.name,
+                  serialNumber: assetData.serialNumber || ""
+                },
+                employeeId: currentEmployeeId,
+                employeeName: employeeData.name,
+                employee: {
+                  name: employeeData.name
+                },
+                performedBy: user?.displayName || user?.email || "Admin",
+                action: `Returned to stock from ${employeeData.name}`,
+                timestamp: serverTimestamp()
+              });
+            } catch {}
 
-          await updateDoc(employeeRef, {
-            assets: arrayRemove(assetId),
-            updatedAt: serverTimestamp()
-          });
-        }
+            await updateDoc(employeeRef, {
+              assets: arrayRemove(assetId),
+              updatedAt: serverTimestamp()
+            });
+          }
+        } catch {}
       }
       
       await updateDoc(assetRef, {
         employeeId: null,
         employee: null,
+        assignedEmployeeName: null,
+        assignedAt: null,
         status: "Purchased",
         updatedAt: serverTimestamp()
       });
 
       onSuccess();
     } catch (err: any) {
-      handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/unassign`);
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `assets/${assetId}/unassign`);
+      } catch {}
       setError(err?.message || "Failed to return asset to stock.");
     } finally {
       setSubmitting(false);
@@ -273,18 +328,18 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       {/* Asset Info Card */}
       {asset && (
         <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-mainetti-50 text-mainetti-800 flex items-center justify-center shrink-0">
               <Package size={20} />
             </div>
-            <div>
-              <p className="text-sm font-bold text-gray-900 leading-tight">{asset.name}</p>
-              <p className="text-[11px] font-mono font-bold text-gray-400 uppercase tracking-widest mt-0.5">
-                {asset.serialNumber}
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-gray-900 leading-tight truncate">{asset.name}</p>
+              <p className="text-[11px] font-mono font-bold text-gray-400 uppercase tracking-widest mt-0.5 truncate">
+                {asset.serialNumber}{asset.hostName ? ` · ${asset.hostName}` : ""}
               </p>
             </div>
           </div>
-          <div className="text-right">
+          <div className="text-right shrink-0">
             <span className="px-2.5 py-1 bg-mainetti-50 text-mainetti-900 text-xs font-bold rounded-xl border border-mainetti-100 inline-flex items-center gap-1.5">
               <Building2 size={12} className="text-mainetti-800" />
               <span>{assetCompany}</span>
@@ -304,10 +359,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       )}
 
       {/* Filter and Search Bar */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
-            Select Employee to Assign
+            Select Employee (All Sister Concerns Supported)
           </label>
           <div className="flex items-center gap-3">
             <button
@@ -319,43 +374,63 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
             </button>
             <button
               type="button"
-              onClick={() => setFilterByCompanyOnly(!filterByCompanyOnly)}
+              onClick={() => {
+                setFilterByCompanyOnly(!filterByCompanyOnly);
+                if (filterByCompanyOnly) setCompanyFilter("All");
+              }}
               className="text-[11px] font-bold text-mainetti-800 hover:text-mainetti-950 flex items-center gap-1 cursor-pointer"
             >
               <Filter size={12} />
               <span>
                 {filterByCompanyOnly
-                  ? `Showing "${assetCompany}" staff`
-                  : "Showing ALL companies"}
+                  ? `Only "${assetCompany}"`
+                  : "All Companies Active"}
               </span>
             </button>
           </div>
         </div>
 
-        <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-          <input
-            type="text"
-            placeholder="Search employee by name, ID, or department..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:ring-2 focus:ring-mainetti-800 outline-none"
-          />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+            <input
+              type="text"
+              placeholder="Search employee by name, ID, company, or department..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:ring-2 focus:ring-mainetti-800 outline-none"
+            />
+          </div>
+          {!filterByCompanyOnly && availableCompanies.length > 1 && (
+            <select
+              value={companyFilter}
+              onChange={(e) => setCompanyFilter(e.target.value)}
+              className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800 sm:max-w-[190px]"
+            >
+              <option value="All">All Companies ({employees.filter(e => !hideInactive || e.status !== "Inactive").length})</option>
+              {availableCompanies.map(comp => (
+                <option key={comp} value={comp}>{comp}</option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
       {/* Employee Options List */}
-      <div className="grid grid-cols-1 gap-2.5 max-h-[260px] overflow-y-auto p-1 pr-1.5">
+      <div className="grid grid-cols-1 gap-2.5 max-h-[240px] overflow-y-auto p-1 pr-1.5">
         {filteredEmployees.length === 0 ? (
           <div className="py-8 text-center text-gray-400 text-xs">
             No employees found matching the filter.
-            {filterByCompanyOnly && (
+            {(filterByCompanyOnly || companyFilter !== "All") && (
               <button
                 type="button"
-                onClick={() => setFilterByCompanyOnly(false)}
-                className="block mx-auto mt-2 text-mainetti-800 font-bold underline"
+                onClick={() => {
+                  setFilterByCompanyOnly(false);
+                  setCompanyFilter("All");
+                }}
+                className="block mx-auto mt-2 text-mainetti-800 font-bold underline cursor-pointer"
               >
-                Click to show staff from other sister concerns
+                Click to show staff from all sister concerns
               </button>
             )}
           </div>
@@ -363,6 +438,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
           filteredEmployees.map((emp) => {
             const isSelected = selectedEmployeeId === emp.id;
             const empCompany = emp.sisterConcern || defaultCompany;
+            const isDifferentCompany = empCompany !== assetCompany;
             return (
               <button
                 key={emp.id}
@@ -377,22 +453,27 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                   isSelected ? "bg-mainetti-800 text-white" : "bg-gray-100 text-gray-600"
                 }`}>
-                  {emp.name.charAt(0)}
+                  {(emp.name || "?").charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-xs font-bold text-gray-900 truncate">{emp.name}</p>
                     <span className="text-[10px] text-gray-400 font-mono">({emp.employeeId || "Staff"})</span>
+                    {isDifferentCompany && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-black uppercase">
+                        Cross-Company
+                      </span>
+                    )}
                     {emp.status === "Inactive" && (
                       <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
                         Inactive
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] text-gray-500 mt-0.5">
+                  <div className="flex items-center gap-2 text-[11px] text-gray-500 mt-0.5 truncate">
                     <span>{emp.department}</span>
                     <span>•</span>
-                    <span className="text-mainetti-900 font-medium">{empCompany}</span>
+                    <span className="text-mainetti-900 font-semibold truncate">{empCompany}</span>
                   </div>
                 </div>
                 {isSelected && (
@@ -403,6 +484,28 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
           })
         )}
       </div>
+
+      {/* Cross-Company Notice + Optional Ownership Transfer */}
+      {isCrossCompanySelection && (
+        <div className="p-3.5 bg-sky-50 border border-sky-200 rounded-2xl space-y-2">
+          <div className="flex items-start gap-2 text-xs text-sky-950 font-semibold">
+            <Building2 size={15} className="text-sky-700 shrink-0 mt-0.5" />
+            <span>
+              Cross-Company Allocation: Asset owned by <strong>{assetCompany}</strong> will be assigned to{" "}
+              <strong>{selectedEmployee?.name}</strong> ({selectedEmployeeCompany}).
+            </span>
+          </div>
+          <label className="flex items-center gap-2 text-[11px] font-bold text-sky-900 cursor-pointer pl-5">
+            <input
+              type="checkbox"
+              checked={transferAssetCompany}
+              onChange={(e) => setTransferAssetCompany(e.target.checked)}
+              className="rounded border-sky-400 text-mainetti-800 focus:ring-mainetti-800"
+            />
+            <span>Also transfer asset&apos;s owning company record to {selectedEmployeeCompany}</span>
+          </label>
+        </div>
+      )}
 
       {/* Action Buttons */}
       <div className="flex items-center gap-3 pt-3 border-t border-gray-100">

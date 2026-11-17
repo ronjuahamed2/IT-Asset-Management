@@ -10,8 +10,16 @@ import { useAuth } from "@/context/AuthContext";
 import { useSettings, DEFAULT_CATEGORIES } from "@/context/SettingsContext";
 import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
+export interface SavedAssetSummary {
+  name: string;
+  sisterConcern: string;
+  status: string;
+  category: string;
+  isEdit: boolean;
+}
+
 interface AssetFormProps {
-  onSuccess: () => void;
+  onSuccess: (saved?: SavedAssetSummary) => void;
   onCancel: () => void;
   initialData?: any;
   assetId?: string;
@@ -47,9 +55,23 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+
+  const defaultCompany =
+    settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
+    settings.sisterConcerns?.[0]?.name ||
+    settings.companyName ||
+    "Mainetti Bangladesh Ltd.";
+
   const [selectedConcern, setSelectedConcern] = useState<string>(
-    initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd."))
+    initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany)
   );
+
+  useEffect(() => {
+    if (!assetId && !initialData?.sisterConcern) {
+      setSelectedConcern(activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany);
+    }
+  }, [assetId, initialData?.sisterConcern, activeSisterConcern, defaultCompany]);
+
   const [selectedCategory, setSelectedCategory] = useState<string>(initialData?.category || "Laptop");
   const [assetTag, setAssetTag] = useState<string>(initialData?.assetTag || "");
   const [generatingTag, setGeneratingTag] = useState(false);
@@ -127,11 +149,24 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!user) {
+      setError("You are currently signed out. Please sign in to save hardware assets.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     const formData = new FormData(e.currentTarget);
     const data = Object.fromEntries(formData.entries());
+
+    const trimmedName = ((data.name as string) || "").trim();
+    const trimmedSerial = ((data.serialNumber as string) || "").trim();
+    if (!trimmedName || !trimmedSerial) {
+      setError("Asset Name and Serial Number (S/N) are required.");
+      setLoading(false);
+      return;
+    }
 
     const trimmedMac = macAddress.replace(/:+$/, "").trim();
     if (trimmedMac && !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(trimmedMac)) {
@@ -141,10 +176,9 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     }
 
     try {
-      const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
       const assetData = {
-        name: (data.name as string)?.trim() || "",
-        serialNumber: (data.serialNumber as string)?.trim() || "",
+        name: trimmedName,
+        serialNumber: trimmedSerial,
         assetTag: assetTag.trim().toUpperCase(),
         category: (data.category as string) || categoryOptions[0] || "Laptop",
         sisterConcern: selectedConcern || (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
@@ -208,14 +242,25 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         }
       }
 
-      onSuccess();
+      onSuccess({
+        name: assetData.name,
+        sisterConcern: assetData.sisterConcern,
+        status: assetData.status,
+        category: assetData.category,
+        isEdit: Boolean(assetId),
+      });
     } catch (err: any) {
       try {
         handleFirestoreError(err, assetId ? OperationType.UPDATE : OperationType.CREATE, assetId ? `assets/${assetId}` : "assets");
       } catch {
         // Continue
       }
-      setError(err?.message || "Failed to save asset. Please check required fields and network connection.");
+      const msg = String(err?.message || "");
+      if (msg.toLowerCase().includes("unique constraint") || msg.toLowerCase().includes("duplicate")) {
+        setError("An asset with this Serial Number already exists. Please use a unique S/N.");
+      } else {
+        setError(msg || "Failed to save asset. Please check required fields and network connection.");
+      }
     } finally {
       setLoading(false);
     }

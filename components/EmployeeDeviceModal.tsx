@@ -94,13 +94,15 @@ interface EmployeeDeviceModalProps {
   onClose: () => void;
   employee: Employee | null;
   assets: Asset[];
+  initialShowAssign?: boolean;
 }
 
 export default function EmployeeDeviceModal({ 
   isOpen, 
   onClose, 
   employee, 
-  assets 
+  assets,
+  initialShowAssign = false
 }: EmployeeDeviceModalProps) {
   const { user } = useAuth();
   const { formatCurrency, formatDate, settings } = useSettings();
@@ -109,8 +111,10 @@ export default function EmployeeDeviceModal({
   const [assigning, setAssigning] = useState(false);
   const [unassigningId, setUnassigningId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [showAssignDropdown, setShowAssignDropdown] = useState(false);
+  const [showAssignDropdown, setShowAssignDropdown] = useState(Boolean(initialShowAssign));
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("");
+  const [deviceCompanyFilter, setDeviceCompanyFilter] = useState<string>("All");
+  const [transferAssetCompany, setTransferAssetCompany] = useState(false);
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
 
   // Software license tab state
@@ -134,6 +138,20 @@ export default function EmployeeDeviceModal({
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const employeeCompany = employee?.sisterConcern || defaultCompany;
 
+  const employeeIdValue = employee?.id || "";
+
+  // Reset modal selection and feedback whenever modal opens or switches employee
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedAssetToAssign("");
+    setDeviceSearchQuery("");
+    setDeviceCompanyFilter("All");
+    setTransferAssetCompany(false);
+    setStatusMessage(null);
+    setActiveModalTab("hardware");
+    setShowAssignDropdown(Boolean(initialShowAssign));
+  }, [isOpen, employeeIdValue, initialShowAssign]);
+
   // Real-time listener for software licenses and email security accounts
   useEffect(() => {
     if (!isOpen) return;
@@ -153,12 +171,26 @@ export default function EmployeeDeviceModal({
   // Find all devices currently assigned to this employee
   const assignedDevices = useMemo(() => {
     if (!employee) return [];
+    const empNameLower = (employee.name || "").trim().toLowerCase();
     return assets.filter(asset => {
-      const matchId = asset.employeeId && asset.employeeId === employee.id;
-      const matchName = asset.employee?.name && asset.employee.name.trim().toLowerCase() === employee.name.trim().toLowerCase();
-      const matchAssignedName = asset.assignedEmployeeName && asset.assignedEmployeeName.trim().toLowerCase() === employee.name.trim().toLowerCase();
-      const matchInEmployeeArray = Array.isArray(employee.assets) && employee.assets.includes(asset.id);
-      return matchId || matchName || matchAssignedName || matchInEmployeeArray;
+      if (asset.employeeId) {
+        return asset.employeeId === employee.id;
+      }
+      const matchName = Boolean(
+        empNameLower &&
+        asset.employee?.name &&
+        asset.employee.name.trim().toLowerCase() === empNameLower
+      );
+      const matchAssignedName = Boolean(
+        empNameLower &&
+        asset.assignedEmployeeName &&
+        asset.assignedEmployeeName.trim().toLowerCase() === empNameLower
+      );
+      const matchInEmployeeArray =
+        asset.status === "Deployed" &&
+        Array.isArray(employee.assets) &&
+        employee.assets.includes(asset.id);
+      return matchName || matchAssignedName || matchInEmployeeArray;
     });
   }, [employee, assets]);
 
@@ -202,29 +234,52 @@ export default function EmployeeDeviceModal({
     });
   }, [licenses, employee]);
 
-  // Find available (unassigned / in stock) devices that can be assigned
-  const availableDevices = useMemo(() => {
-    if (!employee) return [];
+  // Base unassigned stock across ALL sister concerns
+  const allUnassignedStock = useMemo(() => {
     return assets.filter(asset => {
-      const isBlockedStatus = ["Damaged / Store", "In Repair", "Archived", "Deployed"].includes(asset.status);
-      if (isBlockedStatus) return false;
-      const isUnassigned = !asset.employeeId && !asset.employee?.name;
-      const isAvailableStatus = asset.status === "Purchased" || asset.status === "Available" || isUnassigned;
-      
-      if (!isAvailableStatus) return false;
-
-      if (deviceSearchQuery.trim()) {
-        const q = deviceSearchQuery.toLowerCase();
-        return (
-          asset.name.toLowerCase().includes(q) ||
-          asset.serialNumber.toLowerCase().includes(q) ||
-          asset.hostName?.toLowerCase().includes(q) ||
-          asset.category.toLowerCase().includes(q)
-        );
-      }
+      const blockedStatuses = ["Damaged / Store", "In Repair", "Archived", "Deployed"];
+      if (blockedStatuses.includes(asset.status)) return false;
+      const hasAssignee = Boolean(
+        asset.employeeId ||
+        (asset.employee?.name && asset.employee.name.trim()) ||
+        (asset.assignedEmployeeName && asset.assignedEmployeeName.trim())
+      );
+      if (hasAssignee) return false;
       return true;
     });
-  }, [assets, employee, deviceSearchQuery]);
+  }, [assets]);
+
+  const availableAssetCompanies = useMemo(() => {
+    return Array.from(
+      new Set(allUnassignedStock.map(a => a.sisterConcern || defaultCompany))
+    ).sort();
+  }, [allUnassignedStock, defaultCompany]);
+
+  // Find available (unassigned / in stock) devices filtered by company & search query
+  const availableDevices = useMemo(() => {
+    if (!employee) return [];
+    const q = deviceSearchQuery.toLowerCase().trim();
+    return allUnassignedStock.filter(asset => {
+      const assetComp = asset.sisterConcern || defaultCompany;
+      if (deviceCompanyFilter !== "All" && assetComp !== deviceCompanyFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (asset.name || "").toLowerCase().includes(q) ||
+        (asset.serialNumber || "").toLowerCase().includes(q) ||
+        (asset.hostName || "").toLowerCase().includes(q) ||
+        (asset.category || "").toLowerCase().includes(q) ||
+        assetComp.toLowerCase().includes(q)
+      );
+    });
+  }, [allUnassignedStock, employee, deviceCompanyFilter, deviceSearchQuery, defaultCompany]);
+
+  const selectedAssetObj = useMemo(() => {
+    return assets.find(a => a.id === selectedAssetToAssign) || null;
+  }, [assets, selectedAssetToAssign]);
+  const selectedAssetCompany = selectedAssetObj ? (selectedAssetObj.sisterConcern || defaultCompany) : "";
+  const isCrossCompanyAsset = Boolean(selectedAssetObj && selectedAssetCompany !== employeeCompany);
 
   if (!employee) return null;
 
@@ -240,53 +295,87 @@ export default function EmployeeDeviceModal({
     }
   };
 
-  // Assign a new device to this employee
+  // Assign a new device to this employee (supports cross-company assignment)
   const handleAssignDevice = async () => {
-    if (!selectedAssetToAssign) return;
+    if (!selectedAssetToAssign) {
+      setStatusMessage({ type: "error", text: "Please select an equipment item first." });
+      return;
+    }
     setAssigning(true);
     setStatusMessage(null);
 
     try {
       const assetDoc = assets.find(a => a.id === selectedAssetToAssign);
-      if (!assetDoc) throw new Error("Asset not found");
+      if (!assetDoc) throw new Error("Asset not found in inventory.");
+
+      const currentAssetCompany = assetDoc.sisterConcern || employeeCompany || defaultCompany;
+      const crossCompany = currentAssetCompany !== employeeCompany;
+
+      // Remove from previous holder if somehow previously linked
+      if (assetDoc.employeeId && assetDoc.employeeId !== employee.id) {
+        try {
+          await updateDoc(doc(db, "employees", assetDoc.employeeId), {
+            assets: arrayRemove(selectedAssetToAssign),
+            updatedAt: serverTimestamp()
+          });
+        } catch {}
+      }
 
       const assetRef = doc(db, "assets", selectedAssetToAssign);
       const employeeRef = doc(db, "employees", employee.id);
 
-      await updateDoc(assetRef, {
+      const assetUpdates: Record<string, any> = {
         employeeId: employee.id,
         employee: {
           name: employee.name,
-          email: employee.email,
-          department: employee.department
+          email: employee.email || "",
+          department: employee.department || "",
+          sisterConcern: employeeCompany
         },
         assignedEmployeeName: employee.name,
-        sisterConcern: employee.sisterConcern || assetDoc.sisterConcern || defaultCompany,
+        assignedAt: serverTimestamp(),
         status: "Deployed",
         updatedAt: serverTimestamp()
-      });
+      };
+
+      if (crossCompany && transferAssetCompany) {
+        assetUpdates.sisterConcern = employeeCompany;
+        assetUpdates.sisterConcernId = null;
+      } else if (!assetDoc.sisterConcern) {
+        assetUpdates.sisterConcern = currentAssetCompany;
+      }
+
+      await updateDoc(assetRef, assetUpdates);
 
       await updateDoc(employeeRef, {
         assets: arrayUnion(selectedAssetToAssign),
         updatedAt: serverTimestamp()
       });
 
-      await addDoc(collection(db, "asset_history"), {
-        assetId: selectedAssetToAssign,
-        asset: {
-          name: assetDoc.name,
-          serialNumber: assetDoc.serialNumber,
-          sisterConcern: assetDoc.sisterConcern || employeeCompany
-        },
-        employeeId: employee.id,
-        employeeName: employee.name,
-        action: "Assigned",
-        assignedAt: serverTimestamp(),
-        performedBy: user?.displayName || user?.email || "Admin",
-        notes: `Device allocated directly to ${employee.name} (${employee.department})`
-      });
+      try {
+        await addDoc(collection(db, "asset_history"), {
+          assetId: selectedAssetToAssign,
+          assetName: assetDoc.name,
+          sisterConcern: crossCompany && transferAssetCompany ? employeeCompany : currentAssetCompany,
+          asset: {
+            name: assetDoc.name,
+            serialNumber: assetDoc.serialNumber || "",
+            sisterConcern: currentAssetCompany
+          },
+          employeeId: employee.id,
+          employeeName: employee.name,
+          action: crossCompany ? "Cross-Company Assigned" : "Assigned",
+          assignedAt: serverTimestamp(),
+          performedBy: user?.displayName || user?.email || "Admin",
+          notes: crossCompany
+            ? `Cross-company allocated (${currentAssetCompany}) to ${employee.name} (${employeeCompany})${transferAssetCompany ? " — Company ownership transferred" : ""}`
+            : `Device allocated directly to ${employee.name} (${employee.department || "Staff"})`,
+          timestamp: serverTimestamp()
+        });
+      } catch {}
 
       setSelectedAssetToAssign("");
+      setTransferAssetCompany(false);
       setShowAssignDropdown(false);
       setStatusMessage({ 
         type: "success", 
@@ -315,6 +404,7 @@ export default function EmployeeDeviceModal({
         employeeId: null,
         employee: null,
         assignedEmployeeName: null,
+        assignedAt: null,
         status: "Purchased",
         updatedAt: serverTimestamp()
       });
@@ -324,20 +414,25 @@ export default function EmployeeDeviceModal({
         updatedAt: serverTimestamp()
       });
 
-      await addDoc(collection(db, "asset_history"), {
-        assetId: assetToUnassign.id,
-        asset: {
-          name: assetToUnassign.name,
-          serialNumber: assetToUnassign.serialNumber,
-          sisterConcern: assetToUnassign.sisterConcern || employeeCompany
-        },
-        employeeId: employee.id,
-        employeeName: employee.name,
-        action: "Returned",
-        returnedAt: serverTimestamp(),
-        performedBy: user?.displayName || user?.email || "Admin",
-        notes: `Device returned from ${employee.name} back to company IT stock.`
-      });
+      try {
+        await addDoc(collection(db, "asset_history"), {
+          assetId: assetToUnassign.id,
+          assetName: assetToUnassign.name,
+          sisterConcern: assetToUnassign.sisterConcern || employeeCompany,
+          asset: {
+            name: assetToUnassign.name,
+            serialNumber: assetToUnassign.serialNumber || "",
+            sisterConcern: assetToUnassign.sisterConcern || employeeCompany
+          },
+          employeeId: employee.id,
+          employeeName: employee.name,
+          action: "Returned",
+          returnedAt: serverTimestamp(),
+          performedBy: user?.displayName || user?.email || "Admin",
+          notes: `Device returned from ${employee.name} back to company IT stock.`,
+          timestamp: serverTimestamp()
+        });
+      } catch {}
 
       setStatusMessage({ 
         type: "success", 
@@ -981,78 +1076,184 @@ export default function EmployeeDeviceModal({
                 </div>
               </div>
 
-              {/* Quick Assign Device Dropdown Panel */}
+              {/* Quick Assign Device Panel (Supports All Sister Concerns) */}
               {showAssignDropdown && (
                 <div className="p-4 bg-gray-50 border border-gray-200 rounded-3xl space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
-                      Select Equipment from Available Stock
+                      Assign Available Stock ({availableDevices.length} matching • All Companies Supported)
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowAssignDropdown(false)}
-                      className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                      className="text-gray-400 hover:text-gray-600 p-1 rounded-lg cursor-pointer"
                     >
                       <X size={15} />
                     </button>
                   </div>
 
-                  {/* Search input for available devices */}
-                  <div className="relative">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Search available inventory by model or serial number..."
-                      value={deviceSearchQuery}
-                      onChange={(e) => setDeviceSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
-                    />
-                  </div>
-
+                  {/* Search & Company Filter Row */}
                   <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        placeholder="Search by device name, S/N, Host Name, category, or company..."
+                        value={deviceSearchQuery}
+                        onChange={(e) => setDeviceSearchQuery(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                      />
+                    </div>
                     <select
-                      value={selectedAssetToAssign}
-                      onChange={(e) => setSelectedAssetToAssign(e.target.value)}
-                      className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                      value={deviceCompanyFilter}
+                      onChange={(e) => setDeviceCompanyFilter(e.target.value)}
+                      className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-700 outline-none focus:ring-2 focus:ring-mainetti-800 sm:max-w-[200px]"
                     >
-                      <option value="">-- Choose available equipment ({availableDevices.length} available) --</option>
-                      {availableDevices.map(a => (
-                        <option key={a.id} value={a.id}>
-                          {a.name} ({a.serialNumber}{a.hostName ? ` · ${a.hostName}` : ""}) • {a.category} [{a.sisterConcern || defaultCompany}]
+                      <option value="All">All Companies ({allUnassignedStock.length})</option>
+                      {availableAssetCompanies.map((comp) => (
+                        <option key={comp} value={comp}>
+                          {comp} ({allUnassignedStock.filter(a => (a.sisterConcern || defaultCompany) === comp).length})
                         </option>
                       ))}
                     </select>
+                  </div>
 
+                  {/* Interactive Clickable Stock Cards */}
+                  {availableDevices.length === 0 ? (
+                    <div className="py-6 text-center bg-white rounded-2xl border border-dashed border-gray-200 space-y-1.5">
+                      <p className="text-xs font-bold text-gray-500">
+                        No unassigned hardware found matching your filter.
+                      </p>
+                      {deviceCompanyFilter !== "All" && (
+                        <button
+                          type="button"
+                          onClick={() => setDeviceCompanyFilter("All")}
+                          className="text-[11px] font-bold text-mainetti-800 underline cursor-pointer"
+                        >
+                          Show available assets from all sister concerns
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
+                      {availableDevices.map((a) => {
+                        const isSelected = selectedAssetToAssign === a.id;
+                        const aCompany = a.sisterConcern || defaultCompany;
+                        const isCross = aCompany !== employeeCompany;
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => setSelectedAssetToAssign(a.id)}
+                            className={cn(
+                              "w-full flex items-center justify-between gap-3 p-2.5 rounded-2xl border text-left transition-all cursor-pointer",
+                              isSelected
+                                ? "bg-mainetti-50 border-mainetti-800 ring-1 ring-mainetti-800 shadow-2xs"
+                                : "bg-white border-gray-200/80 hover:border-mainetti-300 hover:bg-gray-50/80"
+                            )}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <div className={cn(
+                                "w-8 h-8 rounded-xl flex items-center justify-center shrink-0",
+                                isSelected ? "bg-mainetti-800 text-white" : "bg-mainetti-50 text-mainetti-800"
+                              )}>
+                                {getCategoryIcon(a.category)}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-black text-gray-900 truncate">{a.name}</span>
+                                  {isCross && (
+                                    <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-black uppercase shrink-0">
+                                      Cross-Company
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-gray-500 font-semibold mt-0.5">
+                                  <span className="font-mono text-gray-700">SN: {a.serialNumber || "N/A"}</span>
+                                  {a.hostName && (
+                                    <span className="font-mono text-emerald-700">• Host: {a.hostName}</span>
+                                  )}
+                                  <span>• {a.category}</span>
+                                  <span className="text-mainetti-900 font-bold">• {aCompany}</span>
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <CheckCircle2 size={17} className="text-mainetti-800 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Cross-Company Optional Ownership Notice */}
+                  {isCrossCompanyAsset && selectedAssetObj && (
+                    <div className="p-3 bg-sky-50 border border-sky-200 rounded-2xl space-y-1.5">
+                      <div className="flex items-start gap-2 text-[11px] font-semibold text-sky-950">
+                        <Building2 size={14} className="text-sky-700 shrink-0 mt-0.5" />
+                        <span>
+                          Cross-Company Allocation: Asset belongs to <strong>{selectedAssetCompany}</strong> and will be assigned to{" "}
+                          <strong>{employee.name}</strong> ({employeeCompany}).
+                        </span>
+                      </div>
+                      <label className="flex items-center gap-2 text-[11px] font-bold text-sky-900 cursor-pointer pl-5">
+                        <input
+                          type="checkbox"
+                          checked={transferAssetCompany}
+                          onChange={(e) => setTransferAssetCompany(e.target.checked)}
+                          className="rounded border-sky-400 text-mainetti-800 focus:ring-mainetti-800"
+                        />
+                        <span>Also transfer asset&apos;s owning company record to {employeeCompany}</span>
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAssignDropdown(false);
+                        setSelectedAssetToAssign("");
+                      }}
+                      className="px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-100 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                     <button
                       type="button"
                       onClick={handleAssignDevice}
                       disabled={!selectedAssetToAssign || assigning}
-                      className="px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                      className="px-5 py-2 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                     >
                       {assigning ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                       <span>{assigning ? "Assigning..." : "Confirm Assign"}</span>
                     </button>
                   </div>
-
-                  {availableDevices.length === 0 && (
-                    <p className="text-[11px] text-gray-400 font-medium">
-                      No unassigned hardware found in stock. Add new assets under &quot;Assets Inventory&quot; first.
-                    </p>
-                  )}
                 </div>
               )}
 
               {/* List of Assigned Equipment */}
               <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
                 {assignedDevices.length === 0 ? (
-                  <div className="py-12 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-2.5">
+                  <div className="py-10 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-3">
                     <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
                       <Laptop size={24} />
                     </div>
                     <p className="text-sm font-bold text-gray-700">No devices assigned to this employee yet.</p>
                     <p className="text-xs text-gray-400 max-w-sm mx-auto">
-                      Click &quot;Assign New Device&quot; above to allocate a laptop, desktop, mobile, or peripheral to {employee.name}.
+                      Assign any available laptop, desktop, mobile, or peripheral from any sister concern to {employee.name}.
                     </p>
+                    {!showAssignDropdown && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignDropdown(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                      >
+                        <Plus size={14} />
+                        <span>Assign Asset Now</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   assignedDevices.map((device) => {

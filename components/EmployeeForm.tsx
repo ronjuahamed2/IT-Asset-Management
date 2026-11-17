@@ -11,8 +11,15 @@ import { useSettings } from "@/context/SettingsContext";
 import { DEFAULT_DEPARTMENTS } from "./DepartmentManagement";
 import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
+export interface SavedEmployeeSummary {
+  name: string;
+  sisterConcern: string;
+  status: string;
+  isEdit: boolean;
+}
+
 interface EmployeeFormProps {
-  onSuccess: () => void;
+  onSuccess: (saved?: SavedEmployeeSummary) => void;
   onCancel: () => void;
   initialData?: any;
   employeeId?: string;
@@ -26,6 +33,22 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
+
+  const defaultCompany =
+    settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
+    settings.sisterConcerns?.[0]?.name ||
+    settings.companyName ||
+    "Mainetti Bangladesh Ltd.";
+
+  const [selectedConcern, setSelectedConcern] = useState<string>(
+    initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany)
+  );
+
+  useEffect(() => {
+    if (!employeeId && !initialData?.sisterConcern) {
+      setSelectedConcern(activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany);
+    }
+  }, [employeeId, initialData?.sisterConcern, activeSisterConcern, defaultCompany]);
 
   useEffect(() => {
     const fetchDropdownData = async () => {
@@ -59,21 +82,41 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!user) {
+      setError("You are currently signed out. Please sign in to save employee records.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     const formData = new FormData(e.currentTarget);
     const data = Object.fromEntries(formData.entries());
-    
+
+    const trimmedEmployeeId = ((data.employeeId as string) || "").trim();
+    const trimmedName = ((data.name as string) || "").trim();
+    const trimmedEmail = ((data.email as string) || "").trim();
+
+    if (!trimmedEmployeeId || !trimmedName || !trimmedEmail) {
+      setError("Employee ID, Full Name, and Work Email are required.");
+      setLoading(false);
+      return;
+    }
+
     try {
-      const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+      const resolvedConcern =
+        selectedConcern ||
+        (data.sisterConcern as string) ||
+        initialData?.sisterConcern ||
+        (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany);
+
       const employeeData = {
-        employeeId: (data.employeeId as string)?.trim() || "",
-        name: (data.name as string)?.trim() || "",
-        email: (data.email as string)?.trim() || "",
+        employeeId: trimmedEmployeeId,
+        name: trimmedName,
+        email: trimmedEmail,
         phone: (data.phone as string)?.trim() || "",
         designation: (data.designation as string)?.trim() || "Staff Member",
-        sisterConcern: (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
+        sisterConcern: resolvedConcern,
         department: (data.department as string) || availableDepartments[0] || "Information Technology (IT)",
         location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
         status: (data.status as string) || "Active",
@@ -93,14 +136,24 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         });
       }
 
-      onSuccess();
+      onSuccess({
+        name: employeeData.name,
+        sisterConcern: employeeData.sisterConcern,
+        status: employeeData.status,
+        isEdit: Boolean(employeeId),
+      });
     } catch (err: any) {
       try {
         handleFirestoreError(err, employeeId ? OperationType.UPDATE : OperationType.CREATE, employeeId ? `employees/${employeeId}` : "employees");
       } catch {
         // Continue
       }
-      setError(err?.message || "Failed to save employee profile. Please check all fields.");
+      const msg = String(err?.message || "");
+      if (msg.toLowerCase().includes("unique constraint") || msg.toLowerCase().includes("duplicate")) {
+        setError("An employee with this Work Email already exists. Please use a unique email address.");
+      } else {
+        setError(msg || "Failed to save employee profile. Please check all fields.");
+      }
     } finally {
       setLoading(false);
     }
@@ -134,7 +187,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
             <select
               required
               name="sisterConcern"
-              defaultValue={initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : (settings.sisterConcerns?.[0]?.name || settings.companyName))}
+              value={selectedConcern}
+              onChange={(e) => setSelectedConcern(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
             >
               {(settings.sisterConcerns && settings.sisterConcerns.length > 0
