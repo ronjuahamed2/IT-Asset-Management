@@ -56,7 +56,7 @@ import {
 } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface Asset {
   id: string;
@@ -278,7 +278,7 @@ export default function EmployeeDeviceModal({
     const q = deviceSearchQuery.toLowerCase().trim();
     return allUnassignedStock.filter(asset => {
       const assetComp = asset.sisterConcern || defaultCompany;
-      if (deviceCompanyFilter !== "All" && assetComp !== deviceCompanyFilter) {
+      if (!matchesSisterConcern(asset.sisterConcern, deviceCompanyFilter, defaultCompany)) {
         return false;
       }
       if (!q) return true;
@@ -1191,7 +1191,7 @@ export default function EmployeeDeviceModal({
                       <option value="All">All Companies ({allUnassignedStock.length})</option>
                       {availableAssetCompanies.map((comp) => (
                         <option key={comp} value={comp}>
-                          {comp} ({allUnassignedStock.filter(a => (a.sisterConcern || defaultCompany) === comp).length})
+                          {comp} ({allUnassignedStock.filter(a => matchesSisterConcern(a.sisterConcern, comp, defaultCompany)).length})
                         </option>
                       ))}
                     </select>

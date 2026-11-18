@@ -32,7 +32,7 @@ import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import LicenseForm from "@/components/LicenseForm";
 import BrandLogo from "@/components/BrandLogo";
-import { formatPortalSubtitle } from "@/lib/utils";
+import { formatPortalSubtitle, matchesSisterConcern } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
@@ -241,8 +241,7 @@ export default function Dashboard() {
   }, []);
 
   const matchesConcern = (itemSisterConcern?: string) => {
-    if (activeSisterConcern === "All") return true;
-    return (itemSisterConcern || defaultCompany) === activeSisterConcern;
+    return matchesSisterConcern(itemSisterConcern, activeSisterConcern, defaultCompany);
   };
 
   const filteredAssets = useMemo(

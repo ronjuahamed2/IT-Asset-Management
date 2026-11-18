@@ -35,7 +35,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { collection, onSnapshot } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface Asset {
   id: string;
@@ -151,21 +151,19 @@ export default function Reporting() {
   };
 
   // Filter assets by selected company
-  const companyAssets = assets.filter(a => {
-    const comp = a.sisterConcern || defaultCompany;
-    return selectedCompany === "All" || comp === selectedCompany;
-  });
+  const companyAssets = assets.filter(a =>
+    matchesSisterConcern(a.sisterConcern, selectedCompany, defaultCompany)
+  );
 
   // Filter employees by selected company
-  const companyEmployees = employees.filter(e => {
-    const comp = e.sisterConcern || defaultCompany;
-    return selectedCompany === "All" || comp === selectedCompany;
-  });
+  const companyEmployees = employees.filter(e =>
+    matchesSisterConcern(e.sisterConcern, selectedCompany, defaultCompany)
+  );
 
   // Filter software licenses by selected company
   const companyLicenses = licenses.filter(l => {
     const comp = l.sisterConcern || defaultCompany;
-    return selectedCompany === "All" || comp === selectedCompany || comp === "Enterprise Shared";
+    return matchesSisterConcern(comp, selectedCompany, defaultCompany) || comp === "Enterprise Shared";
   });
 
   // Key performance indicators for the selected company
@@ -413,7 +411,7 @@ export default function Reporting() {
           </button>
 
           {(settings.sisterConcerns || []).map((sc) => {
-            const count = assets.filter(a => (a.sisterConcern || defaultCompany) === sc.name).length;
+            const count = assets.filter(a => matchesSisterConcern(a.sisterConcern, sc.name, defaultCompany)).length;
             const isSelected = selectedCompany === sc.name;
             return (
               <button

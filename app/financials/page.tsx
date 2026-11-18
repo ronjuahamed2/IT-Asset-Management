@@ -27,7 +27,7 @@ import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface Asset {
   id: string;
@@ -130,20 +130,18 @@ export default function Financials() {
   }, [user]);
 
   // Filter items by active Sister Concern
-  const companyAssets = assets.filter(a => {
-    const comp = a.sisterConcern || defaultCompany;
-    return activeSisterConcern === "All" || comp === activeSisterConcern;
-  });
+  const companyAssets = assets.filter(a =>
+    matchesSisterConcern(a.sisterConcern, activeSisterConcern, defaultCompany)
+  );
 
   const companyLicenses = licenses.filter(l => {
     const comp = l.sisterConcern || defaultCompany;
-    return activeSisterConcern === "All" || comp === activeSisterConcern || comp === "Enterprise Shared";
+    return matchesSisterConcern(comp, activeSisterConcern, defaultCompany) || comp === "Enterprise Shared";
   });
 
-  const companyIsps = ispConnections.filter(isp => {
-    const comp = isp.sisterConcern || defaultCompany;
-    return (activeSisterConcern === "All" || comp === activeSisterConcern) && isp.status !== "Disconnected";
-  });
+  const companyIsps = ispConnections.filter(isp =>
+    matchesSisterConcern(isp.sisterConcern, activeSisterConcern, defaultCompany) && isp.status !== "Disconnected"
+  );
 
   // Calculate Asset Financials & Straight-Line Depreciation
   const now = new Date();
@@ -223,7 +221,7 @@ export default function Financials() {
   // Company count mapping for filter tabs
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return assets.length;
-    return assets.filter(a => (a.sisterConcern || defaultCompany) === companyName).length;
+    return assets.filter(a => matchesSisterConcern(a.sisterConcern, companyName, defaultCompany)).length;
   };
 
   return (

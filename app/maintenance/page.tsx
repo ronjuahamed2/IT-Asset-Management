@@ -28,7 +28,7 @@ import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface Asset {
   id: string;
@@ -104,7 +104,7 @@ export default function MaintenancePage() {
 
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return maintenance.length;
-    return maintenance.filter(m => (m.sisterConcern || m.asset?.sisterConcern || defaultCompany) === companyName).length;
+    return maintenance.filter(m => matchesSisterConcern(m.sisterConcern || m.asset?.sisterConcern, companyName, defaultCompany)).length;
   };
 
   const filteredMaintenance = maintenance.filter(m => {
@@ -118,16 +118,15 @@ export default function MaintenancePage() {
       m.performedBy?.toLowerCase().includes(q) ||
       comp.toLowerCase().includes(q);
 
-    const matchesCompany = activeSisterConcern === "All" || comp === activeSisterConcern;
+    const matchesCompany = matchesSisterConcern(m.sisterConcern || m.asset?.sisterConcern, activeSisterConcern, defaultCompany);
 
     return matchesSearch && matchesCompany;
   });
 
   // Calculate maintenance KPIs for active company
-  const companyMaintenance = maintenance.filter(m => {
-    const comp = m.sisterConcern || m.asset?.sisterConcern || defaultCompany;
-    return activeSisterConcern === "All" || comp === activeSisterConcern;
-  });
+  const companyMaintenance = maintenance.filter(m =>
+    matchesSisterConcern(m.sisterConcern || m.asset?.sisterConcern, activeSisterConcern, defaultCompany)
+  );
 
   const totalCost = companyMaintenance.reduce((sum, m) => sum + (Number(m.cost) || 0), 0);
   const inProgressCount = companyMaintenance.filter(m => m.status === "In Progress").length;

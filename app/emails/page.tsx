@@ -44,7 +44,7 @@ import {
 } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface EmailAccount {
   id: string;
@@ -239,10 +239,9 @@ export default function EmailSecurityInventory() {
   }, [accounts, employees, assets]);
 
   const scopedAccounts = useMemo(() => {
-    return enrichedAccounts.filter((acc) => {
-      const comp = acc.sisterConcern || defaultCompany;
-      return activeSisterConcern === "All" || comp === activeSisterConcern;
-    });
+    return enrichedAccounts.filter((acc) =>
+      matchesSisterConcern(acc.sisterConcern, activeSisterConcern, defaultCompany)
+    );
   }, [enrichedAccounts, activeSisterConcern, defaultCompany]);
 
   const filteredAccounts = useMemo(() => {

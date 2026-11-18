@@ -40,7 +40,7 @@ import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { 
   collection, 
   onSnapshot, 
@@ -647,7 +647,7 @@ function TicketingSystemContent() {
   // Company count mapping for filter tabs
   const getCompanyTicketCount = (companyName: string) => {
     if (companyName === "All") return tickets.length;
-    return tickets.filter(t => (t.sisterConcern || defaultCompany) === companyName).length;
+    return tickets.filter(t => matchesSisterConcern(t.sisterConcern, companyName, defaultCompany)).length;
   };
 
   // Filter tickets
@@ -662,7 +662,7 @@ function TicketingSystemContent() {
       ticketCompany.toLowerCase().includes(search.toLowerCase()) ||
       t.description.toLowerCase().includes(search.toLowerCase());
 
-    const matchesCompany = activeSisterConcern === "All" || ticketCompany === activeSisterConcern;
+    const matchesCompany = matchesSisterConcern(t.sisterConcern, activeSisterConcern, defaultCompany);
 
     let matchesStatus = true;
     if (selectedStatusTab === "Open") matchesStatus = t.status === "Open";
@@ -678,7 +678,7 @@ function TicketingSystemContent() {
   });
 
   // Calculate statistics for the active company
-  const companyTickets = tickets.filter(t => activeSisterConcern === "All" || (t.sisterConcern || defaultCompany) === activeSisterConcern);
+  const companyTickets = tickets.filter(t => matchesSisterConcern(t.sisterConcern, activeSisterConcern, defaultCompany));
   const stats = {
     total: companyTickets.length,
     open: companyTickets.filter(t => t.status === "Open").length,

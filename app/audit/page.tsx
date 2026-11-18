@@ -36,7 +36,7 @@ import {
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { printHtmlDocument } from "@/lib/print-helper";
 import { Html5QrcodeScanner } from "html5-qrcode";
 
@@ -172,10 +172,9 @@ export default function PhysicalAuditPage() {
   };
 
   // Filtered by sister concern
-  const companyAssets = assets.filter(a => {
-    const comp = a.sisterConcern || defaultCompany;
-    return activeSisterConcern === "All" || comp === activeSisterConcern;
-  });
+  const companyAssets = assets.filter(a =>
+    matchesSisterConcern(a.sisterConcern, activeSisterConcern, defaultCompany)
+  );
 
   const verifiedAssets = companyAssets.filter(a => isAuditedRecent(a));
   const pendingAssets = companyAssets.filter(a => !isAuditedRecent(a));

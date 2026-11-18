@@ -32,8 +32,8 @@ import EmployeeForm, { SavedEmployeeSummary } from "@/components/EmployeeForm";
 import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
 import BulkImportModal from "@/components/BulkImportModal";
 import ExportContactsModal from "@/components/ExportContactsModal";
-import { downloadVCardFile, normalizePhoneNumber } from "@/lib/vcard";
-import { cn } from "@/lib/utils";
+import { downloadVCardFile, isScientificPhoneNotation, normalizePhoneNumber } from "@/lib/vcard";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/context/ToastContext";
@@ -327,13 +327,12 @@ export default function EmployeeList() {
   // Company count mapping for filter tabs
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return employees.length;
-    return employees.filter(e => (e.sisterConcern || defaultCompany) === companyName).length;
+    return employees.filter(e => matchesSisterConcern(e.sisterConcern, companyName, defaultCompany)).length;
   };
 
-  const companyScopedEmployees = employees.filter(e => {
-    const empCompany = e.sisterConcern || defaultCompany;
-    return activeSisterConcern === "All" || empCompany === activeSisterConcern;
-  });
+  const companyScopedEmployees = employees.filter(e =>
+    matchesSisterConcern(e.sisterConcern, activeSisterConcern, defaultCompany)
+  );
 
   const activeCount = companyScopedEmployees.filter(e => e.status === "Active").length;
   const onLeaveCount = companyScopedEmployees.filter(e => e.status === "On Leave").length;
@@ -510,7 +509,7 @@ export default function EmployeeList() {
               if (!saved.isEdit) {
                 setSearch("");
                 setStatusFilter("All");
-                if (activeSisterConcern !== "All" && saved.sisterConcern !== activeSisterConcern) {
+                if (activeSisterConcern !== "All" && !matchesSisterConcern(saved.sisterConcern, activeSisterConcern, defaultCompany)) {
                   setActiveSisterConcern("All");
                 }
                 toast.success("Employee added", `${saved.name} (${saved.sisterConcern})`);
@@ -782,14 +781,26 @@ export default function EmployeeList() {
                                   </a>
                                 ))}
                                 {employee.phone && !empSims.some((s) => s.mobileNumber === employee.phone) && (
-                                  <a
-                                    href={`tel:${normalizePhoneNumber(employee.phone)}`}
-                                    className="inline-flex items-center gap-1 text-[10px] font-mono text-gray-600 hover:text-mainetti-800 tabular-nums transition-colors"
-                                    title={`Call ${employee.phone}`}
-                                  >
-                                    <PhoneCall size={10} />
-                                    {employee.phone}
-                                  </a>
+                                  isScientificPhoneNotation(employee.phone) ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsBulkImportOpen(true)}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-mono font-bold transition-colors cursor-pointer"
+                                      title="Number corrupted by Excel CSV (8.80E+12). Click to re-upload your original .xlsx Excel file."
+                                    >
+                                      <AlertTriangle size={10} />
+                                      <span>{employee.phone} (Re-upload .xlsx)</span>
+                                    </button>
+                                  ) : (
+                                    <a
+                                      href={`tel:${normalizePhoneNumber(employee.phone)}`}
+                                      className="inline-flex items-center gap-1 text-[10px] font-mono text-gray-600 hover:text-mainetti-800 tabular-nums transition-colors"
+                                      title={`Call ${employee.phone}`}
+                                    >
+                                      <PhoneCall size={10} />
+                                      {employee.phone}
+                                    </a>
+                                  )
                                 )}
                               </div>
                             )}

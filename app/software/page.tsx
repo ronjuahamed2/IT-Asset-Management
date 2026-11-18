@@ -29,7 +29,7 @@ import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface AssignedUser {
   employeeId: string;
@@ -126,7 +126,7 @@ export default function SoftwareLicenses() {
     if (companyName === "All") return licenses.length;
     return licenses.filter(l => {
       const comp = l.sisterConcern || defaultCompany;
-      return comp === companyName || comp === "Enterprise Shared";
+      return matchesSisterConcern(comp, companyName, defaultCompany) || comp === "Enterprise Shared";
     }).length;
   };
 
@@ -140,12 +140,11 @@ export default function SoftwareLicenses() {
       licenseCompany.toLowerCase().includes(q) ||
       l.assignedUsers?.some(u => u.name?.toLowerCase().includes(q) || u.department?.toLowerCase().includes(q));
 
-    const matchesSisterConcern = 
-      activeSisterConcern === "All" || 
-      licenseCompany === activeSisterConcern || 
+    const matchesCompany = 
+      matchesSisterConcern(licenseCompany, activeSisterConcern, defaultCompany) || 
       licenseCompany === "Enterprise Shared";
 
-    return matchesSearch && matchesSisterConcern;
+    return matchesSearch && matchesCompany;
   });
 
   return (

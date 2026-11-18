@@ -45,7 +45,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { downloadCsv } from "@/lib/google-sheets";
 
 interface IspConnection {
@@ -311,12 +311,12 @@ export default function InternetIspPage() {
   // Filtered by Sister Concern first
   const concernConnections = useMemo(() => {
     if (activeSisterConcern === "All") return connections;
-    return connections.filter((c) => (c.sisterConcern || defaultCompany) === activeSisterConcern);
+    return connections.filter((c) => matchesSisterConcern(c.sisterConcern, activeSisterConcern, defaultCompany));
   }, [connections, activeSisterConcern, defaultCompany]);
 
   const concernLogs = useMemo(() => {
     if (activeSisterConcern === "All") return downtimeLogs;
-    return downtimeLogs.filter((l) => (l.sisterConcern || defaultCompany) === activeSisterConcern);
+    return downtimeLogs.filter((l) => matchesSisterConcern(l.sisterConcern, activeSisterConcern, defaultCompany));
   }, [downtimeLogs, activeSisterConcern, defaultCompany]);
 
   // Helper to get effective duration of a log (if ongoing, compute elapsed up to now)
@@ -997,7 +997,7 @@ export default function InternetIspPage() {
             All Companies ({connections.length})
           </button>
           {(settings.sisterConcerns || []).map((sc) => {
-            const count = connections.filter((c) => c.sisterConcern === sc.name).length;
+            const count = connections.filter((c) => matchesSisterConcern(c.sisterConcern, sc.name, defaultCompany)).length;
             return (
               <button
                 key={sc.id}

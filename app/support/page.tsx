@@ -28,7 +28,7 @@ import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { 
   PieChart, 
   Pie, 
@@ -278,7 +278,7 @@ export default function SupportDeskPage() {
     let filteredReportLogs = logs;
     
     if (selectedCompany !== "All") {
-      filteredReportLogs = filteredReportLogs.filter(l => (l.sisterConcern || defaultCompany) === selectedCompany);
+      filteredReportLogs = filteredReportLogs.filter(l => matchesSisterConcern(l.sisterConcern, selectedCompany, defaultCompany));
     }
 
     if (period === "daily") {
@@ -360,8 +360,7 @@ export default function SupportDeskPage() {
       (log.asset?.name || "").toLowerCase().includes(search.toLowerCase()) ||
       (log.asset?.serialNumber || "").toLowerCase().includes(search.toLowerCase());
 
-    const logCompany = log.sisterConcern || defaultCompany;
-    const matchesCompany = selectedCompany === "All" || logCompany === selectedCompany;
+    const matchesCompany = matchesSisterConcern(log.sisterConcern, selectedCompany, defaultCompany);
 
     return matchesSearch && matchesCompany;
   });
@@ -454,7 +453,7 @@ export default function SupportDeskPage() {
             All Companies ({logs.length})
           </button>
           {(settings.sisterConcerns || []).map((sc) => {
-            const count = logs.filter(l => (l.sisterConcern || defaultCompany) === sc.name).length;
+            const count = logs.filter(l => matchesSisterConcern(l.sisterConcern, sc.name, defaultCompany)).length;
             return (
               <button
                 key={sc.id}

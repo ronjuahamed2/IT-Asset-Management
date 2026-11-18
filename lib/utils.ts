@@ -18,3 +18,41 @@ export function formatPortalSubtitle(value?: string): string {
     .join(" ");
 }
 
+export function normalizeCompanyKey(value?: string | null): string {
+  return (value || "")
+    .toLowerCase()
+    .replace(/[.,]/g, "")
+    .replace(/\bprivate\b/g, "pvt")
+    .replace(/\blimited\b/g, "ltd")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function matchesSisterConcern(
+  recordConcern: string | undefined | null,
+  targetConcern: string,
+  defaultCompany?: string
+): boolean {
+  if (!targetConcern || targetConcern === "All") return true;
+  const effective = (recordConcern || "").trim() || (defaultCompany || "").trim();
+  if (!effective) return false;
+  return normalizeCompanyKey(effective) === normalizeCompanyKey(targetConcern);
+}
+
+export function resolveCanonicalSisterConcern(
+  rawConcern: string | undefined | null,
+  sisterConcerns?: Array<{ name: string; code?: string }>,
+  fallbackCompany?: string
+): string {
+  const trimmed = (rawConcern || "").trim();
+  if (!trimmed) return (fallbackCompany || "").trim();
+  const key = normalizeCompanyKey(trimmed);
+  const match = (sisterConcerns || []).find((sc) => {
+    if (normalizeCompanyKey(sc.name) === key) return true;
+    if (sc.code && sc.code.trim().toLowerCase() === trimmed.toLowerCase()) return true;
+    return false;
+  });
+  return match ? match.name : trimmed;
+}
+
+

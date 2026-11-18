@@ -38,7 +38,7 @@ import {
 } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface AccessoryItem {
   id: string;
@@ -160,10 +160,9 @@ export default function AccessoriesStockPage() {
   }, []);
 
   const scopedItems = useMemo(() => {
-    return items.filter((item) => {
-      const comp = item.sisterConcern || defaultCompany;
-      return activeSisterConcern === "All" || comp === activeSisterConcern;
-    });
+    return items.filter((item) =>
+      matchesSisterConcern(item.sisterConcern, activeSisterConcern, defaultCompany)
+    );
   }, [items, activeSisterConcern, defaultCompany]);
 
   const enrichedItems = useMemo(() => {

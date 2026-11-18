@@ -21,7 +21,7 @@ import {
   downloadGoogleContactsCsv,
   normalizePhoneNumber,
 } from "@/lib/vcard";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 export interface ExportSimRecord {
   id: string;
@@ -100,8 +100,7 @@ export default function ExportContactsModal({
           return activeSelectedSet.has(s.id);
         }
         if (!includeInactive && s.status && s.status !== "Active") return false;
-        const comp = s.sisterConcern || fallbackCompany;
-        if (companyFilter !== "All" && comp !== companyFilter) return false;
+        if (!matchesSisterConcern(s.sisterConcern, companyFilter, fallbackCompany)) return false;
         return Boolean(normalizePhoneNumber(s.mobileNumber));
       });
 
@@ -139,8 +138,7 @@ export default function ExportContactsModal({
       return employees
         .filter((emp) => {
           if (!includeInactive && emp.status === "Inactive") return false;
-          const comp = emp.sisterConcern || fallbackCompany;
-          if (companyFilter !== "All" && comp !== companyFilter) return false;
+          if (!matchesSisterConcern(emp.sisterConcern, companyFilter, fallbackCompany)) return false;
           const empSims = simCards.filter(
             (s) => s.employeeId === emp.id && (includeInactive || s.status === "Active")
           );
@@ -187,7 +185,7 @@ export default function ExportContactsModal({
     for (const emp of employees) {
       if (!includeInactive && emp.status === "Inactive") continue;
       const comp = emp.sisterConcern || fallbackCompany;
-      if (companyFilter !== "All" && comp !== companyFilter) continue;
+      if (!matchesSisterConcern(emp.sisterConcern, companyFilter, fallbackCompany)) continue;
 
       const phones: ContactExportEntry["phoneNumbers"] = [];
       const empSims = simCards.filter(
@@ -223,7 +221,7 @@ export default function ExportContactsModal({
     for (const sim of simCards) {
       if (!includeInactive && sim.status && sim.status !== "Active") continue;
       const comp = sim.sisterConcern || fallbackCompany;
-      if (companyFilter !== "All" && comp !== companyFilter) continue;
+      if (!matchesSisterConcern(sim.sisterConcern, companyFilter, fallbackCompany)) continue;
       if (!normalizePhoneNumber(sim.mobileNumber)) continue;
       if (sim.employeeId && mergedMap.has(`emp-${sim.employeeId}`)) continue;
 

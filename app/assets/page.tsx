@@ -50,7 +50,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
@@ -264,7 +264,7 @@ function AssetListContent() {
   // Company count mapping for filter tabs
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return assets.length;
-    return assets.filter(a => (a.sisterConcern || defaultCompany) === companyName).length;
+    return assets.filter(a => matchesSisterConcern(a.sisterConcern, companyName, defaultCompany)).length;
   };
 
   const matchesCategoryTab = (category: string) => {
@@ -283,10 +283,7 @@ function AssetListContent() {
   };
 
   const scopedAssets = assets.filter(asset => {
-    const assetCompany = asset.sisterConcern || defaultCompany;
-    const matchesSisterConcern =
-      activeSisterConcern === "All" || assetCompany === activeSisterConcern;
-    return matchesSisterConcern && matchesCategoryTab(asset.category);
+    return matchesSisterConcern(asset.sisterConcern, activeSisterConcern, defaultCompany) && matchesCategoryTab(asset.category);
   });
 
   const statusCounts = {
@@ -1421,7 +1418,7 @@ function AssetListContent() {
                 setStatusFilter("All");
                 setCategoryGroupTab("all");
                 setCurrentPage(1);
-                if (activeSisterConcern !== "All" && saved.sisterConcern !== activeSisterConcern) {
+                if (activeSisterConcern !== "All" && !matchesSisterConcern(saved.sisterConcern, activeSisterConcern, defaultCompany)) {
                   setActiveSisterConcern("All");
                 }
                 toast.success("Asset added", `${saved.name} (${saved.sisterConcern})`);

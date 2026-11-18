@@ -1,26 +1,27 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { 
-  Upload, 
-  FileSpreadsheet, 
-  CheckCircle2, 
-  AlertTriangle, 
-  X, 
-  Loader2, 
-  Download, 
-  Package, 
-  Users, 
+import {
+  Upload,
+  FileSpreadsheet,
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  Loader2,
+  Download,
+  Package,
+  Users,
   ArrowRight,
-  RefreshCw,
-  Building2
+  Info,
 } from "lucide-react";
 import Papa from "papaparse";
-import { collection, writeBatch, doc, serverTimestamp } from "@/lib/data-client";
+import * as XLSX from "xlsx";
+import { collection, writeBatch, doc, getDocs, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { cn } from "@/lib/utils";
+import { cn, resolveCanonicalSisterConcern } from "@/lib/utils";
+import { formatImportedPhone, isScientificPhoneNotation } from "@/lib/vcard";
 
 interface BulkImportModalProps {
   isOpen: boolean;
@@ -33,23 +34,30 @@ export default function BulkImportModal({
   isOpen,
   onClose,
   defaultType = "assets",
-  onSuccess
+  onSuccess,
 }: BulkImportModalProps) {
   const { user } = useAuth();
   const { settings, activeSisterConcern } = useSettings();
   const [importType, setImportType] = useState<"assets" | "employees">(defaultType);
-  const [parsedData, setParsedData] = useState<any[]>([]);
+  const [parsedData, setParsedData] = useState<Record<string, any>[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
+  const [updateExisting, setUpdateExisting] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [importResults, setImportResults] = useState<{ success: number; failed: number } | null>(null);
+  const [importResults, setImportResults] = useState<{
+    created: number;
+    updated: number;
+    failed: number;
+  } | null>(null);
   const [pasteText, setPasteText] = useState("");
   const [inputMode, setInputMode] = useState<"file" | "paste">("file");
   const [step, setStep] = useState<"upload" | "map" | "preview" | "done">("upload");
   const [errorMessage, setErrorMessage] = useState("");
+  const [fileName, setFileName] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+  const defaultCompany =
+    settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
   if (!isOpen) return null;
 
@@ -70,19 +78,19 @@ export default function BulkImportModal({
     { key: "macAddress", label: "MAC Address", required: false },
     { key: "rackPort", label: "Rack / Uplink Port", required: false },
     { key: "notes", label: "Notes / Fault Details", required: false },
-    { key: "assignedEmployee", label: "Assigned Staff Name", required: false }
+    { key: "assignedEmployee", label: "Assigned Staff Name", required: false },
   ];
 
   const employeeFields = [
     { key: "name", label: "Full Name *", required: true },
     { key: "email", label: "Email Address *", required: true },
-    { key: "employeeId", label: "Employee ID (e.g. MBD-1024)", required: false },
-    { key: "department", label: "Department *", required: true },
+    { key: "employeeId", label: "Employee ID (e.g. MPS-0113)", required: false },
+    { key: "phone", label: "Mobile / Phone Number", required: false },
+    { key: "department", label: "Department", required: false },
     { key: "designation", label: "Designation / Role", required: false },
     { key: "sisterConcern", label: "Sister Concern / Company", required: false },
     { key: "location", label: "Office Location", required: false },
-    { key: "phone", label: "Phone Number", required: false },
-    { key: "status", label: "Status (Active, On Leave)", required: false }
+    { key: "status", label: "Status (Active, On Leave)", required: false },
   ];
 
   const activeFields = importType === "assets" ? assetFields : employeeFields;
@@ -92,122 +100,325 @@ export default function BulkImportModal({
     const mapping: Record<string, string> = {};
     const targetFields = type === "assets" ? assetFields : employeeFields;
 
-    detectedHeaders.forEach(header => {
+    detectedHeaders.forEach((header) => {
       const cleanHeader = header.toLowerCase().replace(/[^a-z0-9]/g, "");
-      targetFields.forEach(field => {
+      if (!cleanHeader) return;
+
+      targetFields.forEach((field) => {
         const cleanField = field.key.toLowerCase();
         if (cleanHeader.includes(cleanField) || cleanField.includes(cleanHeader)) {
           if (!mapping[field.key]) {
             mapping[field.key] = header;
           }
         }
-        // Aliases
-        if (cleanHeader.includes("serial") || cleanHeader.includes("sn")) mapping["serialNumber"] = header;
-        if (cleanHeader.includes("model") || cleanHeader.includes("asset")) mapping["name"] = header;
-        if (cleanHeader.includes("company") || cleanHeader.includes("sister")) mapping["sisterConcern"] = header;
-        if (cleanHeader.includes("cost") || cleanHeader.includes("price")) mapping["purchaseCost"] = header;
-        if (cleanHeader.includes("empid") || cleanHeader.includes("staffid")) mapping["employeeId"] = header;
-        if (cleanHeader === "hostname" || cleanHeader === "host" || cleanHeader.includes("computername") || cleanHeader.includes("pcname")) mapping["hostName"] = header;
-        if (cleanHeader === "ip" || cleanHeader.includes("ipaddress")) mapping["ipAddress"] = header;
-        if (cleanHeader === "mac" || cleanHeader.includes("macaddress")) mapping["macAddress"] = header;
-        if (cleanHeader.includes("rack") || cleanHeader.includes("port")) mapping["rackPort"] = header;
       });
+
+      // Specific Aliases
+      if (cleanHeader.includes("serial") || cleanHeader === "sn") mapping["serialNumber"] = header;
+      if (cleanHeader.includes("model") || cleanHeader.includes("assetname")) mapping["name"] = header;
+      if (cleanHeader.includes("fullname") || cleanHeader === "employeename" || cleanHeader === "staffname") {
+        mapping["name"] = header;
+      }
+      if (
+        cleanHeader.includes("company") ||
+        cleanHeader.includes("sister") ||
+        cleanHeader.includes("concern") ||
+        cleanHeader.includes("entity") ||
+        cleanHeader.includes("unit") ||
+        cleanHeader.includes("organization")
+      ) {
+        mapping["sisterConcern"] = header;
+      }
+      if (cleanHeader.includes("cost") || cleanHeader.includes("price")) mapping["purchaseCost"] = header;
+      if (cleanHeader.includes("empid") || cleanHeader.includes("staffid") || cleanHeader === "id") {
+        mapping["employeeId"] = header;
+      }
+      if (
+        cleanHeader.includes("phone") ||
+        cleanHeader.includes("mobile") ||
+        cleanHeader.includes("contact") ||
+        cleanHeader.includes("cell") ||
+        cleanHeader.includes("sim") ||
+        cleanHeader.includes("tel")
+      ) {
+        mapping["phone"] = header;
+      }
+      if (cleanHeader.includes("designation") || cleanHeader.includes("position") || cleanHeader.includes("role") || cleanHeader.includes("title")) {
+        mapping["designation"] = header;
+      }
+      if (cleanHeader === "hostname" || cleanHeader === "host" || cleanHeader.includes("computername") || cleanHeader.includes("pcname")) {
+        mapping["hostName"] = header;
+      }
+      if (cleanHeader === "ip" || cleanHeader.includes("ipaddress")) mapping["ipAddress"] = header;
+      if (cleanHeader === "mac" || cleanHeader.includes("macaddress")) mapping["macAddress"] = header;
+      if (cleanHeader.includes("rack") || cleanHeader.includes("port")) mapping["rackPort"] = header;
     });
 
     setColumnMap(mapping);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const applyParsedRows = (detectedHeaders: string[], rows: Record<string, any>[]) => {
+    const cleanHeaders = detectedHeaders.map((h) => String(h).trim()).filter(Boolean);
+    const cleanedRows = rows.filter((row) =>
+      Object.values(row).some((val) => val !== null && val !== undefined && String(val).trim() !== "")
+    );
+
+    if (cleanHeaders.length === 0 || cleanedRows.length === 0) {
+      setErrorMessage("No data rows found in the uploaded file or pasted text.");
+      return;
+    }
+
+    setHeaders(cleanHeaders);
+    setParsedData(cleanedRows);
+    autoMapHeaders(cleanHeaders, importType);
+    setStep("map");
+    setErrorMessage("");
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        if (results.meta.fields && results.meta.fields.length > 0) {
-          setHeaders(results.meta.fields);
-          setParsedData(results.data);
-          autoMapHeaders(results.meta.fields, importType);
-          setStep("map");
-          setErrorMessage("");
+    setFileName(file.name);
+    setErrorMessage("");
+    const lowerName = file.name.toLowerCase();
+
+    try {
+      if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
+        const buf = await file.arrayBuffer();
+        const workbook = XLSX.read(buf, { type: "array" });
+        const firstSheetName = workbook.SheetNames[0];
+        if (!firstSheetName) {
+          setErrorMessage("The Excel workbook has no sheets.");
+          return;
         }
-      },
-      error: (error: any) => {
-        setErrorMessage("Error parsing CSV file: " + (error?.message || "Invalid file format"));
+        const sheet = workbook.Sheets[firstSheetName];
+        // Read with raw: true so Excel numeric phone cells stay exact 11-13 digit numbers instead of display strings like 8.80E+12
+        const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, {
+          defval: "",
+          raw: true,
+        });
+
+        if (jsonRows.length === 0) {
+          setErrorMessage("The selected Excel sheet is empty.");
+          return;
+        }
+
+        const headerKeys = Object.keys(jsonRows[0]);
+        applyParsedRows(headerKeys, jsonRows);
+      } else {
+        Papa.parse(file, {
+          header: true,
+          skipEmptyLines: true,
+          complete: (results) => {
+            if (results.meta.fields && results.meta.fields.length > 0) {
+              applyParsedRows(results.meta.fields, results.data as Record<string, any>[]);
+            } else {
+              setErrorMessage("Could not detect column headers in the CSV file.");
+            }
+          },
+          error: (error: any) => {
+            setErrorMessage("Error parsing CSV file: " + (error?.message || "Invalid file format"));
+          },
+        });
       }
-    });
+    } catch (err: any) {
+      setErrorMessage("Error reading spreadsheet: " + (err?.message || "Invalid Excel file"));
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const handlePasteData = () => {
     if (!pasteText.trim()) return;
+    setFileName("Pasted from Excel");
     Papa.parse(pasteText, {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {
         if (results.meta.fields && results.meta.fields.length > 0) {
-          setHeaders(results.meta.fields);
-          setParsedData(results.data);
-          autoMapHeaders(results.meta.fields, importType);
-          setStep("map");
-          setErrorMessage("");
+          applyParsedRows(results.meta.fields, results.data as Record<string, any>[]);
+        } else {
+          setErrorMessage("Could not detect column headers. Include the first header row when copying from Excel.");
         }
       },
       error: (error: any) => {
         setErrorMessage("Error parsing pasted data: " + (error?.message || "Invalid format"));
-      }
+      },
     });
   };
 
-  const downloadSampleTemplate = () => {
-    let csvContent = "";
-    if (importType === "assets") {
-      csvContent = "Asset Name,Serial Number,Category,Sister Concern,Location,Status,Host Name,IP Address,MAC Address,Rack Port,Purchase Cost,Purchase Date,Warranty Expiry,Vendor,Notes\n" +
-        "ThinkPad T14s,PF3X9021,Laptop,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,Purchased,MNT-BD-LTP042,,74:AC:B9:11:22:33,,125000,2024-01-15,2027-01-15,Lenovo BD,\n" +
-        "Cisco Catalyst 2960X,FOC2112X0A,Network Equipment,MAINETTI PACKAGING BANGLADESH PVT LTD,Server Room,Deployed,MNT-CORE-SW01,192.168.10.2,00:1B:44:11:3A:B7,Rack 1 • Gi0/24,185000,2024-02-10,2027-02-10,Cisco Partner,Core Distribution Switch";
+  const downloadExcelTemplate = () => {
+    const aoa =
+      importType === "assets"
+        ? [
+            [
+              "Asset Name",
+              "Serial Number",
+              "Category",
+              "Sister Concern",
+              "Location",
+              "Status",
+              "Host Name",
+              "IP Address",
+              "MAC Address",
+              "Rack Port",
+              "Purchase Cost",
+              "Purchase Date",
+              "Warranty Expiry",
+              "Vendor",
+              "Notes",
+            ],
+            [
+              "ThinkPad T14s",
+              "PF3X9021",
+              "Laptop",
+              defaultCompany,
+              "Dhaka HQ",
+              "Purchased",
+              "MNT-BD-LTP042",
+              "",
+              "74:AC:B9:11:22:33",
+              "",
+              125000,
+              "2024-01-15",
+              "2027-01-15",
+              "Lenovo BD",
+              "",
+            ],
+          ]
+        : [
+            [
+              "Full Name",
+              "Email",
+              "Employee ID",
+              "Department",
+              "Designation",
+              "Sister Concern",
+              "Location",
+              "Phone",
+              "Status",
+            ],
+            [
+              "A.K.M. Faizul Haque",
+              "faizul.haque@mainetti.com",
+              "MPS-0113",
+              "Sales & Marketing",
+              "Deputy Manager",
+              defaultCompany,
+              "BR-Baridhara-Sales",
+              "+8801841000000",
+              "Active",
+            ],
+            [
+              "Nusrat Jahan",
+              "nusrat@mainetti.com",
+              "MPS-0114",
+              "Human Resources",
+              "HR Executive",
+              defaultCompany,
+              "Dhaka HQ",
+              "01711000000",
+              "Active",
+            ],
+          ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+
+    if (importType === "employees") {
+      // Force Phone column (col index 7 = H) cells as Text format (@) so Excel never converts to 8.80E+12
+      worksheet["!cols"] = [
+        { wch: 24 },
+        { wch: 28 },
+        { wch: 14 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 32 },
+        { wch: 20 },
+        { wch: 18 },
+        { wch: 12 },
+      ];
+      for (let r = 1; r <= 200; r++) {
+        const addr = XLSX.utils.encode_cell({ r, c: 7 });
+        if (worksheet[addr]) {
+          worksheet[addr].t = "s";
+          worksheet[addr].z = "@";
+        } else {
+          worksheet[addr] = { t: "s", v: "", z: "@" };
+        }
+      }
     } else {
-      csvContent = "Full Name,Email,Employee ID,Department,Designation,Sister Concern,Location,Phone,Status\n" +
-        "Md. Karim Ahmed,karim@mainetti.com,MBD-1045,IT Systems,System Admin,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,+8801700000000,Active\n" +
-        "Nusrat Jahan,nusrat@mainetti.com,MBD-1046,Human Resources,HR Executive,MAINETTI PACKAGING BANGLADESH PVT LTD,Dhaka HQ,+8801800000000,Active";
+      worksheet["!cols"] = Array(15).fill({ wch: 18 });
     }
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `Mainetti_${importType}_import_template.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      importType === "assets" ? "Assets" : "Employees"
+    );
+    XLSX.writeFile(workbook, `Mainetti_${importType}_template.xlsx`);
   };
 
-  // Perform Firestore Batch insertion
+  const getMappedPhonePreview = (row: Record<string, any>) => {
+    const col = columnMap["phone"];
+    if (!col) return "";
+    return formatImportedPhone(row[col]);
+  };
+
+  const scientificRowsCount =
+    importType === "employees" && columnMap["phone"]
+      ? parsedData.filter((row) => isScientificPhoneNotation(getMappedPhonePreview(row))).length
+      : 0;
+
+  // Perform Firestore / MSSQL Batch insertion & duplicate-safe update
   const handleExecuteImport = async () => {
     if (!user) return;
     setIsProcessing(true);
+    setErrorMessage("");
 
     try {
       const collectionName = importType === "assets" ? "assets" : "employees";
       const targetCompany = activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany;
 
-      // Firestore batches allow up to 500 operations per batch
+      // For employee upsert, load existing records so we update by Email or Employee ID instead of creating duplicates
+      const existingByEmail = new Map<string, string>();
+      const existingByEmpId = new Map<string, string>();
+
+      if (importType === "employees" && updateExisting) {
+        const snap = await getDocs(collection(db, "employees"));
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          const email = String(data.email || "").trim().toLowerCase();
+          const empId = String(data.employeeId || "").trim().toLowerCase();
+          if (email) existingByEmail.set(email, d.id);
+          if (empId) existingByEmpId.set(empId, d.id);
+        });
+      }
+
       const chunkSize = 400;
-      let totalSuccess = 0;
-      let totalFailed = 0;
+      let totalCreated = 0;
+      let totalUpdated = 0;
+      const totalFailed = 0;
 
       for (let i = 0; i < parsedData.length; i += chunkSize) {
         const batch = writeBatch(db);
         const chunk = parsedData.slice(i, i + chunkSize);
 
         chunk.forEach((row) => {
-          const docRef = doc(collection(db, collectionName));
-          
           if (importType === "assets") {
+            const docRef = doc(collection(db, collectionName));
             const assetName = row[columnMap["name"] || ""] || "Unnamed Asset";
-            const serialNumber = row[columnMap["serialNumber"] || ""] || `GEN-${Date.now().toString(36).toUpperCase()}`;
+            const serialNumber =
+              row[columnMap["serialNumber"] || ""] ||
+              `GEN-${Date.now().toString(36).toUpperCase()}`;
             const category = row[columnMap["category"] || ""] || "Laptop";
             const cost = Number(row[columnMap["purchaseCost"] || ""]) || 0;
-            const sisterConcern = row[columnMap["sisterConcern"] || ""] || targetCompany;
+            const sisterConcern = resolveCanonicalSisterConcern(
+              row[columnMap["sisterConcern"] || ""],
+              settings.sisterConcerns,
+              targetCompany
+            );
             const location = row[columnMap["location"] || ""] || "Dhaka Head Office";
             const status = row[columnMap["status"] || ""] || "Purchased";
 
@@ -215,59 +426,108 @@ export default function BulkImportModal({
               name: String(assetName).trim(),
               serialNumber: String(serialNumber).trim(),
               category: String(category).trim(),
-              sisterConcern: String(sisterConcern).trim(),
+              sisterConcern,
               location: String(location).trim(),
               status: String(status).trim(),
               purchaseCost: cost,
-              purchaseDate: row[columnMap["purchaseDate"] || ""] || new Date().toISOString().split("T")[0],
+              purchaseDate:
+                row[columnMap["purchaseDate"] || ""] || new Date().toISOString().split("T")[0],
               warrantyExpiry: row[columnMap["warrantyExpiry"] || ""] || "",
               vendor: row[columnMap["vendor"] || ""] || "Local Supplier",
               hostName: String(row[columnMap["hostName"] || ""] || "").trim(),
               ipAddress: String(row[columnMap["ipAddress"] || ""] || "").trim(),
-              macAddress: String(row[columnMap["macAddress"] || ""] || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12).match(/.{1,2}/g)?.join(":") || "",
+              macAddress:
+                String(row[columnMap["macAddress"] || ""] || "")
+                  .replace(/[^0-9a-fA-F]/g, "")
+                  .toUpperCase()
+                  .slice(0, 12)
+                  .match(/.{1,2}/g)
+                  ?.join(":") || "",
               rackPort: String(row[columnMap["rackPort"] || ""] || "").trim(),
               notes: String(row[columnMap["notes"] || ""] || "").trim(),
               employeeId: null,
               employee: null,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
-              importedBy: user.email || "Admin"
+              importedBy: user.email || "Admin",
             });
-            totalSuccess++;
+            totalCreated++;
           } else {
-            // Employee import
-            const name = row[columnMap["name"] || ""] || "Unnamed Staff";
-            const email = row[columnMap["email"] || ""] || `${Date.now()}@mainetti.com`;
-            const employeeId = row[columnMap["employeeId"] || ""] || `EMP-${Date.now().toString(36).toUpperCase()}`;
-            const department = row[columnMap["department"] || ""] || "Operations";
-            const designation = row[columnMap["designation"] || ""] || "Staff";
-            const sisterConcern = row[columnMap["sisterConcern"] || ""] || targetCompany;
-            const location = row[columnMap["location"] || ""] || "Dhaka Office";
-            const status = row[columnMap["status"] || ""] || "Active";
+            const rawName = String(row[columnMap["name"] || ""] || "").trim();
+            const rawEmail = String(row[columnMap["email"] || ""] || "").trim().toLowerCase();
+            const rawEmpId = String(row[columnMap["employeeId"] || ""] || "").trim();
+            const formattedPhone = getMappedPhonePreview(row);
+            const rawDepartment = String(row[columnMap["department"] || ""] || "").trim();
+            const rawDesignation = String(row[columnMap["designation"] || ""] || "").trim();
+            const rawCompany = String(row[columnMap["sisterConcern"] || ""] || "").trim();
+            const rawLocation = String(row[columnMap["location"] || ""] || "").trim();
+            const rawStatus = String(row[columnMap["status"] || ""] || "").trim();
 
-            batch.set(docRef, {
-              name: String(name).trim(),
-              email: String(email).trim().toLowerCase(),
-              employeeId: String(employeeId).trim(),
-              department: String(department).trim(),
-              designation: String(designation).trim(),
-              sisterConcern: String(sisterConcern).trim(),
-              location: String(location).trim(),
-              phone: row[columnMap["phone"] || ""] || "",
-              status: String(status).trim(),
-              assets: [],
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              importedBy: user.email || "Admin"
-            });
-            totalSuccess++;
+            const matchedId =
+              updateExisting
+                ? (rawEmail ? existingByEmail.get(rawEmail) : undefined) ||
+                  (rawEmpId ? existingByEmpId.get(rawEmpId.toLowerCase()) : undefined)
+                : undefined;
+
+            if (matchedId) {
+              const updatePayload: Record<string, any> = {
+                updatedAt: serverTimestamp(),
+                importedBy: user.email || "Admin",
+              };
+              if (rawName) updatePayload.name = rawName;
+              if (rawEmail) updatePayload.email = rawEmail;
+              if (rawEmpId) updatePayload.employeeId = rawEmpId;
+              if (formattedPhone && !isScientificPhoneNotation(formattedPhone)) {
+                updatePayload.phone = formattedPhone;
+              }
+              if (rawDepartment) updatePayload.department = rawDepartment;
+              if (rawDesignation) updatePayload.designation = rawDesignation;
+              if (rawCompany) {
+                updatePayload.sisterConcern = resolveCanonicalSisterConcern(
+                  rawCompany,
+                  settings.sisterConcerns,
+                  targetCompany
+                );
+              }
+              if (rawLocation) updatePayload.location = rawLocation;
+              if (rawStatus) updatePayload.status = rawStatus;
+
+              batch.update(doc(db, "employees", matchedId), updatePayload);
+              totalUpdated++;
+            } else {
+              const docRef = doc(collection(db, "employees"));
+              const finalEmail = rawEmail || `${Date.now()}@mainetti.com`;
+              const finalEmpId = rawEmpId || `EMP-${Date.now().toString(36).toUpperCase()}`;
+              const sisterConcern = resolveCanonicalSisterConcern(
+                rawCompany,
+                settings.sisterConcerns,
+                targetCompany
+              );
+
+              batch.set(docRef, {
+                name: rawName || "Unnamed Staff",
+                email: finalEmail,
+                employeeId: finalEmpId,
+                department: rawDepartment || "Operations",
+                designation: rawDesignation || "Staff",
+                sisterConcern,
+                location: rawLocation || "Dhaka Office",
+                phone: formattedPhone,
+                status: rawStatus || "Active",
+                assets: [],
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                importedBy: user.email || "Admin",
+              });
+              totalCreated++;
+            }
           }
         });
 
         await batch.commit();
       }
 
-      setImportResults({ success: totalSuccess, failed: totalFailed });
+      setImportResults({ created: totalCreated, updated: totalUpdated, failed: totalFailed });
       setStep("done");
       if (onSuccess) onSuccess();
     } catch (err: any) {
@@ -282,6 +542,8 @@ export default function BulkImportModal({
     setHeaders([]);
     setColumnMap({});
     setPasteText("");
+    setFileName("");
+    setErrorMessage("");
     setStep("upload");
     setImportResults(null);
   };
@@ -300,11 +562,11 @@ export default function BulkImportModal({
                 Bulk Import Wizard
               </h3>
               <p className="text-xs text-gray-500 font-medium">
-                Batch upload equipment or employee records from Excel or CSV
+                Upload Excel (.xlsx / .xls), CSV, or paste directly from spreadsheets
               </p>
             </div>
           </div>
-          <button 
+          <button
             onClick={onClose}
             className="p-2 text-gray-400 hover:text-gray-700 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer"
           >
@@ -312,9 +574,16 @@ export default function BulkImportModal({
           </button>
         </div>
 
+        {errorMessage && (
+          <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-800 font-bold">
+            <AlertTriangle size={16} className="text-red-600 shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         {/* Step 1: Upload / Paste */}
         {step === "upload" && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Target Select: Assets vs Employees */}
             <div className="flex p-1 bg-gray-100 rounded-2xl">
               <button
@@ -322,8 +591,8 @@ export default function BulkImportModal({
                 onClick={() => setImportType("assets")}
                 className={cn(
                   "flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
-                  importType === "assets" 
-                    ? "bg-white text-mainetti-800 shadow-sm" 
+                  importType === "assets"
+                    ? "bg-white text-mainetti-800 shadow-sm"
                     : "text-gray-600 hover:text-gray-900"
                 )}
               >
@@ -335,8 +604,8 @@ export default function BulkImportModal({
                 onClick={() => setImportType("employees")}
                 className={cn(
                   "flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
-                  importType === "employees" 
-                    ? "bg-white text-mainetti-800 shadow-sm" 
+                  importType === "employees"
+                    ? "bg-white text-mainetti-800 shadow-sm"
                     : "text-gray-600 hover:text-gray-900"
                 )}
               >
@@ -344,6 +613,26 @@ export default function BulkImportModal({
                 <span>Import Employees / Staff</span>
               </button>
             </div>
+
+            {importType === "employees" && (
+              <div className="p-3.5 bg-sky-50/80 border border-sky-200 rounded-2xl space-y-1.5 text-xs text-sky-950">
+                <div className="flex items-center gap-1.5 font-black text-sky-900">
+                  <Info size={15} className="text-sky-700 shrink-0" />
+                  <span>মোবাইল নাম্বার সহজভাবে আপলোডের নিয়ম (No more 8.80E+12 issue)</span>
+                </div>
+                <ul className="list-disc pl-5 space-y-1 text-[11px] text-sky-900 font-medium">
+                  <li>
+                    আপনার আসল <strong>Excel (.xlsx / .xls)</strong> ফাইলটি সরাসরি আপলোড করুন — CSV-তে সেভ করার দরকার নেই।
+                  </li>
+                  <li>
+                    অথবা Excel থেকে রো-গুলো কপি করে <strong>Paste from Excel</strong> অপশনে পেস্ট করুন। সিস্টেম অটোমেটিক <code className="font-mono font-bold">+8801...</code> ফরম্যাটে ঠিক করে নেবে।
+                  </li>
+                  <li>
+                    আগের এমপ্লয়িদের নাম্বার ঠিক করতে চাইলে সেই একই Excel ফাইল আপলোড করুন — ডুপ্লিকেট হবে না, শুধু নতুন নাম্বার আপডেট হয়ে যাবে।
+                  </li>
+                </ul>
+              </div>
+            )}
 
             {/* Input Mode Selector: File or Direct Paste */}
             <div className="flex items-center justify-between text-xs font-bold">
@@ -353,17 +642,17 @@ export default function BulkImportModal({
                   type="button"
                   onClick={() => setInputMode("file")}
                   className={cn(
-                    "px-3 py-1 rounded-lg transition-colors cursor-pointer",
+                    "px-3 py-1.5 rounded-lg transition-colors cursor-pointer",
                     inputMode === "file" ? "bg-mainetti-800 text-white" : "bg-gray-100 text-gray-700"
                   )}
                 >
-                  Upload CSV File
+                  Upload Excel (.xlsx) / CSV
                 </button>
                 <button
                   type="button"
                   onClick={() => setInputMode("paste")}
                   className={cn(
-                    "px-3 py-1 rounded-lg transition-colors cursor-pointer",
+                    "px-3 py-1.5 rounded-lg transition-colors cursor-pointer",
                     inputMode === "paste" ? "bg-mainetti-800 text-white" : "bg-gray-100 text-gray-700"
                   )}
                 >
@@ -374,35 +663,43 @@ export default function BulkImportModal({
 
             {/* File Upload Zone */}
             {inputMode === "file" ? (
-              <div 
+              <div
                 onClick={() => fileInputRef.current?.click()}
                 className="border-2 border-dashed border-gray-200 hover:border-mainetti-400 bg-gray-50/70 hover:bg-mainetti-50/30 rounded-3xl p-8 text-center cursor-pointer transition-all space-y-3"
               >
-                <input 
+                <input
                   ref={fileInputRef}
-                  type="file" 
-                  accept=".csv" 
-                  onChange={handleFileUpload} 
-                  className="hidden" 
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleFileUpload}
+                  className="hidden"
                 />
                 <div className="w-14 h-14 rounded-2xl bg-white border border-gray-200 flex items-center justify-center text-mainetti-800 mx-auto shadow-sm">
                   <Upload size={24} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">Click to upload your CSV spreadsheet</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Compatible with Excel, Google Sheets, or any CSV export</p>
+                  <p className="text-sm font-bold text-gray-900">
+                    Click to upload Excel (.xlsx / .xls) or CSV
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Direct Excel upload preserves full 11-13 digit mobile numbers without E+12 errors
+                  </p>
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
                 <label className="text-xs font-bold text-gray-700">
-                  Copy rows from Excel or Google Sheets and paste below:
+                  Copy rows (including header) from Excel or Google Sheets and paste below:
                 </label>
                 <textarea
                   rows={6}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder={`Asset Name\tSerial Number\tCategory\tCost\nDell XPS 15\tDL-88231\tLaptop\t145000`}
+                  placeholder={
+                    importType === "employees"
+                      ? `Full Name\tEmail\tEmployee ID\tDepartment\tSister Concern\tPhone\nA.K.M. Faizul Haque\tfaizul.haque@mainetti.com\tMPS-0113\tSales & Marketing\tMainetti Packaging Bangladesh Pvt Ltd\t01841000000`
+                      : `Asset Name\tSerial Number\tCategory\tPurchase Cost\nDell XPS 15\tDL-88231\tLaptop\t145000`
+                  }
                   className="w-full p-3 font-mono text-xs bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-mainetti-800"
                 />
                 <button
@@ -419,15 +716,15 @@ export default function BulkImportModal({
             {/* Template Download Help */}
             <div className="flex items-center justify-between p-3.5 bg-mainetti-50/60 rounded-2xl border border-mainetti-100 text-xs">
               <span className="text-mainetti-950 font-bold">
-                Need a pre-formatted Excel template?
+                Need a pre-formatted Excel template (Phone column locked as Text)?
               </span>
               <button
                 type="button"
-                onClick={downloadSampleTemplate}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-mainetti-200 text-mainetti-800 hover:bg-mainetti-100 rounded-xl font-bold transition-all shadow-2xs cursor-pointer"
+                onClick={downloadExcelTemplate}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-mainetti-200 text-mainetti-800 hover:bg-mainetti-100 rounded-xl font-bold transition-all shadow-2xs cursor-pointer shrink-0"
               >
                 <Download size={13} />
-                <span>Download Sample CSV</span>
+                <span>Download Excel (.xlsx)</span>
               </button>
             </div>
           </div>
@@ -440,7 +737,7 @@ export default function BulkImportModal({
               <div>
                 <h4 className="text-sm font-black text-gray-900">Map Spreadsheet Columns</h4>
                 <p className="text-xs text-gray-500">
-                  Found {parsedData.length} rows. Match each system field to your spreadsheet columns.
+                  Found {parsedData.length} rows {fileName ? `from "${fileName}"` : ""}. Match each field below.
                 </p>
               </div>
               <button
@@ -451,7 +748,7 @@ export default function BulkImportModal({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[360px] overflow-y-auto p-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[340px] overflow-y-auto p-1">
               {activeFields.map((field) => (
                 <div key={field.key} className="p-3 bg-gray-50 rounded-2xl border border-gray-100 space-y-1.5">
                   <label className="text-xs font-bold text-gray-800 flex items-center justify-between">
@@ -466,13 +763,29 @@ export default function BulkImportModal({
                     className="w-full bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
                   >
                     <option value="">-- Do not map --</option>
-                    {headers.map(h => (
-                      <option key={h} value={h}>{h}</option>
+                    {headers.map((h) => (
+                      <option key={h} value={h}>
+                        {h}
+                      </option>
                     ))}
                   </select>
                 </div>
               ))}
             </div>
+
+            {importType === "employees" && (
+              <label className="flex items-center gap-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs font-bold text-emerald-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={updateExisting}
+                  onChange={(e) => setUpdateExisting(e.target.checked)}
+                  className="rounded border-emerald-400 text-mainetti-800 focus:ring-mainetti-800"
+                />
+                <span>
+                  Update existing employees (match by Email or Employee ID) instead of creating duplicates
+                </span>
+              </label>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
               <button
@@ -502,13 +815,29 @@ export default function BulkImportModal({
               <div>
                 <h4 className="text-sm font-black text-gray-900">Review Data Before Importing</h4>
                 <p className="text-xs text-gray-500">
-                  Ready to add {parsedData.length} records into {importType === "assets" ? "Assets Inventory" : "Employees"}.
+                  Ready to {importType === "employees" && updateExisting ? "import / update" : "add"}{" "}
+                  {parsedData.length} records in {importType === "assets" ? "Assets Inventory" : "Employees"}.
                 </p>
               </div>
               <span className="text-xs font-bold bg-mainetti-50 text-mainetti-800 px-3 py-1 rounded-xl border border-mainetti-200">
                 {parsedData.length} Items
               </span>
             </div>
+
+            {scientificRowsCount > 0 && (
+              <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl flex items-start gap-2.5 text-xs text-amber-950">
+                <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-black">
+                    সতর্কতা: {scientificRowsCount}টি নাম্বার ভাঙা অবস্থায় আছে (যেমন 8.80184E+12)!
+                  </p>
+                  <p className="text-[11px] font-medium text-amber-900">
+                    Excel থেকে CSV সেভ করার সময় এই নাম্বারগুলোর শেষের ডিজিট হারিয়ে গেছে। অনুগ্রহ করে CSV-র বদলে আপনার আসল{" "}
+                    <strong>.xlsx / .xls Excel ফাইলটি</strong> আপলোড করুন, তাহলে আসল পুরো নাম্বার চলে আসবে।
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="border border-gray-200 rounded-2xl overflow-hidden max-h-[300px] overflow-y-auto text-xs">
               <table className="w-full text-left">
@@ -519,6 +848,9 @@ export default function BulkImportModal({
                     <th className="p-2.5 font-bold text-gray-600">
                       {importType === "assets" ? "Serial Number" : "Email"}
                     </th>
+                    {importType === "employees" && (
+                      <th className="p-2.5 font-bold text-gray-600">Formatted Phone</th>
+                    )}
                     <th className="p-2.5 font-bold text-gray-600">
                       {importType === "assets" ? "Category" : "Department"}
                     </th>
@@ -526,27 +858,53 @@ export default function BulkImportModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {parsedData.slice(0, 10).map((row, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50">
-                      <td className="p-2.5 text-gray-400 font-mono">{idx + 1}</td>
-                      <td className="p-2.5 font-bold text-gray-900">
-                        {row[columnMap["name"] || ""] || "—"}
-                      </td>
-                      <td className="p-2.5 font-mono text-gray-700">
-                        {importType === "assets" 
-                          ? (row[columnMap["serialNumber"] || ""] || "Auto")
-                          : (row[columnMap["email"] || ""] || "—")}
-                      </td>
-                      <td className="p-2.5 text-gray-700">
-                        {importType === "assets" 
-                          ? (row[columnMap["category"] || ""] || "Laptop")
-                          : (row[columnMap["department"] || ""] || "Operations")}
-                      </td>
-                      <td className="p-2.5 text-mainetti-900 font-medium">
-                        {row[columnMap["sisterConcern"] || ""] || defaultCompany}
-                      </td>
-                    </tr>
-                  ))}
+                  {parsedData.slice(0, 10).map((row, idx) => {
+                    const phoneVal = importType === "employees" ? getMappedPhonePreview(row) : "";
+                    const isBrokenPhone = isScientificPhoneNotation(phoneVal);
+                    return (
+                      <tr key={idx} className="hover:bg-gray-50">
+                        <td className="p-2.5 text-gray-400 font-mono">{idx + 1}</td>
+                        <td className="p-2.5 font-bold text-gray-900">
+                          {row[columnMap["name"] || ""] || "—"}
+                        </td>
+                        <td className="p-2.5 font-mono text-gray-700">
+                          {importType === "assets"
+                            ? row[columnMap["serialNumber"] || ""] || "Auto"
+                            : row[columnMap["email"] || ""] || "—"}
+                        </td>
+                        {importType === "employees" && (
+                          <td className="p-2.5 font-mono">
+                            {phoneVal ? (
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md font-bold text-[11px]",
+                                  isBrokenPhone
+                                    ? "bg-amber-100 text-amber-900"
+                                    : "bg-emerald-50 text-emerald-800"
+                                )}
+                              >
+                                {phoneVal}
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">—</span>
+                            )}
+                          </td>
+                        )}
+                        <td className="p-2.5 text-gray-700">
+                          {importType === "assets"
+                            ? row[columnMap["category"] || ""] || "Laptop"
+                            : row[columnMap["department"] || ""] || "Operations"}
+                        </td>
+                        <td className="p-2.5 text-mainetti-900 font-medium">
+                          {resolveCanonicalSisterConcern(
+                            row[columnMap["sisterConcern"] || ""],
+                            settings.sisterConcerns,
+                            activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
               {parsedData.length > 10 && (
@@ -596,7 +954,16 @@ export default function BulkImportModal({
             <div>
               <h4 className="text-xl font-black text-gray-900">Bulk Import Succeeded!</h4>
               <p className="text-xs text-gray-600 font-medium mt-1">
-                Successfully imported <strong>{importResults?.success || 0}</strong> {importType} into the system.
+                {importType === "employees" ? (
+                  <>
+                    Created <strong>{importResults?.created || 0}</strong> new and Updated{" "}
+                    <strong>{importResults?.updated || 0}</strong> existing employee(s).
+                  </>
+                ) : (
+                  <>
+                    Successfully imported <strong>{importResults?.created || 0}</strong> assets into the system.
+                  </>
+                )}
               </p>
             </div>
             <div className="pt-4 flex items-center justify-center gap-3">

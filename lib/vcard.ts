@@ -32,14 +32,66 @@ function escapeVCardText(value?: string | null): string {
 }
 
 /**
+ * Detects broken Excel CSV scientific notation strings like "8.80184E+12".
+ */
+export function isScientificPhoneNotation(raw?: string | null): boolean {
+  if (!raw) return false;
+  return /^\d+(\.\d+)?[eE][+-]?\d+$/.test(String(raw).trim());
+}
+
+/**
  * Normalizes Bangladeshi & international mobile numbers while keeping leading '+'.
+ * Returns empty string for unrecoverable scientific-notation strings (e.g. 8.80184E+12).
  */
 export function normalizePhoneNumber(raw?: string | null): string {
   if (!raw) return "";
   const trimmed = String(raw).trim();
+  if (isScientificPhoneNotation(trimmed)) return "";
   const hasPlus = trimmed.startsWith("+");
   const digits = trimmed.replace(/[^\d]/g, "");
   if (!digits) return "";
+  return hasPlus ? `+${digits}` : digits;
+}
+
+/**
+ * Formats raw Excel numeric/text cell values into clean Bangladeshi mobile numbers (+8801XXXXXXXXX).
+ * Preserves scientific notation strings verbatim so callers can warn the user instead of corrupting digits.
+ */
+export function formatImportedPhone(raw: unknown): string {
+  if (raw === null || raw === undefined) return "";
+
+  let rawStr: string;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw === 0) return "";
+    // Excel `.xlsx` stores unformatted phone numbers as exact IEEE-754 integers (up to 15 digits)
+    rawStr = Math.round(raw).toLocaleString("en-US", {
+      useGrouping: false,
+      maximumFractionDigits: 0,
+    });
+  } else {
+    rawStr = String(raw).trim();
+  }
+
+  if (!rawStr) return "";
+  if (isScientificPhoneNotation(rawStr)) return rawStr;
+
+  // Strip leading Excel text apostrophe ('017...) and formatting punctuation
+  const cleaned = rawStr.replace(/^'+/, "").trim();
+  const hasPlus = cleaned.startsWith("+");
+  const digits = cleaned.replace(/[^\d]/g, "");
+  if (!digits) return "";
+
+  // Standardize Bangladesh mobile numbers (prefixes 013 - 019)
+  if (/^1[3-9]\d{8}$/.test(digits)) {
+    return `+880${digits}`;
+  }
+  if (/^01[3-9]\d{8}$/.test(digits)) {
+    return `+88${digits}`;
+  }
+  if (/^8801[3-9]\d{8}$/.test(digits)) {
+    return `+${digits}`;
+  }
+
   return hasPlus ? `+${digits}` : digits;
 }
 

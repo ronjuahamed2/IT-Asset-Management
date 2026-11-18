@@ -49,7 +49,7 @@ import {
   downloadVCardFile,
   normalizePhoneNumber,
 } from "@/lib/vcard";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 
 interface SimCard {
   id: string;
@@ -316,17 +316,15 @@ export default function SimCardsPage() {
 
   // Company-scoped records
   const companySims = useMemo(() => {
-    return simCards.filter((s) => {
-      const comp = s.sisterConcern || defaultCompany;
-      return activeSisterConcern === "All" || comp === activeSisterConcern;
-    });
+    return simCards.filter((s) =>
+      matchesSisterConcern(s.sisterConcern, activeSisterConcern, defaultCompany)
+    );
   }, [simCards, activeSisterConcern, defaultCompany]);
 
   const companyBills = useMemo(() => {
-    return simBills.filter((b) => {
-      const comp = b.sisterConcern || defaultCompany;
-      return activeSisterConcern === "All" || comp === activeSisterConcern;
-    });
+    return simBills.filter((b) =>
+      matchesSisterConcern(b.sisterConcern, activeSisterConcern, defaultCompany)
+    );
   }, [simBills, activeSisterConcern, defaultCompany]);
 
   // Latest bill map for selectedMonth keyed by simId
@@ -414,7 +412,7 @@ export default function SimCardsPage() {
 
   const getCompanyCount = (companyName: string) => {
     if (companyName === "All") return simCards.length;
-    return simCards.filter((s) => (s.sisterConcern || defaultCompany) === companyName).length;
+    return simCards.filter((s) => matchesSisterConcern(s.sisterConcern, companyName, defaultCompany)).length;
   };
 
   // Employees who already have a mobile number saved in Employees Directory but are not yet tracked in sim_cards
@@ -429,8 +427,7 @@ export default function SimCardsPage() {
 
   const unsyncedPhoneEmployees = useMemo(() => {
     return employees.filter((e) => {
-      const comp = e.sisterConcern || defaultCompany;
-      if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return false;
+      if (!matchesSisterConcern(e.sisterConcern, activeSisterConcern, defaultCompany)) return false;
       const key = canonicalPhoneKey(e.phone);
       if (!key || key.length < 7) return false;
       return !existingSimPhoneKeys.has(key);
@@ -615,7 +612,7 @@ export default function SimCardsPage() {
           ...payload,
           createdAt: serverTimestamp(),
         });
-        if (activeSisterConcern !== "All" && payload.sisterConcern !== activeSisterConcern) {
+        if (activeSisterConcern !== "All" && !matchesSisterConcern(payload.sisterConcern, activeSisterConcern, defaultCompany)) {
           setActiveSisterConcern("All");
         }
         toast.success(

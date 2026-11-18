@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
-import { cn } from "@/lib/utils";
+import { cn, matchesSisterConcern } from "@/lib/utils";
 import { collection, onSnapshot } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import BrandLogo from "@/components/BrandLogo";
@@ -112,8 +112,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const assetAlerts: AlertItem[] = [];
       assetDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         if (data.warrantyExpiry && data.status !== "Archived" && data.status !== "Damaged / Store") {
           const expDate = new Date(data.warrantyExpiry);
@@ -155,8 +154,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const licenseAlerts: AlertItem[] = [];
       licDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         const maxSeats = Number(data.maxInstallations ?? data.totalSeats) || 0;
         const usedSeats = Array.isArray(data.assignedUsers)
@@ -212,8 +210,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       const maintAlerts: AlertItem[] = [];
       snapshot.docs.forEach((docSnap) => {
         const data = docSnap.data();
-        const comp = data.sisterConcern || data.asset?.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern || data.asset?.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         if (data.status !== "Completed" && data.status !== "Cancelled" && data.scheduledDate) {
           const sched = new Date(data.scheduledDate);
@@ -246,8 +243,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const ticketAlerts: AlertItem[] = [];
       ticketDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         const isOpen = data.status !== "Resolved" && data.status !== "Closed";
         if (isOpen && (data.priority === "Urgent" || data.priority === "High")) {
@@ -280,8 +276,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const emailAlerts: AlertItem[] = [];
       emailDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
         if (data.accountStatus !== "Active") return;
 
         if (data.accountType === "User Mailbox" && data.duoStatus !== "Enrolled") {
@@ -331,8 +326,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const accAlerts: AlertItem[] = [];
       accDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         const totalQty = Number(data.totalQty) || 0;
         const issuedQty = Number(data.issuedQty) || 0;
@@ -364,8 +358,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       const ispAlerts: AlertItem[] = [];
       ispDocs.forEach((data) => {
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         if (data.status === "Down") {
           ispAlerts.push({
@@ -410,8 +403,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       const simAlerts: AlertItem[] = [];
       snapshot.docs.forEach((docSnap) => {
         const data = docSnap.data();
-        const comp = data.sisterConcern || defaultCompany;
-        if (activeSisterConcern !== "All" && comp !== activeSisterConcern) return;
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         const excess = Number(data.excessAmount) || 0;
         if (excess > 0 && data.excessStatus === "Pending Review") {

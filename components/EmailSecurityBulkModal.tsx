@@ -25,7 +25,7 @@ import {
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { cn } from "@/lib/utils";
+import { cn, resolveCanonicalSisterConcern } from "@/lib/utils";
 
 type ImportMode = "master" | "duo_merge" | "cynet_merge" | "vpn_merge";
 
@@ -533,10 +533,11 @@ export default function EmailSecurityBulkModal({
             accountStatus:
               (columnMap.accountStatus && String(row[columnMap.accountStatus] || "").trim()) ||
               "Active",
-            sisterConcern:
-              (columnMap.sisterConcern && String(row[columnMap.sisterConcern] || "").trim()) ||
-              matchedEmployee?.sisterConcern ||
-              targetCompany,
+            sisterConcern: resolveCanonicalSisterConcern(
+              columnMap.sisterConcern ? String(row[columnMap.sisterConcern] || "") : "",
+              settings.sisterConcerns,
+              matchedEmployee?.sisterConcern || targetCompany
+            ),
             employeeId: matchedEmployee?.id || existing?.employeeId || null,
             employeeName: matchedEmployee?.name || existing?.employeeName || null,
             employeeStatus: matchedEmployee?.status || existing?.employeeStatus || null,
