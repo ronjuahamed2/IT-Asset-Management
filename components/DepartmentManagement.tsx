@@ -10,7 +10,6 @@ import {
   Loader2, 
   CheckCircle2, 
   AlertCircle, 
-  Sparkles, 
   Layers, 
   Users, 
   X, 
@@ -33,19 +32,6 @@ import {
 } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 
-export const DEFAULT_DEPARTMENTS = [
-  "Information Technology (IT)",
-  "Human Resources & Admin (HR)",
-  "Finance & Accounts",
-  "Supply Chain & Procurement",
-  "Production & Operations",
-  "Quality Assurance (QA)",
-  "Logistics & Warehouse",
-  "Sales & Marketing",
-  "Maintenance & Facilities",
-  "Health, Safety & Environment (HSE)"
-];
-
 interface Department {
   id: string;
   name: string;
@@ -59,7 +45,6 @@ export default function DepartmentManagement() {
   const [newDepartment, setNewDepartment] = useState("");
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -237,42 +222,6 @@ export default function DepartmentManagement() {
     }
   };
 
-  const handleSeedDefaults = async () => {
-    setSeeding(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const existingNames = new Set(departments.map(d => d.name.toLowerCase()));
-      const toAdd = DEFAULT_DEPARTMENTS.filter(name => !existingNames.has(name.toLowerCase()));
-
-      if (toAdd.length === 0) {
-        setSuccess("All standard Mainetti departments already exist.");
-        setTimeout(() => setSuccess(""), 3000);
-        setSeeding(false);
-        return;
-      }
-
-      for (const name of toAdd) {
-        await addDoc(collection(db, "departments"), {
-          name,
-          createdBy: user?.email || "ronjuahamed24@gmail.com",
-          authorName: user?.displayName || "Ronju Ahamed (Admin)",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-      }
-
-      setSuccess(`Added ${toAdd.length} standard Mainetti departments!`);
-      setTimeout(() => setSuccess(""), 4000);
-    } catch (err: any) {
-      console.error("Error loading default departments:", err);
-      setError(err?.message || "Failed to load default departments.");
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <Card className="p-6 md:p-10 border border-gray-100 shadow-sm bg-white rounded-3xl">
       {/* Header */}
@@ -288,17 +237,6 @@ export default function DepartmentManagement() {
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleSeedDefaults}
-          disabled={seeding}
-          className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-50 text-mainetti-800 hover:bg-mainetti-100 border border-mainetti-200/80 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer w-fit shrink-0"
-          title="Pre-populate standard Mainetti departments"
-        >
-          {seeding ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-          <span>{seeding ? "Populating..." : "Load Standard Departments"}</span>
-        </button>
       </div>
 
       {/* Add Department Input Form */}
@@ -466,18 +404,9 @@ export default function DepartmentManagement() {
           <div className="text-center py-12 px-6 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
             <Building2 size={44} className="mx-auto text-mainetti-300 mb-3" />
             <p className="text-gray-700 font-bold text-base mb-1">No departments added yet</p>
-            <p className="text-gray-400 text-xs font-medium max-w-md mx-auto mb-5">
-              Click &quot;Load Standard Departments&quot; to quickly add standard Mainetti units (IT, HR, Finance, QA, Supply Chain, Operations).
+            <p className="text-gray-400 text-xs font-medium max-w-md mx-auto">
+              Type a department name above and click &quot;Add Department&quot; to create your custom departments.
             </p>
-            <button
-              type="button"
-              onClick={handleSeedDefaults}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 cursor-pointer"
-            >
-              {seeding ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              <span>Load Mainetti Standard Departments</span>
-            </button>
           </div>
         )}
       </div>

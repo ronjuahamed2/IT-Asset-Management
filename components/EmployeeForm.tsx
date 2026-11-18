@@ -9,8 +9,6 @@ import { canonicalPhoneKey, detectBdOperator, normalizePhoneNumber } from "@/lib
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { DEFAULT_DEPARTMENTS } from "./DepartmentManagement";
-import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
 export interface SavedEmployeeSummary {
   name: string;
@@ -33,6 +31,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [loadingDropdowns, setLoadingDropdowns] = useState(true);
   const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
   const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
   const [trackCorporateSim, setTrackCorporateSim] = useState<boolean>(false);
@@ -89,20 +88,28 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         } catch {
           // Graceful fallback
         }
+      } finally {
+        setLoadingDropdowns(false);
       }
     };
 
     fetchDropdownData();
   }, [employeeId, initialData?.phone]);
 
-  // Compute available choices, falling back to standard Mainetti departments & locations if collections are empty
-  const availableDepartments = departments.length > 0
-    ? Array.from(new Set([...departments.map(d => d.name), ...(initialData?.department ? [initialData.department] : [])]))
-    : DEFAULT_DEPARTMENTS;
+  // Use only user-configured departments & locations from the database
+  const availableDepartments = Array.from(
+    new Set([
+      ...departments.map((d) => d.name),
+      ...(initialData?.department ? [initialData.department] : []),
+    ])
+  ).filter(Boolean);
 
-  const availableLocations = locations.length > 0
-    ? Array.from(new Set([...locations.map(l => l.name), ...(initialData?.location ? [initialData.location] : [])]))
-    : DEFAULT_LOCATIONS;
+  const availableLocations = Array.from(
+    new Set([
+      ...locations.map((l) => l.name),
+      ...(initialData?.location ? [initialData.location] : []),
+    ])
+  ).filter(Boolean);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -142,8 +149,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         phone: trimmedPhone,
         designation: (data.designation as string)?.trim() || "Staff Member",
         sisterConcern: resolvedConcern,
-        department: (data.department as string) || availableDepartments[0] || "Information Technology (IT)",
-        location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
+        department: ((data.department as string) || "").trim() || availableDepartments[0] || "",
+        location: ((data.location as string) || "").trim() || availableLocations[0] || "",
         status: (data.status as string) || "Active",
         joiningDate: data.joiningDate ? new Date(data.joiningDate as string).toISOString() : new Date().toISOString(),
         inactiveDate: data.status === "Inactive" ? (data.inactiveDate ? new Date(data.inactiveDate as string).toISOString() : (initialData?.inactiveDate || new Date().toISOString())) : null,
@@ -402,16 +409,26 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Department *</label>
           <div className="relative">
             <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <select
-              required
-              name="department"
-              defaultValue={initialData?.department || availableDepartments[0]}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-            >
-              {availableDepartments.map((dept) => (
-                <option key={dept} value={dept}>{dept}</option>
-              ))}
-            </select>
+            {availableDepartments.length > 0 ? (
+              <select
+                required
+                name="department"
+                defaultValue={initialData?.department || availableDepartments[0]}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+              >
+                {availableDepartments.map((dept) => (
+                  <option key={dept} value={dept}>{dept}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                required
+                name="department"
+                defaultValue={initialData?.department || ""}
+                placeholder={loadingDropdowns ? "Loading departments..." : "Enter department name"}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+              />
+            )}
           </div>
         </div>
 
@@ -419,16 +436,26 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Location / Plant *</label>
           <div className="relative">
             <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <select
-              required
-              name="location"
-              defaultValue={initialData?.location || availableLocations[0]}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-            >
-              {availableLocations.map((loc) => (
-                <option key={loc} value={loc}>{loc}</option>
-              ))}
-            </select>
+            {availableLocations.length > 0 ? (
+              <select
+                required
+                name="location"
+                defaultValue={initialData?.location || availableLocations[0]}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+              >
+                {availableLocations.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                required
+                name="location"
+                defaultValue={initialData?.location || ""}
+                placeholder={loadingDropdowns ? "Loading locations..." : "Enter location name"}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+              />
+            )}
           </div>
         </div>
 

@@ -34,50 +34,21 @@ export default function BrandLogo({
     );
   }
 
-  if (tone === "white") {
-    return (
-      <Image
-        src="/assets/aistudio/mainetti-mark-white.png"
-        alt={label}
-        width={size}
-        height={size}
-        className={cn("object-contain bg-transparent select-none", className)}
-        referrerPolicy="no-referrer"
-      />
-    );
-  }
-
-  if (tone === "burgundy") {
-    return (
-      <Image
-        src="/assets/aistudio/mainetti-mark-burgundy.png"
-        alt={label}
-        width={size}
-        height={size}
-        className={cn("object-contain bg-transparent select-none", className)}
-        referrerPolicy="no-referrer"
-      />
-    );
-  }
+  const toneFilterClass =
+    tone === "white"
+      ? "brightness-0 invert"
+      : tone === "auto"
+      ? "dark:brightness-0 dark:invert"
+      : "";
 
   return (
-    <>
-      <Image
-        src="/assets/aistudio/mainetti-mark-burgundy.png"
-        alt={label}
-        width={size}
-        height={size}
-        className={cn("object-contain bg-transparent select-none dark:hidden", className)}
-        referrerPolicy="no-referrer"
-      />
-      <Image
-        src="/assets/aistudio/mainetti-mark-white.png"
-        alt={label}
-        width={size}
-        height={size}
-        className={cn("object-contain bg-transparent select-none hidden dark:block", className)}
-        referrerPolicy="no-referrer"
-      />
-    </>
+    <Image
+      src="/assets/aistudio/Mainetti_Logo_7668abb0.png"
+      alt={label}
+      width={size}
+      height={size}
+      className={cn("object-contain bg-transparent select-none", toneFilterClass, className)}
+      referrerPolicy="no-referrer"
+    />
   );
 }

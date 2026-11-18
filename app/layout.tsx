@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   description:
     "Mainetti IT comprehensive enterprise asset management, hardware tracking, software licensing, and ticketing service desk.",
   icons: {
-    icon: "/assets/aistudio/mainetti-mark-burgundy.png",
+    icon: "/assets/aistudio/Mainetti_Logo_7668abb0.png",
   },
 };
 

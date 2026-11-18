@@ -8,7 +8,6 @@ import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings, DEFAULT_CATEGORIES } from "@/context/SettingsContext";
-import { DEFAULT_LOCATIONS } from "./LocationManagement";
 
 export interface SavedAssetSummary {
   name: string;
@@ -55,6 +54,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+  const [loadingLocations, setLoadingLocations] = useState(true);
 
   const defaultCompany =
     settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
@@ -127,15 +127,20 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         } catch {
           // Graceful fallback
         }
+      } finally {
+        setLoadingLocations(false);
       }
     };
     fetchLocations();
   }, []);
 
-  // Compute available locations, falling back to default Mainetti locations if none in DB
-  const availableLocations = locations.length > 0 
-    ? Array.from(new Set([...locations.map(l => l.name), ...(initialData?.location ? [initialData.location] : [])]))
-    : DEFAULT_LOCATIONS;
+  // Use only user-configured locations from the database
+  const availableLocations = Array.from(
+    new Set([
+      ...locations.map((l) => l.name),
+      ...(initialData?.location ? [initialData.location] : []),
+    ])
+  ).filter(Boolean);
 
   // Compute dynamic categories from settings
   const availableCategories = (settings.categories && settings.categories.length > 0)
@@ -183,7 +188,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         category: (data.category as string) || categoryOptions[0] || "Laptop",
         sisterConcern: selectedConcern || (data.sisterConcern as string) || initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany),
         status: (data.status as string) || "Purchased",
-        location: (data.location as string) || availableLocations[0] || "Mainetti Dhaka HQ",
+        location: ((data.location as string) || "").trim() || availableLocations[0] || "",
         purchaseCost: parseFloat(data.purchaseCost as string) || 0,
         purchaseDate: (data.purchaseDate as string) || new Date().toISOString().split('T')[0],
         warrantyExpiry: (data.warrantyExpiry as string) || new Date(Date.now() + 365*24*3600*1000).toISOString().split('T')[0],
@@ -404,16 +409,26 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
           <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Location *</label>
           <div className="relative">
             <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <select
-              required
-              name="location"
-              defaultValue={initialData?.location || availableLocations[0]}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-            >
-              {availableLocations.map((loc) => (
-                <option key={loc} value={loc}>{loc}</option>
-              ))}
-            </select>
+            {availableLocations.length > 0 ? (
+              <select
+                required
+                name="location"
+                defaultValue={initialData?.location || availableLocations[0]}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+              >
+                {availableLocations.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                required
+                name="location"
+                defaultValue={initialData?.location || ""}
+                placeholder={loadingLocations ? "Loading locations..." : "Enter location name"}
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
+              />
+            )}
           </div>
         </div>
 

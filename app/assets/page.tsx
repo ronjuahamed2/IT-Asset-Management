@@ -54,7 +54,6 @@ import { cn } from "@/lib/utils";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { DEFAULT_LOCATIONS } from "@/components/LocationManagement";
 
 interface Asset {
   id: string;
@@ -786,7 +785,7 @@ function AssetListContent() {
                 className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800"
               />
               <datalist id="store-locations-list">
-                {DEFAULT_LOCATIONS.map(l => (
+                {Array.from(new Set(assets.map(a => a.location).filter(Boolean))).map(l => (
                   <option key={l} value={l} />
                 ))}
                 <option value="IT Store Room - Damaged / Dead Stock" />

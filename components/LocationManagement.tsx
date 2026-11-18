@@ -9,7 +9,6 @@ import {
   Loader2, 
   CheckCircle2, 
   AlertCircle, 
-  Sparkles, 
   Navigation, 
   X, 
   Check, 
@@ -31,16 +30,6 @@ import {
 } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 
-export const DEFAULT_LOCATIONS = [
-  "Mainetti Dhaka HQ",
-  "Mainetti Chattogram Plant",
-  "Mainetti Gazipur Unit",
-  "Corporate Office",
-  "Central IT Depot & Warehouse",
-  "Regional Distribution Center",
-  "Remote / Work From Home"
-];
-
 interface LocationItem {
   id: string;
   name: string;
@@ -54,7 +43,6 @@ export default function LocationManagement() {
   const [newLocation, setNewLocation] = useState("");
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -244,42 +232,6 @@ export default function LocationManagement() {
     }
   };
 
-  const handleSeedDefaults = async () => {
-    setSeeding(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const existingNames = new Set(locations.map(l => l.name.toLowerCase()));
-      const toAdd = DEFAULT_LOCATIONS.filter(name => !existingNames.has(name.toLowerCase()));
-
-      if (toAdd.length === 0) {
-        setSuccess("All standard Mainetti locations already exist.");
-        setTimeout(() => setSuccess(""), 3000);
-        setSeeding(false);
-        return;
-      }
-
-      for (const name of toAdd) {
-        await addDoc(collection(db, "locations"), {
-          name,
-          createdBy: user?.email || "ronjuahamed24@gmail.com",
-          authorName: user?.displayName || "Ronju Ahamed (Admin)",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-      }
-
-      setSuccess(`Added ${toAdd.length} standard Mainetti locations!`);
-      setTimeout(() => setSuccess(""), 4000);
-    } catch (err: any) {
-      console.error("Error loading default locations:", err);
-      setError(err?.message || "Failed to load default locations.");
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <Card className="p-6 md:p-10 border border-gray-100 shadow-sm bg-white rounded-3xl">
       {/* Header */}
@@ -295,17 +247,6 @@ export default function LocationManagement() {
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleSeedDefaults}
-          disabled={seeding}
-          className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-50 text-mainetti-800 hover:bg-mainetti-100 border border-mainetti-200/80 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer w-fit shrink-0"
-          title="Pre-populate standard Mainetti offices, plants, and facilities"
-        >
-          {seeding ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-          <span>{seeding ? "Populating..." : "Load Standard Locations"}</span>
-        </button>
       </div>
 
       {/* Add Location Form */}
@@ -453,18 +394,9 @@ export default function LocationManagement() {
           <div className="text-center py-12 px-6 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
             <MapPin size={44} className="mx-auto text-mainetti-300 mb-3" />
             <p className="text-gray-700 font-bold text-base mb-1">No locations added yet</p>
-            <p className="text-gray-400 text-xs font-medium max-w-md mx-auto mb-5">
-              Click &quot;Load Standard Locations&quot; to populate standard Mainetti plant and office sites.
+            <p className="text-gray-400 text-xs font-medium max-w-md mx-auto">
+              Type a location name above and click &quot;Add Location&quot; to add your office sites, plants, or warehouses.
             </p>
-            <button
-              type="button"
-              onClick={handleSeedDefaults}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl text-xs font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 cursor-pointer"
-            >
-              {seeding ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              <span>Load Mainetti Standard Locations</span>
-            </button>
           </div>
         )}
       </div>
