@@ -17,6 +17,14 @@ export interface PdfLicenseItem {
   expiryDate?: string;
 }
 
+export interface PdfAccessoryItem {
+  name: string;
+  sku?: string;
+  category?: string;
+  quantity: number;
+  notes?: string;
+}
+
 export interface PdfEmployeeInfo {
   name: string;
   employeeId?: string;
@@ -129,6 +137,7 @@ export function generateHandoverSlipPdf(params: {
   employee: PdfEmployeeInfo;
   assignedDevices: PdfAssetItem[];
   assignedLicenses: PdfLicenseItem[];
+  assignedAccessories?: PdfAccessoryItem[];
   custodianName?: string;
   slipId?: string | null;
   notes?: string;
@@ -139,6 +148,7 @@ export function generateHandoverSlipPdf(params: {
     employee,
     assignedDevices,
     assignedLicenses,
+    assignedAccessories = [],
     custodianName,
     slipId,
     notes,
@@ -252,6 +262,59 @@ export function generateHandoverSlipPdf(params: {
     cursorY = getAfterTableY(doc, cursorY + 18) + 7;
   }
 
+  // Section 3: Issued Accessories & Peripherals (if any)
+  if (assignedAccessories.length > 0) {
+    if (cursorY > pageHeight - 55) {
+      doc.addPage();
+      cursorY = 18;
+    }
+
+    const totalAccUnits = assignedAccessories.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...BRAND_RGB);
+    doc.text(
+      `Issued Accessories & Peripherals (${totalAccUnits} unit${totalAccUnits === 1 ? "" : "s"}):`,
+      margin,
+      cursorY
+    );
+
+    autoTable(doc, {
+      startY: cursorY + 2.5,
+      margin: { left: margin, right: margin },
+      head: [["#", "Accessory / Peripheral Item", "Category", "SKU / Code", "Qty", "Remarks"]],
+      body: assignedAccessories.map((acc, i) => [
+        String(i + 1),
+        safeText(acc.name),
+        safeText(acc.category, "End-User Peripherals"),
+        safeText(acc.sku, "-"),
+        String(acc.quantity),
+        safeText(acc.notes, "Issued"),
+      ]),
+      theme: "grid",
+      headStyles: {
+        fillColor: BRAND_RGB,
+        textColor: [255, 255, 255],
+        fontStyle: "bold",
+        fontSize: 8.5,
+      },
+      styles: {
+        fontSize: 8,
+        cellPadding: 2.5,
+        textColor: SLATE_900,
+        lineColor: BORDER_GRAY,
+        lineWidth: 0.2,
+      },
+      columnStyles: {
+        0: { halign: "center", cellWidth: 10 },
+        3: { font: "courier" },
+        4: { halign: "center", cellWidth: 14, fontStyle: "bold" },
+      },
+    });
+
+    cursorY = getAfterTableY(doc, cursorY + 18) + 7;
+  }
+
   // Declaration & Optional Notes
   if (cursorY > pageHeight - 62) {
     doc.addPage();
@@ -335,10 +398,19 @@ export function generateClearanceCertificatePdf(params: {
   employee: PdfEmployeeInfo;
   assignedDevices: PdfAssetItem[];
   assignedLicenses: PdfLicenseItem[];
+  assignedAccessories?: PdfAccessoryItem[];
   emailProfile?: PdfEmailSecurityProfile | null;
   custodianName?: string;
 }): Blob {
-  const { companyName, employee, assignedDevices, assignedLicenses, emailProfile, custodianName } = params;
+  const {
+    companyName,
+    employee,
+    assignedDevices,
+    assignedLicenses,
+    assignedAccessories = [],
+    emailProfile,
+    custodianName,
+  } = params;
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -400,7 +472,58 @@ export function generateClearanceCertificatePdf(params: {
 
   cursorY = getAfterTableY(doc, cursorY + 16) + 6;
 
-  // Section 2: Software Licenses
+  // Section 2: Issued Accessories & Peripherals
+  if (cursorY > pageHeight - 55) {
+    doc.addPage();
+    cursorY = 18;
+  }
+
+  const totalAccUnits = assignedAccessories.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...BRAND_RGB);
+  doc.text(`2. ISSUED ACCESSORIES & PERIPHERALS (${totalAccUnits} UNITS)`, margin, cursorY);
+
+  const accessoryBody =
+    assignedAccessories.length > 0
+      ? assignedAccessories.map((acc, i) => [
+          String(i + 1),
+          safeText(acc.name),
+          safeText(acc.category, "Peripherals"),
+          String(acc.quantity),
+          "[ ] Returned   [ ] Damaged/Missing",
+        ])
+      : [["-", "No accessories / bags / peripherals currently issued — Verified Clear.", "-", "0", "Cleared"]];
+
+  autoTable(doc, {
+    startY: cursorY + 2,
+    margin: { left: margin, right: margin },
+    head: [["#", "Accessory Item (Bag, Mouse, etc.)", "Category", "Qty", "Physical Return Check"]],
+    body: accessoryBody,
+    theme: "grid",
+    headStyles: {
+      fillColor: SLATE_900,
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8,
+    },
+    styles: {
+      fontSize: 7.8,
+      cellPadding: 2.2,
+      textColor: SLATE_900,
+      lineColor: BORDER_GRAY,
+      lineWidth: 0.2,
+    },
+    columnStyles: {
+      0: { halign: "center", cellWidth: 9 },
+      3: { halign: "center", cellWidth: 14, fontStyle: "bold" },
+      4: { halign: "center", cellWidth: 48 },
+    },
+  });
+
+  cursorY = getAfterTableY(doc, cursorY + 16) + 6;
+
+  // Section 3: Software Licenses
   if (cursorY > pageHeight - 55) {
     doc.addPage();
     cursorY = 18;
@@ -409,7 +532,7 @@ export function generateClearanceCertificatePdf(params: {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...BRAND_RGB);
-  doc.text(`2. SOFTWARE LICENSES & SAAS ENTITLEMENTS (${assignedLicenses.length} SEATS)`, margin, cursorY);
+  doc.text(`3. SOFTWARE LICENSES & SAAS ENTITLEMENTS (${assignedLicenses.length} SEATS)`, margin, cursorY);
 
   const softwareBody =
     assignedLicenses.length > 0
@@ -449,7 +572,7 @@ export function generateClearanceCertificatePdf(params: {
 
   cursorY = getAfterTableY(doc, cursorY + 16) + 6;
 
-  // Section 3: Identity, Mailbox, MFA & VPN Access Revocation
+  // Section 4: Identity, Mailbox, MFA & VPN Access Revocation
   if (cursorY > pageHeight - 65) {
     doc.addPage();
     cursorY = 18;
@@ -458,7 +581,7 @@ export function generateClearanceCertificatePdf(params: {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...BRAND_RGB);
-  doc.text("3. IDENTITY, MAILBOX, MFA & VPN ACCESS REVOCATION", margin, cursorY);
+  doc.text("4. IDENTITY, MAILBOX, MFA & VPN ACCESS REVOCATION", margin, cursorY);
 
   const securityRows: string[][] = [
     [

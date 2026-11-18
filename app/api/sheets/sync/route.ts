@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
     const target = rawTarget === "software" ? "licenses" : rawTarget;
     const format = searchParams.get("format") || "json";
 
-    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs"];
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs", "sim_cards", "sim_bills"];
     if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection. Allowed: ${allowed.join(", ")}` }, { status: 400 });
     }
@@ -208,6 +208,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { collection: targetCol, items, secretKey } = body;
 
+    const expectedSecret = process.env.SHEETS_WEBHOOK_SECRET;
+    if (expectedSecret && secretKey !== expectedSecret) {
+      return NextResponse.json({ error: "Unauthorized webhook secretKey." }, { status: 401 });
+    }
+
     if (!targetCol || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { error: "Payload must contain 'collection' and an array of 'items'" },
@@ -216,7 +221,7 @@ export async function POST(req: NextRequest) {
     }
 
     const target = targetCol === "software" ? "licenses" : targetCol;
-    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs"];
+    const allowed = ["assets", "employees", "tickets", "departments", "locations", "licenses", "vendors", "email_accounts", "accessories", "isp_connections", "isp_downtime_logs", "sim_cards", "sim_bills"];
     if (!allowed.includes(target)) {
       return NextResponse.json({ error: `Invalid collection: ${targetCol}` }, { status: 400 });
     }

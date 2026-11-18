@@ -28,6 +28,12 @@ export const metadata: Metadata = {
   title: "Mainetti IT - Asset & Service Management Portal",
   description:
     "Mainetti IT comprehensive enterprise asset management, hardware tracking, software licensing, and ticketing service desk.",
+  openGraph: {
+    title: "Mainetti IT - Asset & Service Management Portal",
+    description:
+      "Mainetti IT comprehensive enterprise asset management, hardware tracking, software licensing, and ticketing service desk.",
+    type: "website",
+  },
   icons: {
     icon: "/assets/aistudio/Mainetti_Logo_7668abb0.png",
   },

@@ -48,12 +48,22 @@ interface Employee {
   sisterConcern?: string;
 }
 
+interface AssignedAccessory {
+  accessoryId: string;
+  name: string;
+  sku?: string;
+  category?: string;
+  quantity: number;
+  notes?: string;
+}
+
 interface HandoverSignatureModalProps {
   isOpen: boolean;
   onClose: () => void;
   employee: Employee;
   assignedDevices: Asset[];
   assignedLicenses: License[];
+  assignedAccessories?: AssignedAccessory[];
   onSignedSuccess?: (signatureDataUrl: string) => void;
 }
 
@@ -63,6 +73,7 @@ export default function HandoverSignatureModal({
   employee,
   assignedDevices,
   assignedLicenses,
+  assignedAccessories = [],
   onSignedSuccess
 }: HandoverSignatureModalProps) {
   const { user } = useAuth();
@@ -213,6 +224,19 @@ export default function HandoverSignatureModal({
       </tr>
     `).join("");
 
+    const accessoryRows = assignedAccessories.map((acc, index) => `
+      <tr>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(acc.name)}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(acc.category || "End-User Peripherals")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(acc.sku || "-")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center; font-weight: bold;">${acc.quantity}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(acc.notes || "Issued")}</td>
+      </tr>
+    `).join("");
+
+    const totalAccessoryUnits = assignedAccessories.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
+
     return `
       <!DOCTYPE html>
       <html>
@@ -287,6 +311,25 @@ export default function HandoverSignatureModal({
             </table>
           ` : ""}
 
+          ${assignedAccessories.length > 0 ? `
+            <h3 style="font-size: 14px; margin-top: 20px; margin-bottom: 5px; color: #851435;">Issued Accessories &amp; Peripherals (${totalAccessoryUnits} unit${totalAccessoryUnits === 1 ? "" : "s"}):</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 40px; text-align: center;">#</th>
+                  <th>Accessory / Peripheral Item</th>
+                  <th>Category</th>
+                  <th>SKU / Code</th>
+                  <th style="width: 55px; text-align: center;">Qty</th>
+                  <th>Remarks</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${accessoryRows}
+              </tbody>
+            </table>
+          ` : ""}
+
           <div class="terms">
             <p style="margin: 0;"><strong>Declaration:</strong> I acknowledge receipt of the company property and software credentials listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
             ${acknowledgerNotes ? `<p style="margin: 6px 0 0 0;"><strong>Notes:</strong> ${escapeHtml(acknowledgerNotes)}</p>` : ""}
@@ -336,10 +379,12 @@ export default function HandoverSignatureModal({
         sisterConcern: employeeCompany,
         assetsCount: assignedDevices.length,
         licensesCount: assignedLicenses.length,
+        accessoriesCount: assignedAccessories.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0),
         assetIds: assignedDevices.map(d => d.id),
         assetSummary: assignedDevices.map(d => `${d.name} (${d.serialNumber})`),
         licenseIds: assignedLicenses.map(l => l.id),
         licenseSummary: assignedLicenses.map(l => l.name),
+        accessorySummary: assignedAccessories.map(a => `${a.name} x${a.quantity}`),
         signatureDataUrl: sigDataUrl,
         signerName: employee.name,
         notes: acknowledgerNotes.trim(),
@@ -392,7 +437,8 @@ export default function HandoverSignatureModal({
             <div>
               <h3 className="text-base font-black text-gray-900">Digital Handover Signature Pad</h3>
               <p className="text-xs text-gray-500 font-medium">
-                {employee.name} • {assignedDevices.length} Hardware, {assignedLicenses.length} Software
+                {employee.name} • {assignedDevices.length} Hardware, {assignedLicenses.length} Software,{" "}
+                {assignedAccessories.reduce((s, a) => s + (Number(a.quantity) || 0), 0)} Accessories
               </p>
             </div>
           </div>
@@ -426,7 +472,9 @@ export default function HandoverSignatureModal({
             Handover Declaration ({employeeCompany})
           </p>
           <p className="text-[11px] leading-relaxed text-gray-600">
-            By signing below, <strong>{employee.name}</strong> acknowledges receipt of {assignedDevices.length} hardware item(s) and {assignedLicenses.length} software seat(s) in good working condition.
+            By signing below, <strong>{employee.name}</strong> acknowledges receipt of {assignedDevices.length} hardware item(s),{" "}
+            {assignedAccessories.reduce((s, a) => s + (Number(a.quantity) || 0), 0)} accessory unit(s), and{" "}
+            {assignedLicenses.length} software seat(s) in good working condition.
           </p>
         </div>
 
@@ -526,7 +574,7 @@ export default function HandoverSignatureModal({
         isOpen={!!previewHtml}
         onClose={() => setPreviewHtml(null)}
         title={`Signed Handover Slip — ${employee.name}`}
-        subtitle={`${assignedDevices.length} Hardware • ${assignedLicenses.length} Software Seat(s)`}
+        subtitle={`${assignedDevices.length} Hardware • ${assignedAccessories.reduce((s, a) => s + (Number(a.quantity) || 0), 0)} Accessories • ${assignedLicenses.length} Software Seat(s)`}
         htmlContent={previewHtml || ""}
         downloadFileName={`handover-slip-${safeFileSlug}.html`}
         pdfFileName={`handover-slip-${safeFileSlug}.pdf`}
@@ -536,6 +584,7 @@ export default function HandoverSignatureModal({
             employee,
             assignedDevices,
             assignedLicenses,
+            assignedAccessories,
             custodianName: user?.displayName || "IT Engineer",
             slipId: savedSlipId,
             notes: acknowledgerNotes.trim(),

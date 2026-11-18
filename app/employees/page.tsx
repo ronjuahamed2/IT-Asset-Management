@@ -25,6 +25,7 @@ import {
   Download,
   Smartphone,
   PhoneCall,
+  Boxes,
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
@@ -89,6 +90,14 @@ interface SimCardRecord {
   designation?: string;
 }
 
+interface AccessoryLogRecord {
+  id: string;
+  accessoryId: string;
+  action: "Issue" | "Return" | "Restock";
+  quantity: number;
+  employeeId?: string | null;
+}
+
 export default function EmployeeList() {
   const { user } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
@@ -96,6 +105,7 @@ export default function EmployeeList() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [simCards, setSimCards] = useState<SimCardRecord[]>([]);
+  const [accessoryLogs, setAccessoryLogs] = useState<AccessoryLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -107,6 +117,7 @@ export default function EmployeeList() {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedEmployeeIdForDevices, setSelectedEmployeeIdForDevices] = useState<string | null>(null);
   const [openAssignOnOpen, setOpenAssignOnOpen] = useState(false);
+  const [modalInitialTab, setModalInitialTab] = useState<"hardware" | "accessories" | "software" | "sim">("hardware");
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isExportContactsOpen, setIsExportContactsOpen] = useState(false);
 
@@ -114,8 +125,13 @@ export default function EmployeeList() {
     ? employees.find((e) => e.id === selectedEmployeeIdForDevices) || null
     : null;
 
-  const openEmployeeDeviceModal = (employee: Employee, openAssign = false) => {
+  const openEmployeeDeviceModal = (
+    employee: Employee,
+    openAssign = false,
+    tab: "hardware" | "accessories" | "software" | "sim" = "hardware"
+  ) => {
     setOpenAssignOnOpen(openAssign);
+    setModalInitialTab(tab);
     setSelectedEmployeeIdForDevices(employee.id);
   };
 
@@ -186,10 +202,21 @@ export default function EmployeeList() {
       );
     });
 
+    // Subscribe to accessory logs to compute live accessory holdings per employee
+    const unsubscribeAccLogs = onSnapshot(collection(db, "accessory_logs"), (snapshot) => {
+      setAccessoryLogs(
+        snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        } as AccessoryLogRecord))
+      );
+    });
+
     return () => {
       unsubscribeEmployees();
       unsubscribeAssets();
       unsubscribeSims();
+      unsubscribeAccLogs();
     };
   }, [user, reloadTick]);
 
@@ -340,6 +367,24 @@ export default function EmployeeList() {
 
   const getAssignedSimsForEmployee = (emp: Employee) =>
     simCards.filter((s) => s.employeeId === emp.id && s.status === "Active");
+
+  const getHeldAccessoryUnitsForEmployee = (empId: string) => {
+    const map = new Map<string, number>();
+    for (const log of accessoryLogs) {
+      if (log.employeeId !== empId || !log.accessoryId) continue;
+      const qty = Number(log.quantity) || 0;
+      if (log.action === "Issue") {
+        map.set(log.accessoryId, (map.get(log.accessoryId) || 0) + qty);
+      } else if (log.action === "Return") {
+        map.set(log.accessoryId, (map.get(log.accessoryId) || 0) - qty);
+      }
+    }
+    let total = 0;
+    map.forEach((v) => {
+      if (v > 0) total += v;
+    });
+    return total;
+  };
 
   const filteredEmployees = companyScopedEmployees.filter(e => {
     const q = search.toLowerCase();
@@ -740,6 +785,7 @@ export default function EmployeeList() {
                   const company = employee.sisterConcern || defaultCompany;
                   const assignedAssets = getAssignedAssetsForEmployee(employee);
                   const empSims = getAssignedSimsForEmployee(employee);
+                  const heldAccUnits = getHeldAccessoryUnitsForEmployee(employee.id);
                   const hasVCardPhone =
                     empSims.some((s) => Boolean(normalizePhoneNumber(s.mobileNumber))) ||
                     Boolean(normalizePhoneNumber(employee.phone));
@@ -878,6 +924,18 @@ export default function EmployeeList() {
                             )}
                           </button>
 
+                          {heldAccUnits > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => openEmployeeDeviceModal(employee, false, "accessories")}
+                              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-all shadow-2xs cursor-pointer"
+                              title="View or return issued accessories (Laptop Bag, Mouse, Keyboard, etc.)"
+                            >
+                              <Boxes size={13} className="text-amber-700" />
+                              <span>{heldAccUnits} Acc.</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => openEmployeeDeviceModal(employee, true)}
@@ -1013,10 +1071,12 @@ export default function EmployeeList() {
           onClose={() => {
             setSelectedEmployeeIdForDevices(null);
             setOpenAssignOnOpen(false);
+            setModalInitialTab("hardware");
           }}
           employee={selectedEmployeeForDevices}
           assets={assets}
           initialShowAssign={openAssignOnOpen}
+          initialTab={modalInitialTab}
         />
       )}
 

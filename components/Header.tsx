@@ -87,6 +87,10 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const defaultCompany =
+    settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+  const currencyCode = settings.currency || "BDT";
+
   // Real-time alert listener for warranties, licenses, maintenance, and tickets
   useEffect(() => {
     if (!user) {
@@ -102,7 +106,6 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       return;
     }
 
-    const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
     const now = new Date();
 
     // 1. Assets warranty alerts + search cache
@@ -406,12 +409,13 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
 
         const excess = Number(data.excessAmount) || 0;
-        if (excess > 0 && data.excessStatus === "Pending Review") {
+        const handlingStatus = data.excessHandling ?? data.excessStatus;
+        if (excess > 0 && handlingStatus === "Pending Review") {
           simAlerts.push({
             id: `sim-over-${docSnap.id}`,
             type: "sim",
             title: "SIM Credit Limit Exceeded",
-            description: `${data.employeeName || data.mobileNumber} (${data.billingMonth}) over limit by ${settings.currency || "BDT"} ${excess.toLocaleString()}.`,
+            description: `${data.employeeName || data.mobileNumber} (${data.billingMonth}) over limit by ${currencyCode} ${excess.toLocaleString()}.`,
             link: "/sim-cards",
             urgency: "high",
           });
@@ -436,7 +440,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       unsubSims();
       unsubSimBills();
     };
-  }, [user, activeSisterConcern, settings]);
+  }, [user, activeSisterConcern, defaultCompany, currencyCode]);
 
   // Global search results
   const searchResults: SearchHit[] = useMemo(() => {

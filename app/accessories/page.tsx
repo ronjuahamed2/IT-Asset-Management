@@ -18,6 +18,8 @@ import {
   Loader2,
   Building2,
   MapPin,
+  Users,
+  Minus,
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
@@ -28,7 +30,6 @@ import {
   onSnapshot,
   query,
   orderBy,
-  limit,
   addDoc,
   updateDoc,
   deleteDoc,
@@ -80,7 +81,7 @@ const ACCESSORY_CATEGORIES = [
 const emptyForm = {
   name: "",
   sku: "",
-  category: "Network Accessories",
+  category: "End-User Peripherals",
   sisterConcern: "",
   location: "IT Store Room",
   totalQty: "10",
@@ -91,6 +92,16 @@ const emptyForm = {
   notes: "",
 };
 
+const QUICK_PERIPHERAL_PRESETS = [
+  { name: "Laptop Backpack / Bag", sku: "BAG-LTP", category: "End-User Peripherals" },
+  { name: "Wireless Optical Mouse", sku: "MSE-WL", category: "End-User Peripherals" },
+  { name: "USB Wired Keyboard", sku: "KBD-USB", category: "End-User Peripherals" },
+  { name: "Wired Combo (Mouse + Keyboard)", sku: "CMB-KM", category: "End-User Peripherals" },
+  { name: "Laptop Power Adapter / Charger", sku: "PWR-LTP", category: "Power & Chargers" },
+  { name: "USB-C / HDMI Adapter", sku: "ADP-HDM", category: "Cables & Patch Cords" },
+  { name: "Office Headset w/ Mic", sku: "HST-USB", category: "End-User Peripherals" },
+];
+
 export default function AccessoriesStockPage() {
   const { settings, formatCurrency, formatDate, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user } = useAuth();
@@ -100,7 +111,9 @@ export default function AccessoriesStockPage() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [viewTab, setViewTab] = useState<"stock" | "low_stock" | "network" | "history">("stock");
+  const [viewTab, setViewTab] = useState<
+    "stock" | "peripherals" | "network" | "by_employee" | "low_stock" | "history"
+  >("stock");
 
   // Add / Edit Modal
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -118,6 +131,16 @@ export default function AccessoriesStockPage() {
   const [moveEmployeeId, setMoveEmployeeId] = useState("");
   const [moveNotes, setMoveNotes] = useState("");
   const [isMoving, setIsMoving] = useState(false);
+
+  // Batch Issue Modal (Give multiple items e.g. Bag + Mouse + Keyboard to 1 user at once)
+  const [isBatchIssueOpen, setIsBatchIssueOpen] = useState(false);
+  const [batchEmployeeId, setBatchEmployeeId] = useState("");
+  const [batchRecipient, setBatchRecipient] = useState("");
+  const [batchSearch, setBatchSearch] = useState("");
+  const [batchQtys, setBatchQtys] = useState<Record<string, number>>({});
+  const [batchNotes, setBatchNotes] = useState("");
+  const [isBatchIssuing, setIsBatchIssuing] = useState(false);
+  const [returningKey, setReturningKey] = useState<string | null>(null);
 
   // Delete & Banner
   const [deletingItem, setDeletingItem] = useState<AccessoryItem | null>(null);
@@ -143,13 +166,17 @@ export default function AccessoriesStockPage() {
       }
     );
 
-    const qLogs = query(collection(db, "accessory_logs"), orderBy("createdAt", "desc"), limit(50));
+    const qLogs = query(collection(db, "accessory_logs"), orderBy("createdAt", "desc"));
     const unsubLogs = onSnapshot(qLogs, (snap) => {
       setLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() } as AccessoryLog)));
     });
 
     const unsubEmps = onSnapshot(collection(db, "employees"), (snap) => {
-      setEmployees(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setEmployees(
+        snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a: any, b: any) => (a.name || "").localeCompare(b.name || ""))
+      );
     });
 
     return () => {
@@ -180,6 +207,12 @@ export default function AccessoriesStockPage() {
     return enrichedItems.filter((item) => {
       if (viewTab === "low_stock" && !item.isLowStock) return false;
       if (
+        viewTab === "peripherals" &&
+        !["End-User Peripherals", "Power & Chargers", "Storage & Media"].includes(item.category)
+      ) {
+        return false;
+      }
+      if (
         viewTab === "network" &&
         !["Network Accessories", "Cables & Patch Cords", "SFP & Fiber Optics"].includes(item.category)
       ) {
@@ -199,6 +232,91 @@ export default function AccessoriesStockPage() {
       return true;
     });
   }, [enrichedItems, viewTab, search]);
+
+  // Real-time per-employee accessories summary computed from movement logs
+  const employeeHoldings = useMemo(() => {
+    const byEmp = new Map<
+      string,
+      {
+        employeeId: string;
+        employeeName: string;
+        department: string;
+        sisterConcern: string;
+        items: Map<string, { accessoryId: string; accessoryName: string; category: string; quantity: number }>;
+      }
+    >();
+
+    for (const log of logs) {
+      const empId = (log as any).employeeId;
+      if (!empId || !log.accessoryId) continue;
+      const qty = Number(log.quantity) || 0;
+      if (!qty) continue;
+      const delta = log.action === "Return" ? -qty : log.action === "Issue" ? qty : 0;
+      if (delta === 0) continue;
+
+      const empObj = employees.find((e) => e.id === empId);
+      const itemObj = items.find((i) => i.id === log.accessoryId);
+
+      if (!byEmp.has(empId)) {
+        byEmp.set(empId, {
+          employeeId: empId,
+          employeeName: empObj?.name || log.issuedTo || "Staff Member",
+          department: empObj?.department || "",
+          sisterConcern: empObj?.sisterConcern || defaultCompany,
+          items: new Map(),
+        });
+      }
+
+      const group = byEmp.get(empId)!;
+      const existing = group.items.get(log.accessoryId) || {
+        accessoryId: log.accessoryId,
+        accessoryName: itemObj?.name || log.accessoryName || "Accessory",
+        category: itemObj?.category || "End-User Peripherals",
+        quantity: 0,
+      };
+      existing.quantity += delta;
+      group.items.set(log.accessoryId, existing);
+    }
+
+    const q = search.toLowerCase().trim();
+    return Array.from(byEmp.values())
+      .map((g) => ({
+        ...g,
+        heldItems: Array.from(g.items.values())
+          .filter((i) => i.quantity > 0)
+          .sort((a, b) => a.accessoryName.localeCompare(b.accessoryName)),
+      }))
+      .filter((g) => g.heldItems.length > 0)
+      .filter((g) => matchesSisterConcern(g.sisterConcern, activeSisterConcern, defaultCompany))
+      .filter((g) => {
+        if (!q) return true;
+        return (
+          g.employeeName.toLowerCase().includes(q) ||
+          g.department.toLowerCase().includes(q) ||
+          g.heldItems.some((i) => i.accessoryName.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+  }, [logs, employees, items, search, activeSisterConcern, defaultCompany]);
+
+  // Current holders for the item selected in the single-item Return modal
+  const currentHoldersForModalItem = useMemo(() => {
+    if (!movementModal || movementModal.action !== "Return") return [];
+    const targetId = movementModal.item.id;
+    const holders: Array<{ employeeId: string; name: string; department: string; qty: number }> = [];
+    for (const g of employeeHoldings) {
+      const match = g.heldItems.find((i) => i.accessoryId === targetId);
+      if (match && match.quantity > 0) {
+        holders.push({
+          employeeId: g.employeeId,
+          name: g.employeeName,
+          department: g.department,
+          qty: match.quantity,
+        });
+      }
+    }
+    return holders;
+  }, [movementModal, employeeHoldings]);
 
   const metrics = useMemo(() => {
     const totalAvailable = enrichedItems.reduce((sum, i) => sum + i.available, 0);
@@ -364,6 +482,126 @@ export default function AccessoriesStockPage() {
     }
   };
 
+  const openBatchIssue = () => {
+    setBatchEmployeeId("");
+    setBatchRecipient("");
+    setBatchSearch("");
+    setBatchQtys({});
+    setBatchNotes("");
+    setIsBatchIssueOpen(true);
+  };
+
+  const handleConfirmBatchIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const entries = Object.entries(batchQtys)
+      .map(([id, q]) => ({ id, qty: Math.max(0, Math.floor(Number(q) || 0)) }))
+      .filter((x) => x.qty > 0);
+
+    if (entries.length === 0) {
+      setBanner({ type: "error", text: "Please select at least one accessory item to issue." });
+      return;
+    }
+
+    const emp = employees.find((em) => em.id === batchEmployeeId);
+    if (!emp && !batchRecipient.trim()) {
+      setBanner({ type: "error", text: "Please select an employee or enter a recipient/department." });
+      return;
+    }
+
+    setIsBatchIssuing(true);
+    setBanner(null);
+
+    try {
+      const targetLabel = emp
+        ? `${emp.name} (${emp.department || "Staff"})`
+        : batchRecipient.trim();
+      const summary: string[] = [];
+
+      for (const entry of entries) {
+        const itemObj = items.find((i) => i.id === entry.id);
+        if (!itemObj) continue;
+        const avail = Math.max(0, (Number(itemObj.totalQty) || 0) - (Number(itemObj.issuedQty) || 0));
+        const issueQty = Math.min(entry.qty, avail);
+        if (issueQty <= 0) continue;
+
+        await updateDoc(doc(db, "accessories", itemObj.id), {
+          issuedQty: increment(issueQty),
+          updatedAt: serverTimestamp(),
+        });
+
+        await addDoc(collection(db, "accessory_logs"), {
+          accessoryId: itemObj.id,
+          accessoryName: itemObj.name,
+          action: "Issue",
+          quantity: issueQty,
+          issuedTo: targetLabel,
+          employeeId: emp?.id || null,
+          notes: batchNotes.trim() || `Batch issued to ${targetLabel}`,
+          performedBy: user?.displayName || user?.email || "Admin",
+          createdAt: serverTimestamp(),
+        });
+        summary.push(`${itemObj.name} × ${issueQty}`);
+      }
+
+      setBanner({
+        type: "success",
+        text: `Batch Issued to ${targetLabel}: ${summary.join(", ")}`,
+      });
+      setIsBatchIssueOpen(false);
+    } catch (err: any) {
+      setBanner({ type: "error", text: err?.message || "Batch issue failed." });
+    } finally {
+      setIsBatchIssuing(false);
+    }
+  };
+
+  const handleQuickReturnFromHolder = async (
+    employeeId: string,
+    employeeName: string,
+    department: string,
+    accessoryId: string,
+    accessoryName: string,
+    returnQty: number
+  ) => {
+    const key = `${employeeId}:${accessoryId}`;
+    setReturningKey(key);
+    setBanner(null);
+
+    try {
+      const itemObj = items.find((i) => i.id === accessoryId);
+      if (itemObj) {
+        const safeDecrement = Math.min(returnQty, Number(itemObj.issuedQty) || 0);
+        if (safeDecrement > 0) {
+          await updateDoc(doc(db, "accessories", itemObj.id), {
+            issuedQty: increment(-safeDecrement),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      await addDoc(collection(db, "accessory_logs"), {
+        accessoryId,
+        accessoryName,
+        action: "Return",
+        quantity: returnQty,
+        issuedTo: department ? `${employeeName} (${department})` : employeeName,
+        employeeId,
+        notes: `Returned from ${employeeName} back to IT Stock`,
+        performedBy: user?.displayName || user?.email || "Admin",
+        createdAt: serverTimestamp(),
+      });
+
+      setBanner({
+        type: "success",
+        text: `Returned ${returnQty} × ${accessoryName} from ${employeeName}.`,
+      });
+    } catch (err: any) {
+      setBanner({ type: "error", text: err?.message || "Return failed." });
+    } finally {
+      setReturningKey(null);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingItem) return;
     setIsDeleting(true);
@@ -444,6 +682,15 @@ export default function AccessoriesStockPage() {
           >
             <Download size={15} />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            onClick={openBatchIssue}
+            className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-2xl text-xs font-black transition-all cursor-pointer"
+            title="Issue multiple items (Bag, Mouse, Keyboard, etc.) to an employee in one step"
+          >
+            <Users size={15} className="text-sky-700" />
+            <span>Issue Kit to Staff</span>
           </button>
 
           <button
@@ -550,11 +797,18 @@ export default function AccessoriesStockPage() {
             {[
               { id: "stock", label: `All Stock (${enrichedItems.length})` },
               {
+                id: "peripherals",
+                label: `Bags, Mouse & Peripherals (${enrichedItems.filter((i) =>
+                  ["End-User Peripherals", "Power & Chargers", "Storage & Media"].includes(i.category)
+                ).length})`,
+              },
+              {
                 id: "network",
                 label: `Network Accessories (${enrichedItems.filter((i) =>
                   ["Network Accessories", "Cables & Patch Cords", "SFP & Fiber Optics"].includes(i.category)
                 ).length})`,
               },
+              { id: "by_employee", label: `By Employee (${employeeHoldings.length})` },
               { id: "low_stock", label: `Low Stock Alerts (${metrics.lowStockCount})` },
               { id: "history", label: `Movement Logs (${logs.length})` },
             ].map((t) => (
@@ -580,7 +834,7 @@ export default function AccessoriesStockPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search patch cord, SFP, mouse, charger..."
+                placeholder="Search bag, mouse, keyboard, employee..."
                 className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800 focus:bg-white"
               />
             </div>
@@ -608,6 +862,75 @@ export default function AccessoriesStockPage() {
             <Loader2 size={28} className="animate-spin text-mainetti-800" />
             <p className="text-xs font-bold">Loading accessories stock...</p>
           </div>
+        ) : viewTab === "by_employee" ? (
+          employeeHoldings.length === 0 ? (
+            <div className="py-14 text-center border-2 border-dashed border-gray-100 rounded-3xl space-y-2.5">
+              <Users size={36} className="mx-auto text-gray-300" />
+              <p className="text-sm font-black text-gray-800">No Accessories Currently Held by Employees</p>
+              <p className="text-xs text-gray-500 max-w-md mx-auto">
+                Click &quot;Issue Kit to Staff&quot; or use any item&apos;s Issue button and select an employee to track who holds Laptop Bags, Mice, Keyboards, or Chargers.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {employeeHoldings.map((holder) => (
+                <div
+                  key={holder.employeeId}
+                  className="p-4 rounded-2xl border border-gray-200/80 bg-gray-50/40 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-200/60">
+                    <div>
+                      <h4 className="text-sm font-black text-gray-900">{holder.employeeName}</h4>
+                      <p className="text-[11px] text-gray-500 font-semibold">
+                        {holder.department || "Staff"} • {holder.sisterConcern}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-mainetti-50 text-mainetti-800 border border-mainetti-200">
+                      {holder.heldItems.reduce((s, i) => s + i.quantity, 0)} Units
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {holder.heldItems.map((held) => {
+                      const k = `${holder.employeeId}:${held.accessoryId}`;
+                      const isRet = returningKey === k;
+                      return (
+                        <div
+                          key={held.accessoryId}
+                          className="flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border border-gray-100 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-gray-900 truncate">{held.accessoryName}</p>
+                            <p className="text-[10px] text-gray-500">
+                              {held.category} • <strong className="text-sky-700">Qty: {held.quantity}</strong>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isRet}
+                            onClick={() =>
+                              handleQuickReturnFromHolder(
+                                holder.employeeId,
+                                holder.employeeName,
+                                holder.department,
+                                held.accessoryId,
+                                held.accessoryName,
+                                held.quantity
+                              )
+                            }
+                            className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-50 cursor-pointer"
+                          >
+                            {isRet ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
+                            <span>{held.quantity > 1 ? `Return All (${held.quantity})` : "Return"}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         ) : viewTab === "history" ? (
           logs.length === 0 ? (
             <div className="py-14 text-center text-xs font-bold text-gray-400">
@@ -627,7 +950,7 @@ export default function AccessoriesStockPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {logs.map((log) => (
+                  {logs.slice(0, 100).map((log) => (
                     <tr key={log.id} className="hover:bg-gray-50">
                       <td className="py-3 px-3">
                         <span
@@ -790,6 +1113,32 @@ export default function AccessoriesStockPage() {
         title={editingItem ? `Edit ${editingItem.name}` : "Add New Accessory SKU"}
       >
         <form onSubmit={handleSaveItem} className="space-y-4">
+          {!editingItem && (
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+                Quick Common Peripherals (Click to fill):
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_PERIPHERAL_PRESETS.map((preset) => (
+                  <button
+                    key={preset.sku}
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        name: preset.name,
+                        sku: preset.sku,
+                        category: preset.category,
+                      }))
+                    }
+                    className="px-2.5 py-1 bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-900 border border-mainetti-200 rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    + {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-gray-700 mb-1">Item Name *</label>
@@ -797,7 +1146,7 @@ export default function AccessoriesStockPage() {
                 required
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Cat6 Patch Cord 3m / Cisco 1G SFP / Logitech Mouse"
+                placeholder="e.g. Laptop Backpack / Logitech Mouse / USB Keyboard"
                 className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               />
             </div>
@@ -939,6 +1288,34 @@ export default function AccessoriesStockPage() {
 
             {movementModal.action !== "Restock" && (
               <>
+                {movementModal.action === "Return" && currentHoldersForModalItem.length > 0 && (
+                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-1.5">
+                    <p className="text-[11px] font-black text-amber-900">
+                      Currently Held By (Click to select):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentHoldersForModalItem.map((h) => (
+                        <button
+                          key={h.employeeId}
+                          type="button"
+                          onClick={() => {
+                            setMoveEmployeeId(h.employeeId);
+                            setMoveQty(String(Math.min(h.qty, Math.max(1, parseInt(moveQty) || 1))));
+                          }}
+                          className={cn(
+                            "px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer",
+                            moveEmployeeId === h.employeeId
+                              ? "bg-amber-700 text-white border-amber-700"
+                              : "bg-white text-amber-900 border-amber-300 hover:bg-amber-100"
+                          )}
+                        >
+                          {h.name} (Holds {h.qty})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
                     Select Employee (Optional)
@@ -1002,6 +1379,178 @@ export default function AccessoriesStockPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Batch Issue Accessories Kit Modal */}
+      <Modal
+        isOpen={isBatchIssueOpen}
+        onClose={() => !isBatchIssuing && setIsBatchIssueOpen(false)}
+        title="Issue Accessories Kit to Staff (Bag, Mouse, Keyboard, etc.)"
+      >
+        <form onSubmit={handleConfirmBatchIssue} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-gray-700 mb-1">Select Employee *</label>
+              <select
+                value={batchEmployeeId}
+                onChange={(e) => setBatchEmployeeId(e.target.value)}
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+              >
+                <option value="">-- Choose Employee --</option>
+                {employees.map((em) => (
+                  <option key={em.id} value={em.id}>
+                    {em.name} ({em.department || "Staff"})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {!batchEmployeeId && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Or Department / Floor / Guest Recipient
+                </label>
+                <input
+                  value={batchRecipient}
+                  onChange={(e) => setBatchRecipient(e.target.value)}
+                  placeholder="e.g. Sales Dept / Conference Room"
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-gray-700">
+              Select Items &amp; Quantities to Issue
+            </label>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={batchSearch}
+                onChange={(e) => setBatchSearch(e.target.value)}
+                placeholder="Filter laptop bag, mouse, keyboard, charger..."
+                className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
+            </div>
+
+            <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+              {enrichedItems
+                .filter((i) => i.available > 0)
+                .filter((i) => {
+                  const q = batchSearch.toLowerCase().trim();
+                  if (!q) return true;
+                  return (
+                    i.name.toLowerCase().includes(q) ||
+                    i.category.toLowerCase().includes(q)
+                  );
+                })
+                .map((acc) => {
+                  const qty = batchQtys[acc.id] || 0;
+                  const isChecked = qty > 0;
+                  return (
+                    <div
+                      key={acc.id}
+                      className={cn(
+                        "flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all",
+                        isChecked
+                          ? "bg-mainetti-50 border-mainetti-800"
+                          : "bg-white border-gray-200"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBatchQtys((prev) => ({
+                            ...prev,
+                            [acc.id]: isChecked ? 0 : 1,
+                          }))
+                        }
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          readOnly
+                          className="rounded border-gray-300 text-mainetti-800 pointer-events-none"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-gray-900 truncate">{acc.name}</p>
+                          <p className="text-[10px] text-gray-500">
+                            {acc.category} • <span className="text-emerald-700 font-bold">{acc.available} available</span>
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={qty <= 0}
+                          onClick={() =>
+                            setBatchQtys((prev) => ({
+                              ...prev,
+                              [acc.id]: Math.max(0, (prev[acc.id] || 0) - 1),
+                            }))
+                          }
+                          className="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black tabular-nums">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={qty >= acc.available}
+                          onClick={() =>
+                            setBatchQtys((prev) => ({
+                              ...prev,
+                              [acc.id]: Math.min(acc.available, (prev[acc.id] || 0) + 1),
+                            }))
+                          }
+                          className="w-7 h-7 rounded-lg bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-800 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Notes (Optional)</label>
+            <input
+              value={batchNotes}
+              onChange={(e) => setBatchNotes(e.target.value)}
+              placeholder="e.g. New employee laptop kit (Bag + Mouse + Keyboard)"
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => setIsBatchIssueOpen(false)}
+              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={
+                isBatchIssuing ||
+                Object.values(batchQtys).every((q) => !q || q <= 0)
+              }
+              className="px-6 py-2 bg-mainetti-800 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+            >
+              {isBatchIssuing && <Loader2 size={14} className="animate-spin" />}
+              <span>Confirm Batch Issue</span>
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Delete Confirmation */}

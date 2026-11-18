@@ -29,7 +29,9 @@ import {
   Key,
   PenTool,
   Download,
-  CreditCard
+  CreditCard,
+  Boxes,
+  Minus
 } from "lucide-react";
 import Link from "next/link";
 import { downloadVCardFile, normalizePhoneNumber } from "@/lib/vcard";
@@ -51,6 +53,7 @@ import {
   serverTimestamp, 
   arrayUnion, 
   arrayRemove,
+  increment,
   onSnapshot,
   query
 } from "@/lib/data-client";
@@ -99,6 +102,7 @@ interface EmployeeDeviceModalProps {
   employee: Employee | null;
   assets: Asset[];
   initialShowAssign?: boolean;
+  initialTab?: "hardware" | "accessories" | "software" | "sim";
 }
 
 export default function EmployeeDeviceModal({ 
@@ -106,7 +110,8 @@ export default function EmployeeDeviceModal({
   onClose, 
   employee, 
   assets,
-  initialShowAssign = false
+  initialShowAssign = false,
+  initialTab = "hardware"
 }: EmployeeDeviceModalProps) {
   const { user } = useAuth();
   const { formatCurrency, formatDate, settings } = useSettings();
@@ -121,8 +126,17 @@ export default function EmployeeDeviceModal({
   const [transferAssetCompany, setTransferAssetCompany] = useState(false);
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
 
-  // Software license & SIM tab state
-  const [activeModalTab, setActiveModalTab] = useState<"hardware" | "software" | "sim">("hardware");
+  // Accessories, Software license & SIM tab state
+  const [activeModalTab, setActiveModalTab] = useState<"hardware" | "accessories" | "software" | "sim">(initialTab);
+  const [accessories, setAccessories] = useState<any[]>([]);
+  const [accessoryLogs, setAccessoryLogs] = useState<any[]>([]);
+  const [showIssueAccessoriesPanel, setShowIssueAccessoriesPanel] = useState(false);
+  const [accessorySearchQuery, setAccessorySearchQuery] = useState("");
+  const [selectedAccessoryQtys, setSelectedAccessoryQtys] = useState<Record<string, number>>({});
+  const [accessoryIssueNotes, setAccessoryIssueNotes] = useState("");
+  const [issuingAccessories, setIssuingAccessories] = useState(false);
+  const [returningAccessoryId, setReturningAccessoryId] = useState<string | null>(null);
+
   const [licenses, setLicenses] = useState<any[]>([]);
   const [emailAccounts, setEmailAccounts] = useState<any[]>([]);
   const [simCards, setSimCards] = useState<any[]>([]);
@@ -153,11 +167,15 @@ export default function EmployeeDeviceModal({
     setDeviceCompanyFilter("All");
     setTransferAssetCompany(false);
     setStatusMessage(null);
-    setActiveModalTab("hardware");
+    setActiveModalTab(initialTab);
     setShowAssignDropdown(Boolean(initialShowAssign));
-  }, [isOpen, employeeIdValue, initialShowAssign]);
+    setShowIssueAccessoriesPanel(false);
+    setSelectedAccessoryQtys({});
+    setAccessorySearchQuery("");
+    setAccessoryIssueNotes("");
+  }, [isOpen, employeeIdValue, initialShowAssign, initialTab]);
 
-  // Real-time listener for software licenses and email security accounts
+  // Real-time listener for software licenses, email security, SIMs, and accessories
   useEffect(() => {
     if (!isOpen) return;
     const q = query(collection(db, "licenses"));
@@ -170,10 +188,18 @@ export default function EmployeeDeviceModal({
     const unsubSims = onSnapshot(collection(db, "sim_cards"), (snapshot) => {
       setSimCards(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     });
+    const unsubAcc = onSnapshot(collection(db, "accessories"), (snapshot) => {
+      setAccessories(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    const unsubAccLogs = onSnapshot(collection(db, "accessory_logs"), (snapshot) => {
+      setAccessoryLogs(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
     return () => {
       unsub();
       unsubEmails();
       unsubSims();
+      unsubAcc();
+      unsubAccLogs();
     };
   }, [isOpen]);
 
@@ -210,6 +236,76 @@ export default function EmployeeDeviceModal({
       (s) => s.employeeId === employee.id
     );
   }, [employee, simCards]);
+
+  // Compute accessories currently held by this employee from accessory movement logs
+  const assignedAccessories = useMemo(() => {
+    if (!employee) return [];
+    const map = new Map<
+      string,
+      {
+        accessoryId: string;
+        name: string;
+        sku?: string;
+        category?: string;
+        quantity: number;
+        notes?: string;
+      }
+    >();
+
+    for (const log of accessoryLogs) {
+      if (log.employeeId !== employee.id || !log.accessoryId) continue;
+      const qty = Number(log.quantity) || 0;
+      if (!qty) continue;
+      const delta = log.action === "Return" ? -qty : log.action === "Issue" ? qty : 0;
+      if (delta === 0) continue;
+
+      const meta = accessories.find((a) => a.id === log.accessoryId);
+      const prev = map.get(log.accessoryId) || {
+        accessoryId: log.accessoryId,
+        name: meta?.name || log.accessoryName || "Accessory Item",
+        sku: meta?.sku || "",
+        category: meta?.category || "End-User Peripherals",
+        quantity: 0,
+        notes: "",
+      };
+      prev.quantity += delta;
+      if (log.action === "Issue" && log.notes) {
+        prev.notes = log.notes;
+      }
+      map.set(log.accessoryId, prev);
+    }
+
+    return Array.from(map.values())
+      .filter((entry) => entry.quantity > 0)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [employee, accessoryLogs, accessories]);
+
+  const totalAssignedAccessoryUnits = useMemo(
+    () => assignedAccessories.reduce((sum, a) => sum + a.quantity, 0),
+    [assignedAccessories]
+  );
+
+  // Accessories available in stock for batch issuing
+  const availableAccessoriesForIssue = useMemo(() => {
+    const q = accessorySearchQuery.toLowerCase().trim();
+    return accessories
+      .map((a) => {
+        const total = Number(a.totalQty) || 0;
+        const issued = Number(a.issuedQty) || 0;
+        const available = Math.max(0, total - issued);
+        return { ...a, available };
+      })
+      .filter((a) => a.available > 0)
+      .filter((a) => {
+        if (!q) return true;
+        return (
+          (a.name || "").toLowerCase().includes(q) ||
+          (a.category || "").toLowerCase().includes(q) ||
+          (a.sku || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  }, [accessories, accessorySearchQuery]);
 
   // Find linked Email & Security Account
   const employeeEmailProfile = useMemo(() => {
@@ -583,6 +679,114 @@ export default function EmployeeDeviceModal({
     }
   };
 
+  // Batch issue multiple accessories (Laptop Bag, Mouse, Keyboard, etc.) to this employee
+  const handleBatchIssueAccessories = async () => {
+    if (!employee) return;
+    const entries = Object.entries(selectedAccessoryQtys)
+      .map(([accessoryId, qty]) => ({
+        accessoryId,
+        qty: Math.max(0, Math.floor(Number(qty) || 0)),
+      }))
+      .filter((e) => e.qty > 0);
+
+    if (entries.length === 0) {
+      setStatusMessage({ type: "error", text: "Please select at least one accessory item to issue." });
+      return;
+    }
+
+    setIssuingAccessories(true);
+    setStatusMessage(null);
+
+    try {
+      const issuedNames: string[] = [];
+      for (const entry of entries) {
+        const acc = accessories.find((a) => a.id === entry.accessoryId);
+        if (!acc) continue;
+        const avail = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
+        const issueQty = Math.min(entry.qty, avail);
+        if (issueQty <= 0) continue;
+
+        await updateDoc(doc(db, "accessories", acc.id), {
+          issuedQty: increment(issueQty),
+          updatedAt: serverTimestamp(),
+        });
+
+        await addDoc(collection(db, "accessory_logs"), {
+          accessoryId: acc.id,
+          accessoryName: acc.name,
+          action: "Issue",
+          quantity: issueQty,
+          issuedTo: `${employee.name} (${employee.department || "Staff"})`,
+          employeeId: employee.id,
+          notes: accessoryIssueNotes.trim() || `Issued directly to ${employee.name}`,
+          performedBy: user?.displayName || user?.email || "Admin",
+          createdAt: serverTimestamp(),
+        });
+        issuedNames.push(`${acc.name} × ${issueQty}`);
+      }
+
+      setSelectedAccessoryQtys({});
+      setAccessoryIssueNotes("");
+      setShowIssueAccessoriesPanel(false);
+      setStatusMessage({
+        type: "success",
+        text:
+          issuedNames.length > 0
+            ? `Issued to ${employee.name}: ${issuedNames.join(", ")}`
+            : "No stock was issued (insufficient quantity).",
+      });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err?.message || "Failed to issue selected accessories." });
+    } finally {
+      setIssuingAccessories(false);
+    }
+  };
+
+  // Quick return accessory item back to IT store stock
+  const handleReturnAccessory = async (
+    accHolding: { accessoryId: string; name: string; quantity: number },
+    returnQty: number
+  ) => {
+    if (!employee) return;
+    const qtyToReturn = Math.min(Math.max(1, returnQty), accHolding.quantity);
+    setReturningAccessoryId(accHolding.accessoryId);
+    setStatusMessage(null);
+
+    try {
+      const accDoc = accessories.find((a) => a.id === accHolding.accessoryId);
+      if (accDoc) {
+        const safeDecrement = Math.min(qtyToReturn, Number(accDoc.issuedQty) || 0);
+        if (safeDecrement > 0) {
+          await updateDoc(doc(db, "accessories", accDoc.id), {
+            issuedQty: increment(-safeDecrement),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      await addDoc(collection(db, "accessory_logs"), {
+        accessoryId: accHolding.accessoryId,
+        accessoryName: accHolding.name,
+        action: "Return",
+        quantity: qtyToReturn,
+        issuedTo: `${employee.name} (${employee.department || "Staff"})`,
+        employeeId: employee.id,
+        notes: `Returned from ${employee.name} back to IT Store Stock`,
+        performedBy: user?.displayName || user?.email || "Admin",
+        createdAt: serverTimestamp(),
+      });
+
+      setStatusMessage({
+        type: "success",
+        text: `Returned ${qtyToReturn} × "${accHolding.name}" from ${employee.name} to IT Stock.`,
+      });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err?.message || "Failed to return accessory." });
+    } finally {
+      setReturningAccessoryId(null);
+    }
+  };
+
   const escapeHtml = (val: unknown) =>
     String(val ?? "")
       .replace(/&/g, "&amp;")
@@ -616,6 +820,17 @@ export default function EmployeeDeviceModal({
         <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(lic.licenseKey || "Standard Assigned")}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(lic.expiryDate || "Perpetual / Annual")}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">Active Licensed Seat</td>
+      </tr>
+    `).join("");
+
+    const accessoryRows = assignedAccessories.map((acc, index) => `
+      <tr>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;"><strong>${escapeHtml(acc.name)}</strong></td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(acc.category || "End-User Peripherals")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-family: monospace;">${escapeHtml(acc.sku || "-")}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; text-align: center; font-weight: bold;">${acc.quantity}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(acc.notes || "Issued")}</td>
       </tr>
     `).join("");
 
@@ -689,8 +904,27 @@ export default function EmployeeDeviceModal({
             </table>
           ` : ''}
 
+          ${assignedAccessories.length > 0 ? `
+            <h3 style="font-size: 14px; margin-top: 20px; margin-bottom: 5px; color: #851435;">Issued Accessories &amp; Peripherals (${totalAssignedAccessoryUnits} unit${totalAssignedAccessoryUnits === 1 ? "" : "s"}):</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 40px; text-align: center;">#</th>
+                  <th>Accessory / Peripheral Item</th>
+                  <th>Category</th>
+                  <th>SKU / Code</th>
+                  <th style="width: 55px; text-align: center;">Qty</th>
+                  <th>Remarks</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${accessoryRows}
+              </tbody>
+            </table>
+          ` : ''}
+
           <div class="terms">
-            <p><strong>Declaration:</strong> I acknowledge receipt of the company property and software credentials listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
+            <p><strong>Declaration:</strong> I acknowledge receipt of the company property, accessories, and software credentials listed above in good working condition. I agree to use this equipment solely for company duties and return it immediately upon separation or transfer.</p>
           </div>
 
           <div class="signatures">
@@ -713,7 +947,7 @@ export default function EmployeeDeviceModal({
 
     setPreviewDoc({
       title: `Handover Slip — ${employee.name}`,
-      subtitle: `${assignedDevices.length} Hardware • ${assignedLicenses.length} Software Seat(s) • ${employeeCompany}`,
+      subtitle: `${assignedDevices.length} Hardware • ${totalAssignedAccessoryUnits} Accessories • ${assignedLicenses.length} Software Seat(s)`,
       html,
       fileName: `handover-slip-${safeFileSlug}.html`,
       pdfFileName: `handover-slip-${safeFileSlug}.pdf`,
@@ -723,6 +957,7 @@ export default function EmployeeDeviceModal({
           employee,
           assignedDevices,
           assignedLicenses,
+          assignedAccessories,
           custodianName: user?.displayName || "IT Engineer",
         }),
     });
@@ -736,6 +971,16 @@ export default function EmployeeDeviceModal({
         <td style="padding: 7px; border: 1px solid #cbd5e1;"><strong>${escapeHtml(d.name)}</strong>${d.assetTag ? `<div style="font-size:10px;color:#851435;font-family:monospace;">Tag: ${escapeHtml(d.assetTag)}</div>` : ""}</td>
         <td style="padding: 7px; border: 1px solid #cbd5e1; font-family: monospace;">${escapeHtml(d.serialNumber || "N/A")}</td>
         <td style="padding: 7px; border: 1px solid #cbd5e1;">${escapeHtml(d.category)}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">[ ] Returned &nbsp; [ ] Damaged / Missing</td>
+      </tr>
+    `).join("");
+
+    const accessoryRows = assignedAccessories.map((acc, index) => `
+      <tr>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">${index + 1}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;"><strong>${escapeHtml(acc.name)}</strong></td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1;">${escapeHtml(acc.category || "Peripherals")}</td>
+        <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center; font-weight: bold;">${acc.quantity}</td>
         <td style="padding: 7px; border: 1px solid #cbd5e1; text-align: center;">[ ] Returned &nbsp; [ ] Damaged / Missing</td>
       </tr>
     `).join("");
@@ -838,7 +1083,23 @@ export default function EmployeeDeviceModal({
             </tbody>
           </table>
 
-          <h3>2. Software Licenses &amp; SaaS Entitlements (${assignedLicenses.length} seats)</h3>
+          <h3>2. Issued Accessories &amp; Peripherals (${totalAssignedAccessoryUnits} units)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 34px; text-align: center;">#</th>
+                <th>Accessory Item (Bag, Mouse, etc.)</th>
+                <th>Category</th>
+                <th style="width: 48px; text-align: center;">Qty</th>
+                <th style="width: 190px; text-align: center;">Physical Return Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${accessoryRows.length > 0 ? accessoryRows : '<tr><td colspan="5" style="text-align: center; padding: 10px; color: #64748b;">No accessories / bags / peripherals currently issued — Verified Clear.</td></tr>'}
+            </tbody>
+          </table>
+
+          <h3>3. Software Licenses &amp; SaaS Entitlements (${assignedLicenses.length} seats)</h3>
           <table>
             <thead>
               <tr>
@@ -853,7 +1114,7 @@ export default function EmployeeDeviceModal({
             </tbody>
           </table>
 
-          <h3>3. Identity, Mailbox, MFA &amp; VPN Access Revocation</h3>
+          <h3>4. Identity, Mailbox, MFA &amp; VPN Access Revocation</h3>
           <table>
             <thead>
               <tr>
@@ -890,7 +1151,7 @@ export default function EmployeeDeviceModal({
 
     setPreviewDoc({
       title: `IT Clearance Form — ${employee.name}`,
-      subtitle: `Offboarding Certificate • ${assignedDevices.length} Hardware • ${assignedLicenses.length} License(s)`,
+      subtitle: `Offboarding Certificate • ${assignedDevices.length} Hardware • ${totalAssignedAccessoryUnits} Accessories • ${assignedLicenses.length} License(s)`,
       html,
       fileName: `it-clearance-${safeFileSlug}.html`,
       pdfFileName: `it-clearance-${safeFileSlug}.pdf`,
@@ -900,6 +1161,7 @@ export default function EmployeeDeviceModal({
           employee,
           assignedDevices,
           assignedLicenses,
+          assignedAccessories,
           emailProfile: employeeEmailProfile,
           custodianName: user?.displayName || "IT Administrator",
         }),
@@ -1064,12 +1326,12 @@ export default function EmployeeDeviceModal({
           )}
 
           {/* Resource Category Tabs */}
-          <div className="flex p-1 bg-gray-100 rounded-2xl gap-1">
+          <div className="flex flex-wrap sm:flex-nowrap p-1 bg-gray-100 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => setActiveModalTab("hardware")}
               className={cn(
-                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                "flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap",
                 activeModalTab === "hardware" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
               )}
             >
@@ -1078,9 +1340,20 @@ export default function EmployeeDeviceModal({
             </button>
             <button
               type="button"
+              onClick={() => setActiveModalTab("accessories")}
+              className={cn(
+                "flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap",
+                activeModalTab === "accessories" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              <Boxes size={15} />
+              <span>Accessories ({totalAssignedAccessoryUnits})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveModalTab("software")}
               className={cn(
-                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                "flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap",
                 activeModalTab === "software" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
               )}
             >
@@ -1091,12 +1364,12 @@ export default function EmployeeDeviceModal({
               type="button"
               onClick={() => setActiveModalTab("sim")}
               className={cn(
-                "flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
+                "flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap",
                 activeModalTab === "sim" ? "bg-white text-mainetti-800 shadow-sm" : "text-gray-600 hover:text-gray-900"
               )}
             >
               <Smartphone size={15} />
-              <span>SIM &amp; Credit Limit ({assignedSims.length})</span>
+              <span>SIM ({assignedSims.length})</span>
             </button>
           </div>
 
@@ -1116,7 +1389,7 @@ export default function EmployeeDeviceModal({
                   <button
                     type="button"
                     onClick={() => setIsSignatureModalOpen(true)}
-                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0 && assignedAccessories.length === 0}
                     className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
                     title="Open interactive Digital Signature Pad and print signed slip"
                   >
@@ -1421,7 +1694,292 @@ export default function EmployeeDeviceModal({
             </>
           )}
 
-          {/* TAB 2: Software Licenses */}
+          {/* TAB 2: Accessories & Peripherals (Bag, Mouse, Keyboard, Chargers, etc.) */}
+          {activeModalTab === "accessories" && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <Boxes size={18} className="text-mainetti-800" />
+                  <h4 className="text-sm font-black text-gray-900 tracking-tight">
+                    Issued Accessories ({totalAssignedAccessoryUnits} unit{totalAssignedAccessoryUnits === 1 ? "" : "s"})
+                  </h4>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsSignatureModalOpen(true)}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0 && assignedAccessories.length === 0}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+                  >
+                    <PenTool size={14} />
+                    <span>Digital Sign &amp; Print</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintHandoverSlip}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                  >
+                    <Printer size={15} />
+                    <span>Handover Slip</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowIssueAccessoriesPanel(!showIssueAccessoriesPanel)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer"
+                  >
+                    <Plus size={16} />
+                    <span>Issue Accessories</span>
+                  </button>
+                </div>
+              </div>
+
+              {showIssueAccessoriesPanel && (
+                <div className="p-4 bg-gray-50 border border-gray-200 rounded-3xl space-y-3 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-mainetti-800">
+                      Batch Issue Accessories to {employee.name} (Bag, Mouse, Keyboard, etc.)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowIssueAccessoriesPanel(false)}
+                      className="text-gray-400 hover:text-gray-600 p-1 rounded-lg cursor-pointer"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search laptop bag, mouse, keyboard, charger..."
+                      value={accessorySearchQuery}
+                      onChange={(e) => setAccessorySearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-mainetti-800"
+                    />
+                  </div>
+
+                  {availableAccessoriesForIssue.length === 0 ? (
+                    <div className="py-6 text-center bg-white rounded-2xl border border-dashed border-gray-200 space-y-2">
+                      <p className="text-xs font-bold text-gray-500">
+                        No available accessories found in IT stock.
+                      </p>
+                      <Link
+                        href="/accessories"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-mainetti-800 underline"
+                      >
+                        Go to Accessories &amp; Stock to add SKUs
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
+                      {availableAccessoriesForIssue.map((acc) => {
+                        const qty = selectedAccessoryQtys[acc.id] || 0;
+                        const isChecked = qty > 0;
+                        return (
+                          <div
+                            key={acc.id}
+                            className={cn(
+                              "flex items-center justify-between gap-3 p-2.5 rounded-2xl border transition-all",
+                              isChecked
+                                ? "bg-mainetti-50 border-mainetti-800 ring-1 ring-mainetti-800"
+                                : "bg-white border-gray-200/80 hover:border-mainetti-300"
+                            )}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedAccessoryQtys((prev) => ({
+                                  ...prev,
+                                  [acc.id]: isChecked ? 0 : 1,
+                                }))
+                              }
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                readOnly
+                                className="rounded border-gray-300 text-mainetti-800 focus:ring-mainetti-800 pointer-events-none"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-black text-gray-900 truncate">{acc.name}</p>
+                                <p className="text-[10px] text-gray-500 font-semibold">
+                                  {acc.category} • <span className="text-emerald-700 font-bold">{acc.available} in stock</span>
+                                </p>
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={qty <= 0}
+                                onClick={() =>
+                                  setSelectedAccessoryQtys((prev) => ({
+                                    ...prev,
+                                    [acc.id]: Math.max(0, (prev[acc.id] || 0) - 1),
+                                  }))
+                                }
+                                className="w-7 h-7 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                              >
+                                <Minus size={12} />
+                              </button>
+                              <span className="w-7 text-center text-xs font-black tabular-nums">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={qty >= acc.available}
+                                onClick={() =>
+                                  setSelectedAccessoryQtys((prev) => ({
+                                    ...prev,
+                                    [acc.id]: Math.min(acc.available, (prev[acc.id] || 0) + 1),
+                                  }))
+                                }
+                                className="w-7 h-7 rounded-lg bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-800 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                              >
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    value={accessoryIssueNotes}
+                    onChange={(e) => setAccessoryIssueNotes(e.target.value)}
+                    placeholder="Optional note (e.g. New joiner kit / replacement mouse)..."
+                    className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                  />
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowIssueAccessoriesPanel(false);
+                        setSelectedAccessoryQtys({});
+                      }}
+                      className="px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-100 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBatchIssueAccessories}
+                      disabled={
+                        issuingAccessories ||
+                        Object.values(selectedAccessoryQtys).every((q) => !q || q <= 0)
+                      }
+                      className="px-5 py-2 bg-mainetti-800 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-mainetti-900 transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {issuingAccessories ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                      <span>{issuingAccessories ? "Issuing..." : "Issue Selected Items"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Held Accessories List */}
+              <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+                {assignedAccessories.length === 0 ? (
+                  <div className="py-10 text-center bg-gray-50/70 rounded-3xl border border-dashed border-gray-200 space-y-3">
+                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-gray-300 mx-auto shadow-2xs">
+                      <Boxes size={24} />
+                    </div>
+                    <p className="text-sm font-bold text-gray-700">
+                      No accessories issued to {employee.name} yet.
+                    </p>
+                    <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                      Issue Laptop Bag, Mouse, Keyboard, Charger, or Adapters in one batch directly from stock.
+                    </p>
+                    {!showIssueAccessoriesPanel && (
+                      <button
+                        type="button"
+                        onClick={() => setShowIssueAccessoriesPanel(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                      >
+                        <Plus size={14} />
+                        <span>Issue Accessories Now</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  assignedAccessories.map((acc) => {
+                    const isReturningAcc = returningAccessoryId === acc.accessoryId;
+                    return (
+                      <div
+                        key={acc.accessoryId}
+                        className="p-4 bg-white border border-gray-200/80 hover:border-mainetti-200 rounded-2xl shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="w-11 h-11 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center shrink-0 border border-mainetti-100">
+                            <Boxes size={20} />
+                          </div>
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h5 className="text-sm font-black text-gray-900 tracking-tight">
+                                {acc.name}
+                              </h5>
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-sky-50 text-sky-800 border border-sky-200">
+                                Qty: {acc.quantity}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500">
+                              <span>{acc.category || "End-User Peripherals"}</span>
+                              {acc.sku && (
+                                <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[11px] text-gray-700">
+                                  SKU: {acc.sku}
+                                </span>
+                              )}
+                              {acc.notes && (
+                                <span className="text-gray-400 text-[11px] truncate max-w-[220px]">
+                                  • {acc.notes}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 shrink-0">
+                          {acc.quantity > 1 && (
+                            <button
+                              type="button"
+                              disabled={isReturningAcc}
+                              onClick={() => handleReturnAccessory(acc, 1)}
+                              className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                            >
+                              Return 1
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isReturningAcc}
+                            onClick={() => handleReturnAccessory(acc, acc.quantity)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                          >
+                            {isReturningAcc ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <RotateCcw size={13} />
+                            )}
+                            <span>{acc.quantity > 1 ? `Return All (${acc.quantity})` : "Return to Stock"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
+
+          {/* TAB 3: Software Licenses */}
           {activeModalTab === "software" && (
             <>
               {/* Software Action Bar */}
@@ -1437,7 +1995,7 @@ export default function EmployeeDeviceModal({
                   <button
                     type="button"
                     onClick={() => setIsSignatureModalOpen(true)}
-                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0}
+                    disabled={assignedDevices.length === 0 && assignedLicenses.length === 0 && assignedAccessories.length === 0}
                     className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
                   >
                     <PenTool size={14} />
@@ -1762,6 +2320,7 @@ export default function EmployeeDeviceModal({
         employee={employee}
         assignedDevices={assignedDevices}
         assignedLicenses={assignedLicenses}
+        assignedAccessories={assignedAccessories}
         onSignedSuccess={() => {
           setStatusMessage({
             type: "success",

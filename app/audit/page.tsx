@@ -162,11 +162,14 @@ export default function PhysicalAuditPage() {
   const isAuditedRecent = (asset: Asset) => {
     if (!asset.lastAuditedAt) return false;
     let auditDate: Date;
-    if (asset.lastAuditedAt.toDate) {
+    if (typeof asset.lastAuditedAt?.toDate === "function") {
       auditDate = asset.lastAuditedAt.toDate();
+    } else if (typeof asset.lastAuditedAt?.seconds === "number") {
+      auditDate = new Date(asset.lastAuditedAt.seconds * 1000);
     } else {
       auditDate = new Date(asset.lastAuditedAt);
     }
+    if (isNaN(auditDate.getTime())) return false;
     const daysSince = (Date.now() - auditDate.getTime()) / (1000 * 60 * 60 * 24);
     return daysSince <= 30;
   };

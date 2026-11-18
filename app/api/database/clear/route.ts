@@ -15,6 +15,7 @@ const collectionsToClear = [
   "vendors",
   "maintenance",
   "licenses",
+  "software_licenses",
   "support_logs",
   "asset_history",
   "asset_audits",
