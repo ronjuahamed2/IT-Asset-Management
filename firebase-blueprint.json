@@ -79,9 +79,18 @@
           "type": "string",
           "description": "Sister concern or company this software license belongs to"
         },
+        "assignmentType": {
+          "type": "string",
+          "enum": ["user", "device", "both"],
+          "description": "Whether this license is assigned to users, hardware devices (e.g. Firewall, Server), or both"
+        },
         "assignedUsers": {
           "type": "array",
           "description": "List of employees assigned to this software license"
+        },
+        "assignedAssets": {
+          "type": "array",
+          "description": "List of hardware assets/devices (e.g. Firewall, Server, Laptop) assigned to this license"
         },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

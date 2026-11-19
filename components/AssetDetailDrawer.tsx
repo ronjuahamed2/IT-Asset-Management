@@ -29,6 +29,7 @@ import {
   FileText,
   History,
   Wifi,
+  KeyRound,
 } from "lucide-react";
 import { collection, onSnapshot, query, where } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
@@ -94,6 +95,7 @@ export default function AssetDetailDrawer({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [historyLogs, setHistoryLogs] = useState<any[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [linkedLicenses, setLinkedLicenses] = useState<any[]>([]);
 
   const defaultCompany =
     settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
@@ -133,7 +135,27 @@ export default function AssetDetailDrawer({
       }
     );
 
-    return () => unsubscribe();
+    const unsubLicenses = onSnapshot(
+      collection(db, "licenses"),
+      (snapshot) => {
+        const matched = snapshot.docs
+          .map((d) => ({ id: d.id, ...d.data() } as any))
+          .filter(
+            (lic) =>
+              Array.isArray(lic.assignedAssets) &&
+              lic.assignedAssets.some((a: any) => a.assetId === asset.id)
+          );
+        setLinkedLicenses(matched);
+      },
+      () => {
+        setLinkedLicenses([]);
+      }
+    );
+
+    return () => {
+      unsubscribe();
+      unsubLicenses();
+    };
   }, [asset?.id]);
 
   if (!asset) return null;
@@ -515,6 +537,51 @@ export default function AssetDetailDrawer({
               </p>
             </div>
           </div>
+
+          {/* Linked Device Licenses (Firewall / Server / Software Subscriptions) */}
+          {linkedLicenses.length > 0 && (
+            <div className="p-4 rounded-2xl border border-sky-200 bg-sky-50/50 space-y-2.5">
+              <p className="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                <KeyRound size={14} className="text-sky-700" />
+                Linked Device Licenses ({linkedLicenses.length})
+              </p>
+              <div className="space-y-2">
+                {linkedLicenses.map((lic) => (
+                  <div
+                    key={lic.id}
+                    className="p-3 bg-white border border-sky-100 rounded-xl flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-900 truncate">{lic.name}</p>
+                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500 flex-wrap">
+                        {lic.licenseKey && (
+                          <span className="font-mono font-semibold text-gray-700">{lic.licenseKey}</span>
+                        )}
+                        {lic.expiryDate && (
+                          <span>· Exp: {formatDate(lic.expiryDate)}</span>
+                        )}
+                      </div>
+                    </div>
+                    {lic.licenseKey && (
+                      <button
+                        type="button"
+                        onClick={() => copyValue(`lic-${lic.id}`, lic.licenseKey)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-bold cursor-pointer shrink-0"
+                        title="Copy License Key"
+                      >
+                        {copiedKey === `lic-${lic.id}` ? (
+                          <Check size={12} className="text-emerald-600" />
+                        ) : (
+                          <Copy size={12} />
+                        )}
+                        <span>{copiedKey === `lic-${lic.id}` ? "Copied" : "Key"}</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Notes */}
           {asset.notes && (

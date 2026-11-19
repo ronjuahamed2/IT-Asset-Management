@@ -17,7 +17,8 @@ import {
   ShieldAlert,
   Building2,
   AlertTriangle,
-  X
+  X,
+  Server
 } from "lucide-react";
 import Card from "@/components/Card";
 import Badge from "@/components/Badge";
@@ -39,17 +40,30 @@ interface AssignedUser {
   assignedAt?: string;
 }
 
+interface AssignedAsset {
+  assetId: string;
+  name: string;
+  serialNumber?: string;
+  assetTag?: string;
+  category?: string;
+  ipAddress?: string;
+  location?: string;
+  assignedAt?: string;
+}
+
 interface License {
   id: string;
   name: string;
   licenseKey: string;
   sisterConcern?: string;
+  assignmentType?: "user" | "device" | "both";
   expiryDate: string;
   complianceStatus: string;
   cost: number;
   installations: number;
   maxInstallations: number;
   assignedUsers?: AssignedUser[];
+  assignedAssets?: AssignedAsset[];
 }
 
 export default function SoftwareLicenses() {
@@ -83,7 +97,8 @@ export default function SoftwareLicenses() {
       const data = snapshot.docs.map(doc => ({ 
         id: doc.id, 
         ...doc.data(),
-        assignedUsers: doc.data().assignedUsers || []
+        assignedUsers: Array.isArray(doc.data().assignedUsers) ? doc.data().assignedUsers : [],
+        assignedAssets: Array.isArray(doc.data().assignedAssets) ? doc.data().assignedAssets : [],
       } as any));
       setLicenses(data);
       setLoading(false);
@@ -138,7 +153,14 @@ export default function SoftwareLicenses() {
       l.name?.toLowerCase().includes(q) || 
       l.licenseKey?.toLowerCase().includes(q) ||
       licenseCompany.toLowerCase().includes(q) ||
-      l.assignedUsers?.some(u => u.name?.toLowerCase().includes(q) || u.department?.toLowerCase().includes(q));
+      l.assignedUsers?.some(u => u.name?.toLowerCase().includes(q) || u.department?.toLowerCase().includes(q)) ||
+      l.assignedAssets?.some(
+        a =>
+          a.name?.toLowerCase().includes(q) ||
+          a.serialNumber?.toLowerCase().includes(q) ||
+          a.assetTag?.toLowerCase().includes(q) ||
+          a.ipAddress?.toLowerCase().includes(q)
+      );
 
     const matchesCompany = 
       matchesSisterConcern(licenseCompany, activeSisterConcern, defaultCompany) || 
@@ -154,10 +176,10 @@ export default function SoftwareLicenses() {
         <div>
           <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-2">
             <FileText size={24} className="text-mainetti-800" />
-            <span>Software & SaaS Licenses</span>
+            <span>Software &amp; Device Licenses</span>
           </h2>
           <p className="text-xs text-gray-500 font-medium mt-1">
-            Track company-wise subscriptions, license keys, seat allocations, and employee assignments.
+            Track company-wise subscriptions, license keys, seat allocations, and user or hardware device assignments (Firewall, Server, PC).
           </p>
         </div>
 
@@ -248,7 +270,7 @@ export default function SoftwareLicenses() {
         <Search className="text-gray-400" size={20} />
         <input 
           type="text"
-          placeholder="Search by software name, license key, company, or assigned user..."
+          placeholder="Search by software/firewall license, key, company, assigned device, or user..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
@@ -317,7 +339,7 @@ export default function SoftwareLicenses() {
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern / Company</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Compliance</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Seat Usage</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Staff</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned To</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Annual Cost</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Expiry Date</th>
                   <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
@@ -325,24 +347,40 @@ export default function SoftwareLicenses() {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filteredLicenses.map((license) => {
-                  const assignedCount = license.assignedUsers && license.assignedUsers.length > 0 
-                    ? license.assignedUsers.length 
-                    : (license.installations || 0);
+                  const usersList = license.assignedUsers || [];
+                  const assetsList = license.assignedAssets || [];
+                  const totalLinked = usersList.length + assetsList.length;
+                  const assignedCount = totalLinked > 0 ? totalLinked : (license.installations || 0);
                   const maxCount = license.maxInstallations || 1;
                   const percentage = Math.round((assignedCount / maxCount) * 100);
                   const isOverLimit = assignedCount > maxCount;
                   const company = license.sisterConcern || defaultCompany;
+                  const isDeviceLicense =
+                    license.assignmentType === "device" ||
+                    (assetsList.length > 0 && usersList.length === 0);
 
                   return (
                     <tr key={license.id} className="hover:bg-gray-50/50 transition-colors group">
                       {/* Software Details */}
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 group-hover:bg-purple-100 transition-colors shrink-0 border border-purple-100">
-                            <FileText size={20} />
+                          <div className={cn(
+                            "w-10 h-10 rounded-2xl flex items-center justify-center transition-colors shrink-0 border",
+                            isDeviceLicense
+                              ? "bg-sky-50 text-sky-700 border-sky-100 group-hover:bg-sky-100"
+                              : "bg-purple-50 text-purple-600 border-purple-100 group-hover:bg-purple-100"
+                          )}>
+                            {isDeviceLicense ? <Server size={20} /> : <FileText size={20} />}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-gray-900 text-sm truncate">{license.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-bold text-gray-900 text-sm truncate">{license.name}</p>
+                              {isDeviceLicense && (
+                                <span className="px-1.5 py-0.2 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[9px] font-black uppercase tracking-wider shrink-0">
+                                  Device
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-widest truncate">{license.licenseKey}</p>
                           </div>
                         </div>
@@ -386,27 +424,46 @@ export default function SoftwareLicenses() {
                         </div>
                       </td>
 
-                      {/* Assigned Users Column */}
+                      {/* Assigned Devices / Users Column */}
                       <td className="px-6 py-4">
-                        {license.assignedUsers && license.assignedUsers.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAssign(license)}
-                            className="flex items-center gap-1.5 px-3 py-1 bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-800 border border-mainetti-200 rounded-xl text-xs font-bold transition-all cursor-pointer group/btn"
-                            title="Click to view and manage assigned users"
-                          >
-                            <Users size={13} className="shrink-0 text-mainetti-800" />
-                            <span>{license.assignedUsers.length} Users</span>
-                          </button>
+                        {totalLinked > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {assetsList.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenAssign(license)}
+                                className="flex items-center gap-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-xl text-xs font-bold transition-all cursor-pointer max-w-[190px]"
+                                title={assetsList.map((a) => `${a.name}${a.ipAddress ? ` (${a.ipAddress})` : ""}`).join(", ")}
+                              >
+                                <Server size={13} className="shrink-0 text-sky-700" />
+                                <span className="truncate">
+                                  {assetsList.length === 1
+                                    ? assetsList[0].name
+                                    : `${assetsList.length} Devices`}
+                                </span>
+                              </button>
+                            )}
+                            {usersList.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenAssign(license)}
+                                className="flex items-center gap-1.5 px-2.5 py-1 bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-800 border border-mainetti-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                title="Click to view and manage assigned users"
+                              >
+                                <Users size={13} className="shrink-0 text-mainetti-800" />
+                                <span>{usersList.length} {usersList.length === 1 ? "User" : "Users"}</span>
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleOpenAssign(license)}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer"
-                            title="Assign employees to this license"
+                            className="flex items-center gap-1 px-2.5 py-1 bg-gray-50 hover:bg-gray-100 text-gray-600 border border-gray-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
+                            title="Assign hardware device or employee to this license"
                           >
-                            <UserPlus size={12} />
-                            <span>+ Assign User</span>
+                            {isDeviceLicense ? <Server size={12} /> : <UserPlus size={12} />}
+                            <span>{isDeviceLicense ? "+ Assign Device" : "+ Assign User / Device"}</span>
                           </button>
                         )}
                       </td>
@@ -427,16 +484,16 @@ export default function SoftwareLicenses() {
                         </div>
                       </td>
 
-                      {/* Actions: Assign Users, Edit, Delete */}
+                      {/* Actions: Assign Device/User, Edit, Delete */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button 
                             type="button"
                             onClick={() => handleOpenAssign(license)}
                             className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                            title="Assign Users / Employees to License"
+                            title="Assign Hardware Device or Employee to License"
                           >
-                            <UserPlus size={16} />
+                            {isDeviceLicense ? <Server size={16} /> : <UserPlus size={16} />}
                           </button>
 
                           <button 
@@ -512,14 +569,14 @@ export default function SoftwareLicenses() {
         />
       </Modal>
 
-      {/* Modal 2: Assign Users To License */}
+      {/* Modal 2: Assign Devices / Users To License */}
       <Modal
         isOpen={isAssignModalOpen}
         onClose={() => {
           setIsAssignModalOpen(false);
           setSelectedLicenseForAssign(null);
         }}
-        title={selectedLicenseForAssign ? `Manage User Allocation - ${selectedLicenseForAssign.name}` : "Assign Users"}
+        title={selectedLicenseForAssign ? `Manage Allocation (Device / User) — ${selectedLicenseForAssign.name}` : "Assign License"}
       >
         {selectedLicenseForAssign && (
           <AssignLicenseForm
