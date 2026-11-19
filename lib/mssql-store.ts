@@ -328,6 +328,8 @@ function deserializeRow(modelKey: string, row: any): Record<string, any> {
     out.licenses = parseJsonSafe<string[]>(row.licensesJson, []);
     delete out.assetsJson;
     delete out.licensesJson;
+  } else if (modelKey === "assets") {
+    out.serialNumber = row.serialNumber ?? "";
   } else if (modelKey === "licenses") {
     out.assignedUsers = parseJsonSafe<any[]>(row.assignedUsers, []);
   } else if (modelKey === "settings") {
@@ -456,23 +458,13 @@ function serializePayload(
     pickDate("lastAuditedAt");
     pickDate("createdAt");
     pickDate("updatedAt");
-    if (typeof data.serialNumber === "string") data.serialNumber = data.serialNumber.trim();
-    if ("serialNumber" in data && !isValidAssetSerialNumber(data.serialNumber)) {
-      const validationErr: any = new Error(
-        "Serial Number (S/N) is compulsory for every asset. Blank or placeholder values like 'N/A' or '-' are not allowed."
-      );
-      validationErr.statusCode = 400;
-      throw validationErr;
+    if ("serialNumber" in data) {
+      const cleanedSn = String(data.serialNumber ?? "").trim();
+      data.serialNumber = isValidAssetSerialNumber(cleanedSn) ? cleanedSn : null;
     }
     if (isCreate) {
       if (!data.name) data.name = "Unnamed Asset";
-      if (!isValidAssetSerialNumber(data.serialNumber)) {
-        const validationErr: any = new Error(
-          "Serial Number (S/N) is compulsory for every asset. Blank or placeholder values like 'N/A' or '-' are not allowed."
-        );
-        validationErr.statusCode = 400;
-        throw validationErr;
-      }
+      if (!("serialNumber" in data)) data.serialNumber = null;
       if (!data.category) data.category = "Other";
     }
   } else if (modelKey === "licenses") {

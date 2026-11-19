@@ -648,15 +648,12 @@ export default function GoogleSheetsSyncPage() {
       let count = 0;
 
       if (importType === "assets") {
-        // Validate compulsory & unique Serial Number before writing any rows
-        const missingRowNums: number[] = [];
+        // Serial Number is optional; only prevent duplicate real non-blank Serial Numbers
         const seenInSheet = new Set<string>();
         const dupInSheet: string[] = [];
-        rows.forEach((row, idx) => {
+        rows.forEach((row) => {
           const rawSn = String(row[1] ?? "").trim();
-          if (!isValidAssetSerialNumber(rawSn)) {
-            missingRowNums.push(idx + 2);
-          } else {
+          if (isValidAssetSerialNumber(rawSn)) {
             const key = rawSn.toLowerCase();
             if (seenInSheet.has(key)) {
               dupInSheet.push(rawSn);
@@ -665,16 +662,9 @@ export default function GoogleSheetsSyncPage() {
             }
           }
         });
-        if (missingRowNums.length > 0) {
-          setErrorMessage(
-            `Serial Number (Column B) is compulsory for every asset. Missing or invalid S/N in sheet row(s): ${missingRowNums.slice(0, 10).join(", ")}${missingRowNums.length > 10 ? "..." : ""}.`
-          );
-          setImporting(false);
-          return;
-        }
         if (dupInSheet.length > 0) {
           setErrorMessage(
-            `Duplicate Serial Numbers found in sheet (${dupInSheet.slice(0, 5).join(", ")}). Every asset must have a unique Serial Number.`
+            `Duplicate Serial Numbers found in sheet (${dupInSheet.slice(0, 5).join(", ")}). Leave blank or ensure provided Serial Numbers are unique.`
           );
           setImporting(false);
           return;
@@ -688,10 +678,10 @@ export default function GoogleSheetsSyncPage() {
         );
         const existingConflicts = rows
           .map((row) => String(row[1] ?? "").trim())
-          .filter((sn) => existingSerials.has(sn.toLowerCase()));
+          .filter((sn) => isValidAssetSerialNumber(sn) && existingSerials.has(sn.toLowerCase()));
         if (existingConflicts.length > 0) {
           setErrorMessage(
-            `${existingConflicts.length} Serial Number(s) already exist in inventory (${existingConflicts.slice(0, 5).join(", ")}). Please use unique Serial Numbers.`
+            `${existingConflicts.length} Serial Number(s) already exist in inventory (${existingConflicts.slice(0, 5).join(", ")}). Leave blank or use unique Serial Numbers.`
           );
           setImporting(false);
           return;
@@ -699,7 +689,8 @@ export default function GoogleSheetsSyncPage() {
 
         for (const row of rows) {
           const name = row[0] || "Unnamed Hardware";
-          const serialNumber = String(row[1]).trim();
+          const rawSn = String(row[1] ?? "").trim();
+          const serialNumber = isValidAssetSerialNumber(rawSn) ? rawSn : "";
           const category = row[2] || "Laptop";
           const status = row[3] || "Purchased";
           const location = row[4] || "Mainetti Dhaka HQ";

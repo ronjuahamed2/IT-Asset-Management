@@ -159,7 +159,7 @@ model Employee {
 model Asset {
   id               String         @id @default(uuid())
   name             String
-  serialNumber     String         @unique
+  serialNumber     String?
   category         String
   status           String         @default("Purchased") // Purchased, Deployed, In Repair, Damaged / Store, Archived
   location         String?
@@ -200,6 +200,7 @@ model Asset {
   audits        AssetAudit[]
   emailAccounts EmailAccount[]
 
+  @@index([serialNumber])
   @@map("assets")
 }
 

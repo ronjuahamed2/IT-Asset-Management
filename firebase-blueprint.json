@@ -29,7 +29,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "serialNumber", "status", "location", "purchaseDate", "purchaseCost", "vendor", "category", "warrantyExpiry"]
+      "required": ["name", "status", "location", "purchaseDate", "purchaseCost", "vendor", "category", "warrantyExpiry"]
     },
     "SupportLog": {
       "title": "SupportLog",

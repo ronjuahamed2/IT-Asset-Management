@@ -96,7 +96,6 @@ function AssetListContent() {
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [categoryGroupTab, setCategoryGroupTab] = useState<"all" | "computers" | "network" | "peripherals">("all");
   const [statusFilter, setStatusFilter] = useState<string>("All");
-  const [showMissingSerialOnly, setShowMissingSerialOnly] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // Power UX states: Detail Drawer, Multi-select, Bulk Actions, Density & Pagination
@@ -296,10 +295,6 @@ function AssetListContent() {
     Archived: scopedAssets.filter(a => a.status === "Archived").length,
   };
 
-  const assetsMissingSerialCount = scopedAssets.filter(
-    (a) => !isValidAssetSerialNumber(a.serialNumber)
-  ).length;
-
   const filteredAssets = scopedAssets.filter(asset => {
     const queryStr = searchQuery.toLowerCase();
     const assetCompany = asset.sisterConcern || defaultCompany;
@@ -319,16 +314,14 @@ function AssetListContent() {
       asset.notes?.toLowerCase().includes(queryStr);
 
     const matchesStatus = statusFilter === "All" || asset.status === statusFilter;
-    const matchesMissingSerial =
-      !showMissingSerialOnly || !isValidAssetSerialNumber(asset.serialNumber);
 
-    return matchesSearch && matchesStatus && matchesMissingSerial;
+    return matchesSearch && matchesStatus;
   });
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, categoryGroupTab, activeSisterConcern, pageSize, showMissingSerialOnly]);
+  }, [searchQuery, statusFilter, categoryGroupTab, activeSisterConcern, pageSize]);
 
   const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filteredAssets.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -907,25 +900,6 @@ function AssetListContent() {
         </div>
       )}
 
-      {/* Missing Compulsory Serial Number Alert (only shown if legacy records lack a valid S/N) */}
-      {!loading && assetsMissingSerialCount > 0 && (
-        <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-rose-950/30 border border-red-200 dark:border-rose-900 text-red-900 dark:text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 font-bold">
-            <AlertTriangle size={17} className="text-red-600 dark:text-rose-400 shrink-0" />
-            <span>
-              <strong>{assetsMissingSerialCount}</strong> existing asset(s) are missing a valid compulsory Serial Number (S/N).
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowMissingSerialOnly((prev) => !prev)}
-            className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0 cursor-pointer self-start sm:self-auto"
-          >
-            {showMissingSerialOnly ? "Show All Assets" : `Filter Missing S/N (${assetsMissingSerialCount})`}
-          </button>
-        </div>
-      )}
-
       {/* Table Toolbar: Density Toggle + Page Size + Multi-Select Bulk Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-3 flex-wrap">
@@ -1069,17 +1043,7 @@ function AssetListContent() {
                           {isValidAssetSerialNumber(asset.serialNumber) ? (
                             <span>S/N: {asset.serialNumber} · {asset.category}</span>
                           ) : (
-                            <span
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedAsset(asset);
-                                setModalType("edit");
-                                setIsModalOpen(true);
-                              }}
-                              className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-sans font-bold text-[10px] hover:bg-red-200"
-                            >
-                              Missing S/N — Add Now
-                            </span>
+                            <span>{asset.category}</span>
                           )}
                         </div>
                       </button>
@@ -1170,7 +1134,7 @@ function AssetListContent() {
                       </button>
                     </th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Asset Details</th>
-                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest whitespace-nowrap">Serial Number *</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest whitespace-nowrap">Serial Number</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Sister Concern</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Category</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Status</th>
@@ -1265,19 +1229,7 @@ function AssetListContent() {
                               {asset.serialNumber}
                             </span>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedAsset(asset);
-                                setModalType("edit");
-                                setIsModalOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-bold cursor-pointer transition-colors"
-                              title="Serial Number is compulsory — click to add"
-                            >
-                              <AlertTriangle size={12} />
-                              <span>Missing S/N — Add</span>
-                            </button>
+                            <span className="text-xs font-medium text-gray-400 dark:text-slate-500">—</span>
                           )}
                         </td>
                         <td className={`px-4 ${cellPad}`}>

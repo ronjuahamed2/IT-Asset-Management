@@ -433,7 +433,15 @@ END:VCARD`
               <div class="body-content">
                 <div class="info-col">
                   <div class="asset-name">${asset.name}</div>
-                  <div class="sn-box">${asset.assetTag ? `${asset.assetTag} • ` : ""}S/N: ${asset.serialNumber}</div>
+                  <div class="sn-box">${
+                    asset.assetTag && asset.serialNumber
+                      ? `${asset.assetTag} • S/N: ${asset.serialNumber}`
+                      : asset.serialNumber
+                      ? `S/N: ${asset.serialNumber}`
+                      : asset.assetTag
+                      ? `TAG: ${asset.assetTag}`
+                      : `ID: ${asset.id.slice(0, 8).toUpperCase()}`
+                  }</div>
                   <div class="it-highlight">IT In-Charge: ${itOfficerName}</div>
                   ${!isCompact ? `<div class="meta-line">IT Email: <strong>${itOfficerEmail}</strong></div>` : ""}
                   <div class="meta-line">User: <strong>${assignedUser}</strong></div>
@@ -667,13 +675,22 @@ END:VCARD`
                   </h4>
 
                   {/* Serial Number & Corporate Asset Tag Box */}
-                  <div className="inline-flex flex-wrap items-center gap-1.5 bg-gray-50 border border-gray-300 rounded px-2 py-0.5">
-                    {asset.assetTag && (
-                      <span className="text-xs font-black font-mono text-mainetti-800">{asset.assetTag} ·</span>
-                    )}
-                    <span className="text-[10px] font-bold text-gray-500 uppercase">S/N:</span>
-                    <span className="text-xs font-black font-mono text-black">{asset.serialNumber}</span>
-                  </div>
+                  {(asset.assetTag || asset.serialNumber) && (
+                    <div className="inline-flex flex-wrap items-center gap-1.5 bg-gray-50 border border-gray-300 rounded px-2 py-0.5">
+                      {asset.assetTag && (
+                        <span className="text-xs font-black font-mono text-mainetti-800">
+                          {asset.assetTag}
+                          {asset.serialNumber ? " ·" : ""}
+                        </span>
+                      )}
+                      {asset.serialNumber && (
+                        <>
+                          <span className="text-[10px] font-bold text-gray-500 uppercase">S/N:</span>
+                          <span className="text-xs font-black font-mono text-black">{asset.serialNumber}</span>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Prominent IT Personnel Info */}
                   <div className="p-1.5 bg-mainetti-50/70 border border-mainetti-100 rounded text-[11px] space-y-0.5">
