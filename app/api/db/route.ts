@@ -83,6 +83,15 @@ export async function POST(req: NextRequest) {
     }
   } catch (err: any) {
     console.error("MS SQL API Error:", err);
+    if (err?.code === "P2002") {
+      return NextResponse.json(
+        {
+          error:
+            "Duplicate record detected (e.g., identical Serial Number or Email already exists in the database). Enable 'Update existing' or ensure each record has a unique identifier.",
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: err?.message || "MS SQL database operation failed." },
       { status: 500 }

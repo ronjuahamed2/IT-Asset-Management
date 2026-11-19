@@ -437,6 +437,7 @@ function serializePayload(
     pickDate("lastHandoverSignedAt");
     pickDate("createdAt");
     pickDate("updatedAt");
+    if (typeof data.email === "string") data.email = data.email.trim();
     if (isCreate) {
       if (!data.name) data.name = "Employee";
       if (!data.email) data.email = `emp-${crypto.randomUUID().slice(0, 8)}@mainetti.local`;
@@ -454,6 +455,7 @@ function serializePayload(
     pickDate("lastAuditedAt");
     pickDate("createdAt");
     pickDate("updatedAt");
+    if (typeof data.serialNumber === "string") data.serialNumber = data.serialNumber.trim();
     if (isCreate) {
       if (!data.name) data.name = "Unnamed Asset";
       if (!data.serialNumber) data.serialNumber = `SN-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;

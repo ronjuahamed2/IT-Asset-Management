@@ -59,6 +59,47 @@ export default function BulkImportModal({
   const defaultCompany =
     settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
 
+  const isBlankOrPlaceholderSerial = (val: unknown): boolean => {
+    const clean = String(val ?? "").trim().toLowerCase();
+    if (!clean) return true;
+    return [
+      "-",
+      "--",
+      "---",
+      "n/a",
+      "na",
+      "n.a",
+      "n.a.",
+      "none",
+      "nil",
+      "null",
+      "tbd",
+      "unknown",
+      "auto",
+      "blank",
+    ].includes(clean);
+  };
+
+  const formatImportedDate = (raw: unknown, fallback = ""): string => {
+    if (raw === null || raw === undefined || raw === "") return fallback;
+    if (typeof raw === "number" && Number.isFinite(raw) && raw > 20000 && raw < 80000) {
+      const parsed = XLSX.SSF.parse_date_code(raw);
+      if (parsed && parsed.y && parsed.m && parsed.d) {
+        return `${String(parsed.y).padStart(4, "0")}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
+      }
+    }
+    const str = String(raw).trim();
+    if (!str) return fallback;
+    const d = new Date(str);
+    if (!isNaN(d.getTime()) && /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      return str.slice(0, 10);
+    }
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().split("T")[0];
+    }
+    return fallback;
+  };
+
   if (!isOpen) return null;
 
   // Expected fields for mapping
@@ -371,6 +412,13 @@ export default function BulkImportModal({
       ? parsedData.filter((row) => isScientificPhoneNotation(getMappedPhonePreview(row))).length
       : 0;
 
+  const missingSerialCount =
+    importType === "assets"
+      ? parsedData.filter((row) =>
+          isBlankOrPlaceholderSerial(columnMap["serialNumber"] ? row[columnMap["serialNumber"]] : "")
+        ).length
+      : 0;
+
   // Perform Firestore / MSSQL Batch insertion & duplicate-safe update
   const handleExecuteImport = async () => {
     if (!user) return;
@@ -380,88 +428,263 @@ export default function BulkImportModal({
     try {
       const collectionName = importType === "assets" ? "assets" : "employees";
       const targetCompany = activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany;
+      const runTag = Date.now().toString(36).toUpperCase();
 
-      // For employee upsert, load existing records so we update by Email or Employee ID instead of creating duplicates
+      // Load existing records to prevent MS SQL UNIQUE constraint errors (assets.serialNumber & employees.email)
+      const existingAssetsBySerial = new Map<string, string>();
+      const allUsedSerials = new Set<string>();
+      const existingEmployeesByName = new Map<
+        string,
+        { id: string; name: string; email?: string; department?: string }
+      >();
+
       const existingByEmail = new Map<string, string>();
       const existingByEmpId = new Map<string, string>();
+      const allUsedEmails = new Set<string>();
 
-      if (importType === "employees" && updateExisting) {
+      if (importType === "assets") {
+        const assetSnap = await getDocs(collection(db, "assets"));
+        assetSnap.docs.forEach((d) => {
+          const data = d.data();
+          const sn = String(data.serialNumber || "").trim().toLowerCase();
+          if (sn) {
+            existingAssetsBySerial.set(sn, d.id);
+            allUsedSerials.add(sn);
+          }
+        });
+
+        if (columnMap["assignedEmployee"]) {
+          const empSnap = await getDocs(collection(db, "employees"));
+          empSnap.docs.forEach((d) => {
+            const data = d.data();
+            const empName = String(data.name || "").trim();
+            const empEmail = String(data.email || "").trim().toLowerCase();
+            if (empName) {
+              existingEmployeesByName.set(empName.toLowerCase(), {
+                id: d.id,
+                name: empName,
+                email: data.email || "",
+                department: data.department || "",
+              });
+            }
+            if (empEmail) {
+              existingEmployeesByName.set(empEmail, {
+                id: d.id,
+                name: empName || empEmail,
+                email: data.email || "",
+                department: data.department || "",
+              });
+            }
+          });
+        }
+      } else {
         const snap = await getDocs(collection(db, "employees"));
         snap.docs.forEach((d) => {
           const data = d.data();
           const email = String(data.email || "").trim().toLowerCase();
           const empId = String(data.employeeId || "").trim().toLowerCase();
-          if (email) existingByEmail.set(email, d.id);
+          if (email) {
+            existingByEmail.set(email, d.id);
+            allUsedEmails.add(email);
+          }
           if (empId) existingByEmpId.set(empId, d.id);
         });
       }
+
+      const generateUniqueSerial = (rowNumber: number): string => {
+        let candidate = "";
+        let attempt = 0;
+        do {
+          const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+          candidate = `GEN-${runTag}-${String(rowNumber).padStart(3, "0")}-${rand}${attempt ? attempt : ""}`;
+          attempt++;
+        } while (allUsedSerials.has(candidate.toLowerCase()));
+        allUsedSerials.add(candidate.toLowerCase());
+        return candidate;
+      };
+
+      const generateUniqueEmail = (rowNumber: number): string => {
+        let candidate = "";
+        let attempt = 0;
+        do {
+          const rand = Math.random().toString(36).slice(2, 6).toLowerCase();
+          candidate = `staff-${runTag.toLowerCase()}-${rowNumber}-${rand}${attempt ? attempt : ""}@mainetti.local`;
+          attempt++;
+        } while (allUsedEmails.has(candidate.toLowerCase()));
+        allUsedEmails.add(candidate.toLowerCase());
+        return candidate;
+      };
 
       const chunkSize = 400;
       let totalCreated = 0;
       let totalUpdated = 0;
       const totalFailed = 0;
+      const updatedAssetIdsInRun = new Set<string>();
+      const updatedEmpIdsInRun = new Set<string>();
 
       for (let i = 0; i < parsedData.length; i += chunkSize) {
         const batch = writeBatch(db);
         const chunk = parsedData.slice(i, i + chunkSize);
 
-        chunk.forEach((row) => {
+        chunk.forEach((row, idx) => {
+          const rowNum = i + idx + 1;
+
           if (importType === "assets") {
-            const docRef = doc(collection(db, collectionName));
-            const assetName = row[columnMap["name"] || ""] || "Unnamed Asset";
-            const serialNumber =
-              row[columnMap["serialNumber"] || ""] ||
-              `GEN-${Date.now().toString(36).toUpperCase()}`;
-            const category = row[columnMap["category"] || ""] || "Laptop";
-            const cost = Number(row[columnMap["purchaseCost"] || ""]) || 0;
+            const rawAssetName = String(row[columnMap["name"] || ""] ?? "").trim();
+            const assetName = rawAssetName || `Unnamed Asset #${rowNum}`;
+            const rawSerial = String(
+              columnMap["serialNumber"] ? row[columnMap["serialNumber"]] ?? "" : ""
+            ).trim();
+            const hasRealSerial = !isBlankOrPlaceholderSerial(rawSerial);
+            const serialKey = rawSerial.toLowerCase();
+
+            const rawCategory = String(row[columnMap["category"] || ""] ?? "").trim();
+            const rawCost = row[columnMap["purchaseCost"] || ""];
+            const cost =
+              Number(String(rawCost ?? "").replace(/[^0-9.-]/g, "")) || 0;
+            const rawCompany = String(row[columnMap["sisterConcern"] || ""] ?? "").trim();
             const sisterConcern = resolveCanonicalSisterConcern(
-              row[columnMap["sisterConcern"] || ""],
+              rawCompany,
               settings.sisterConcerns,
               targetCompany
             );
-            const location = row[columnMap["location"] || ""] || "Dhaka Head Office";
-            const status = row[columnMap["status"] || ""] || "Purchased";
+            const rawLocation = String(row[columnMap["location"] || ""] ?? "").trim();
+            const rawStatus = String(row[columnMap["status"] || ""] ?? "").trim();
+            const rawVendor = String(row[columnMap["vendor"] || ""] ?? "").trim();
+            const rawHostName = String(row[columnMap["hostName"] || ""] ?? "").trim();
+            const rawIpAddress = String(row[columnMap["ipAddress"] || ""] ?? "").trim();
+            const rawMacAddress =
+              String(row[columnMap["macAddress"] || ""] ?? "")
+                .replace(/[^0-9a-fA-F]/g, "")
+                .toUpperCase()
+                .slice(0, 12)
+                .match(/.{1,2}/g)
+                ?.join(":") || "";
+            const rawRackPort = String(row[columnMap["rackPort"] || ""] ?? "").trim();
+            const rawNotes = String(row[columnMap["notes"] || ""] ?? "").trim();
+            const purchaseDate = formatImportedDate(
+              row[columnMap["purchaseDate"] || ""],
+              new Date().toISOString().split("T")[0]
+            );
+            const warrantyExpiry = formatImportedDate(
+              row[columnMap["warrantyExpiry"] || ""],
+              ""
+            );
 
-            batch.set(docRef, {
-              name: String(assetName).trim(),
-              serialNumber: String(serialNumber).trim(),
-              category: String(category).trim(),
-              sisterConcern,
-              location: String(location).trim(),
-              status: String(status).trim(),
-              purchaseCost: cost,
-              purchaseDate:
-                row[columnMap["purchaseDate"] || ""] || new Date().toISOString().split("T")[0],
-              warrantyExpiry: row[columnMap["warrantyExpiry"] || ""] || "",
-              vendor: row[columnMap["vendor"] || ""] || "Local Supplier",
-              hostName: String(row[columnMap["hostName"] || ""] || "").trim(),
-              ipAddress: String(row[columnMap["ipAddress"] || ""] || "").trim(),
-              macAddress:
-                String(row[columnMap["macAddress"] || ""] || "")
-                  .replace(/[^0-9a-fA-F]/g, "")
-                  .toUpperCase()
-                  .slice(0, 12)
-                  .match(/.{1,2}/g)
-                  ?.join(":") || "",
-              rackPort: String(row[columnMap["rackPort"] || ""] || "").trim(),
-              notes: String(row[columnMap["notes"] || ""] || "").trim(),
-              employeeId: null,
-              employee: null,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              importedBy: user.email || "Admin",
-            });
-            totalCreated++;
+            const rawAssignedEmp = String(
+              columnMap["assignedEmployee"] ? row[columnMap["assignedEmployee"]] ?? "" : ""
+            ).trim();
+            const matchedEmployee = rawAssignedEmp
+              ? existingEmployeesByName.get(rawAssignedEmp.toLowerCase())
+              : undefined;
+
+            const existingAssetId =
+              hasRealSerial && updateExisting
+                ? existingAssetsBySerial.get(serialKey)
+                : undefined;
+
+            if (existingAssetId && !updatedAssetIdsInRun.has(existingAssetId)) {
+              updatedAssetIdsInRun.add(existingAssetId);
+              const updatePayload: Record<string, any> = {
+                updatedAt: serverTimestamp(),
+                importedBy: user.email || "Admin",
+              };
+              if (rawAssetName) updatePayload.name = rawAssetName;
+              if (rawCategory) updatePayload.category = rawCategory;
+              if (rawCompany) updatePayload.sisterConcern = sisterConcern;
+              if (rawLocation) updatePayload.location = rawLocation;
+              if (rawStatus) updatePayload.status = rawStatus;
+              if (rawCost !== undefined && rawCost !== "") updatePayload.purchaseCost = cost;
+              if (row[columnMap["purchaseDate"] || ""]) updatePayload.purchaseDate = purchaseDate;
+              if (warrantyExpiry) updatePayload.warrantyExpiry = warrantyExpiry;
+              if (rawVendor) updatePayload.vendor = rawVendor;
+              if (rawHostName) updatePayload.hostName = rawHostName;
+              if (rawIpAddress) updatePayload.ipAddress = rawIpAddress;
+              if (rawMacAddress) updatePayload.macAddress = rawMacAddress;
+              if (rawRackPort) updatePayload.rackPort = rawRackPort;
+              if (rawNotes) updatePayload.notes = rawNotes;
+              if (matchedEmployee) {
+                updatePayload.employeeId = matchedEmployee.id;
+                updatePayload.employee = {
+                  name: matchedEmployee.name,
+                  email: matchedEmployee.email,
+                  department: matchedEmployee.department,
+                };
+                updatePayload.assignedEmployeeName = matchedEmployee.name;
+                if (!rawStatus) updatePayload.status = "Deployed";
+              } else if (rawAssignedEmp) {
+                updatePayload.assignedEmployeeName = rawAssignedEmp;
+              }
+
+              batch.update(doc(db, collectionName, existingAssetId), updatePayload);
+              totalUpdated++;
+            } else {
+              let finalSerial = "";
+              let extraNote = "";
+              if (!hasRealSerial) {
+                finalSerial = generateUniqueSerial(rowNum);
+              } else if (allUsedSerials.has(serialKey)) {
+                // Duplicate serial in same file or already in DB (when updateExisting is unchecked)
+                let suffix = 2;
+                while (allUsedSerials.has(`${rawSerial}-${suffix}`.toLowerCase())) {
+                  suffix++;
+                }
+                finalSerial = `${rawSerial}-${suffix}`;
+                allUsedSerials.add(finalSerial.toLowerCase());
+                extraNote = `Original S/N "${rawSerial}" was duplicated; auto-suffixed to "${finalSerial}".`;
+              } else {
+                finalSerial = rawSerial;
+                allUsedSerials.add(serialKey);
+              }
+
+              const docRef = doc(collection(db, collectionName));
+              const resolvedStatus =
+                rawStatus || (matchedEmployee ? "Deployed" : "Purchased");
+              const combinedNotes = [rawNotes, extraNote].filter(Boolean).join(" | ");
+
+              batch.set(docRef, {
+                name: assetName,
+                serialNumber: finalSerial,
+                category: rawCategory || "Laptop",
+                sisterConcern,
+                location: rawLocation || "Dhaka Head Office",
+                status: resolvedStatus,
+                purchaseCost: cost,
+                purchaseDate,
+                warrantyExpiry,
+                vendor: rawVendor || "Local Supplier",
+                hostName: rawHostName,
+                ipAddress: rawIpAddress,
+                macAddress: rawMacAddress,
+                rackPort: rawRackPort,
+                notes: combinedNotes,
+                employeeId: matchedEmployee ? matchedEmployee.id : null,
+                employee: matchedEmployee
+                  ? {
+                      name: matchedEmployee.name,
+                      email: matchedEmployee.email,
+                      department: matchedEmployee.department,
+                    }
+                  : null,
+                ...(rawAssignedEmp && !matchedEmployee
+                  ? { assignedEmployeeName: rawAssignedEmp }
+                  : {}),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                importedBy: user.email || "Admin",
+              });
+              totalCreated++;
+            }
           } else {
-            const rawName = String(row[columnMap["name"] || ""] || "").trim();
-            const rawEmail = String(row[columnMap["email"] || ""] || "").trim().toLowerCase();
-            const rawEmpId = String(row[columnMap["employeeId"] || ""] || "").trim();
+            const rawName = String(row[columnMap["name"] || ""] ?? "").trim();
+            const rawEmail = String(row[columnMap["email"] || ""] ?? "").trim().toLowerCase();
+            const rawEmpId = String(row[columnMap["employeeId"] || ""] ?? "").trim();
             const formattedPhone = getMappedPhonePreview(row);
-            const rawDepartment = String(row[columnMap["department"] || ""] || "").trim();
-            const rawDesignation = String(row[columnMap["designation"] || ""] || "").trim();
-            const rawCompany = String(row[columnMap["sisterConcern"] || ""] || "").trim();
-            const rawLocation = String(row[columnMap["location"] || ""] || "").trim();
-            const rawStatus = String(row[columnMap["status"] || ""] || "").trim();
+            const rawDepartment = String(row[columnMap["department"] || ""] ?? "").trim();
+            const rawDesignation = String(row[columnMap["designation"] || ""] ?? "").trim();
+            const rawCompany = String(row[columnMap["sisterConcern"] || ""] ?? "").trim();
+            const rawLocation = String(row[columnMap["location"] || ""] ?? "").trim();
+            const rawStatus = String(row[columnMap["status"] || ""] ?? "").trim();
 
             const matchedId =
               updateExisting
@@ -475,7 +698,9 @@ export default function BulkImportModal({
                 importedBy: user.email || "Admin",
               };
               if (rawName) updatePayload.name = rawName;
-              if (rawEmail) updatePayload.email = rawEmail;
+              if (rawEmail && (!allUsedEmails.has(rawEmail) || existingByEmail.get(rawEmail) === matchedId)) {
+                updatePayload.email = rawEmail;
+              }
               if (rawEmpId) updatePayload.employeeId = rawEmpId;
               if (formattedPhone && !isScientificPhoneNotation(formattedPhone)) {
                 updatePayload.phone = formattedPhone;
@@ -493,11 +718,31 @@ export default function BulkImportModal({
               if (rawStatus) updatePayload.status = rawStatus;
 
               batch.update(doc(db, "employees", matchedId), updatePayload);
-              totalUpdated++;
+              if (!updatedEmpIdsInRun.has(matchedId)) {
+                updatedEmpIdsInRun.add(matchedId);
+                totalUpdated++;
+              }
             } else {
               const docRef = doc(collection(db, "employees"));
-              const finalEmail = rawEmail || `${Date.now()}@mainetti.com`;
-              const finalEmpId = rawEmpId || `EMP-${Date.now().toString(36).toUpperCase()}`;
+              let finalEmail = "";
+              if (!rawEmail) {
+                finalEmail = generateUniqueEmail(rowNum);
+              } else if (allUsedEmails.has(rawEmail)) {
+                const [localPart, domainPart] = rawEmail.includes("@")
+                  ? rawEmail.split("@")
+                  : [rawEmail, "mainetti.local"];
+                let suffix = 2;
+                while (allUsedEmails.has(`${localPart}+${suffix}@${domainPart}`.toLowerCase())) {
+                  suffix++;
+                }
+                finalEmail = `${localPart}+${suffix}@${domainPart}`;
+                allUsedEmails.add(finalEmail.toLowerCase());
+              } else {
+                finalEmail = rawEmail;
+                allUsedEmails.add(rawEmail);
+              }
+              const finalEmpId =
+                rawEmpId || `EMP-${runTag}-${String(rowNum).padStart(3, "0")}`;
               const sisterConcern = resolveCanonicalSisterConcern(
                 rawCompany,
                 settings.sisterConcerns,
@@ -505,7 +750,7 @@ export default function BulkImportModal({
               );
 
               batch.set(docRef, {
-                name: rawName || "Unnamed Staff",
+                name: rawName || `Unnamed Staff #${rowNum}`,
                 email: finalEmail,
                 employeeId: finalEmpId,
                 department: rawDepartment || "Operations",
@@ -519,6 +764,7 @@ export default function BulkImportModal({
                 updatedAt: serverTimestamp(),
                 importedBy: user.email || "Admin",
               });
+              existingByEmail.set(finalEmail.toLowerCase(), docRef.id);
               totalCreated++;
             }
           }
@@ -773,19 +1019,19 @@ export default function BulkImportModal({
               ))}
             </div>
 
-            {importType === "employees" && (
-              <label className="flex items-center gap-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs font-bold text-emerald-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={updateExisting}
-                  onChange={(e) => setUpdateExisting(e.target.checked)}
-                  className="rounded border-emerald-400 text-mainetti-800 focus:ring-mainetti-800"
-                />
-                <span>
-                  Update existing employees (match by Email or Employee ID) instead of creating duplicates
-                </span>
-              </label>
-            )}
+            <label className="flex items-center gap-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs font-bold text-emerald-950 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={updateExisting}
+                onChange={(e) => setUpdateExisting(e.target.checked)}
+                className="rounded border-emerald-400 text-mainetti-800 focus:ring-mainetti-800"
+              />
+              <span>
+                {importType === "assets"
+                  ? "Update existing assets (match by Serial Number) instead of creating duplicate S/N errors"
+                  : "Update existing employees (match by Email or Employee ID) instead of creating duplicates"}
+              </span>
+            </label>
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
               <button
@@ -815,7 +1061,7 @@ export default function BulkImportModal({
               <div>
                 <h4 className="text-sm font-black text-gray-900">Review Data Before Importing</h4>
                 <p className="text-xs text-gray-500">
-                  Ready to {importType === "employees" && updateExisting ? "import / update" : "add"}{" "}
+                  Ready to {updateExisting ? "import / update" : "add"}{" "}
                   {parsedData.length} records in {importType === "assets" ? "Assets Inventory" : "Employees"}.
                 </p>
               </div>
@@ -823,6 +1069,15 @@ export default function BulkImportModal({
                 {parsedData.length} Items
               </span>
             </div>
+
+            {importType === "assets" && missingSerialCount > 0 && (
+              <div className="p-3 bg-sky-50 border border-sky-200 rounded-2xl flex items-start gap-2.5 text-xs text-sky-950">
+                <Info size={16} className="text-sky-700 shrink-0 mt-0.5" />
+                <p className="font-medium">
+                  <strong>{missingSerialCount} row(s)</strong> have a blank or placeholder Serial Number. A unique Serial Number (<code className="font-mono font-bold">GEN-...</code>) will be auto-generated for each row so MS SQL never hits a duplicate constraint.
+                </p>
+              </div>
+            )}
 
             {scientificRowsCount > 0 && (
               <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl flex items-start gap-2.5 text-xs text-amber-950">
@@ -868,9 +1123,19 @@ export default function BulkImportModal({
                           {row[columnMap["name"] || ""] || "—"}
                         </td>
                         <td className="p-2.5 font-mono text-gray-700">
-                          {importType === "assets"
-                            ? row[columnMap["serialNumber"] || ""] || "Auto"
-                            : row[columnMap["email"] || ""] || "—"}
+                          {importType === "assets" ? (
+                            isBlankOrPlaceholderSerial(
+                              columnMap["serialNumber"] ? row[columnMap["serialNumber"]] : ""
+                            ) ? (
+                              <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-bold text-[10px]">
+                                Auto-Generate
+                              </span>
+                            ) : (
+                              String(row[columnMap["serialNumber"] || ""]).trim()
+                            )
+                          ) : (
+                            String(row[columnMap["email"] || ""] ?? "").trim() || "Auto-Generate"
+                          )}
                         </td>
                         {importType === "employees" && (
                           <td className="p-2.5 font-mono">
@@ -961,7 +1226,8 @@ export default function BulkImportModal({
                   </>
                 ) : (
                   <>
-                    Successfully imported <strong>{importResults?.created || 0}</strong> assets into the system.
+                    Created <strong>{importResults?.created || 0}</strong> new and Updated{" "}
+                    <strong>{importResults?.updated || 0}</strong> existing asset(s) in inventory.
                   </>
                 )}
               </p>
