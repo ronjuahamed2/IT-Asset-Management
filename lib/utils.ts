@@ -55,4 +55,29 @@ export function resolveCanonicalSisterConcern(
   return match ? match.name : trimmed;
 }
 
+const PLACEHOLDER_SERIALS = new Set([
+  "-",
+  "--",
+  "---",
+  "n/a",
+  "na",
+  "n.a",
+  "n.a.",
+  "none",
+  "nil",
+  "null",
+  "tbd",
+  "unknown",
+  "auto",
+  "blank",
+  "missing",
+]);
+
+export function isValidAssetSerialNumber(value: unknown): boolean {
+  const clean = String(value ?? "").trim();
+  if (!clean) return false;
+  return !PLACEHOLDER_SERIALS.has(clean.toLowerCase());
+}
+
+
 

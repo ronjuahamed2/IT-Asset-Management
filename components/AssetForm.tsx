@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings, DEFAULT_CATEGORIES } from "@/context/SettingsContext";
+import { isValidAssetSerialNumber } from "@/lib/utils";
 
 export interface SavedAssetSummary {
   name: string;
@@ -167,8 +168,13 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
 
     const trimmedName = ((data.name as string) || "").trim();
     const trimmedSerial = ((data.serialNumber as string) || "").trim();
-    if (!trimmedName || !trimmedSerial) {
-      setError("Asset Name and Serial Number (S/N) are required.");
+    if (!trimmedName) {
+      setError("Asset Name is required.");
+      setLoading(false);
+      return;
+    }
+    if (!isValidAssetSerialNumber(trimmedSerial)) {
+      setError("Serial Number (S/N) is compulsory. Blank or placeholder values like 'N/A' or '-' are not allowed.");
       setLoading(false);
       return;
     }
@@ -181,6 +187,19 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
     }
 
     try {
+      // Verify Serial Number uniqueness across both Firestore and MS SQL
+      const existingAssetsSnap = await getDocs(collection(db, "assets"));
+      const duplicateAsset = existingAssetsSnap.docs.find((d) => {
+        if (assetId && d.id === assetId) return false;
+        const existingSn = String((d.data() as any)?.serialNumber || "").trim().toLowerCase();
+        return existingSn !== "" && existingSn === trimmedSerial.toLowerCase();
+      });
+      if (duplicateAsset) {
+        const dupName = (duplicateAsset.data() as any)?.name || "another asset";
+        setError(`Serial Number "${trimmedSerial}" is already assigned to "${dupName}". Every asset must have a unique Serial Number.`);
+        setLoading(false);
+        return;
+      }
       const assetData = {
         name: trimmedName,
         serialNumber: trimmedSerial,
@@ -330,14 +349,17 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Serial Number (S/N) *</label>
+          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
+            <span>Serial Number (S/N) *</span>
+            <span className="text-[10px] font-bold text-red-600 normal-case">Compulsory &amp; Unique</span>
+          </label>
           <div className="relative">
             <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
             <input
               required
               name="serialNumber"
               defaultValue={initialData?.serialNumber}
-              placeholder="e.g. 5CD2418KLP"
+              placeholder="e.g. 5CD2418KLP (Required)"
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
             />
           </div>

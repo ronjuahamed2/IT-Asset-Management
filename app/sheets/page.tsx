@@ -43,6 +43,7 @@ import {
   GoogleDriveSpreadsheet,
   extractSpreadsheetId 
 } from "@/lib/google-sheets";
+import { isValidAssetSerialNumber } from "@/lib/utils";
 
 export default function GoogleSheetsSyncPage() {
   const { user, accessToken, hasSheetsAccess, signIn } = useAuth();
@@ -647,11 +648,60 @@ export default function GoogleSheetsSyncPage() {
       let count = 0;
 
       if (importType === "assets") {
+        // Validate compulsory & unique Serial Number before writing any rows
+        const missingRowNums: number[] = [];
+        const seenInSheet = new Set<string>();
+        const dupInSheet: string[] = [];
+        rows.forEach((row, idx) => {
+          const rawSn = String(row[1] ?? "").trim();
+          if (!isValidAssetSerialNumber(rawSn)) {
+            missingRowNums.push(idx + 2);
+          } else {
+            const key = rawSn.toLowerCase();
+            if (seenInSheet.has(key)) {
+              dupInSheet.push(rawSn);
+            } else {
+              seenInSheet.add(key);
+            }
+          }
+        });
+        if (missingRowNums.length > 0) {
+          setErrorMessage(
+            `Serial Number (Column B) is compulsory for every asset. Missing or invalid S/N in sheet row(s): ${missingRowNums.slice(0, 10).join(", ")}${missingRowNums.length > 10 ? "..." : ""}.`
+          );
+          setImporting(false);
+          return;
+        }
+        if (dupInSheet.length > 0) {
+          setErrorMessage(
+            `Duplicate Serial Numbers found in sheet (${dupInSheet.slice(0, 5).join(", ")}). Every asset must have a unique Serial Number.`
+          );
+          setImporting(false);
+          return;
+        }
+
+        const existingAssetsSnap = await getDocs(collection(db, "assets"));
+        const existingSerials = new Set(
+          existingAssetsSnap.docs
+            .map((d) => String((d.data() as any)?.serialNumber || "").trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const existingConflicts = rows
+          .map((row) => String(row[1] ?? "").trim())
+          .filter((sn) => existingSerials.has(sn.toLowerCase()));
+        if (existingConflicts.length > 0) {
+          setErrorMessage(
+            `${existingConflicts.length} Serial Number(s) already exist in inventory (${existingConflicts.slice(0, 5).join(", ")}). Please use unique Serial Numbers.`
+          );
+          setImporting(false);
+          return;
+        }
+
         for (const row of rows) {
           const name = row[0] || "Unnamed Hardware";
-          const serialNumber = row[1] || `SN-${Math.floor(100000 + Math.random() * 900000)}`;
+          const serialNumber = String(row[1]).trim();
           const category = row[2] || "Laptop";
-          const status = row[3] || "In Use";
+          const status = row[3] || "Purchased";
           const location = row[4] || "Mainetti Dhaka HQ";
           const cost = parseFloat(row[5] || "0") || 0;
           const vendor = row[6] || "Google Sheets Import";
@@ -673,7 +723,7 @@ export default function GoogleSheetsSyncPage() {
           });
           count++;
         }
-        setSuccessMessage(`Successfully imported ${count} assets from Google Sheets into Firebase!`);
+        setSuccessMessage(`Successfully imported ${count} assets from Google Sheets!`);
       } else if (importType === "employees") {
         for (const row of rows) {
           const empId = row[0] || `EMP-${Math.floor(1000 + Math.random() * 9000)}`;

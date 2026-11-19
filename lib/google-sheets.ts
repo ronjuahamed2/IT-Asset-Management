@@ -262,17 +262,27 @@ function pushSheetToPortal() {
 
   const rows = data.slice(1);
   const items = [];
+  const missingRows = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
+    const sn = String(r[2] || '').trim();
+    if (!sn || ['-', 'n/a', 'na', 'none', 'null'].indexOf(sn.toLowerCase()) !== -1) {
+      missingRows.push(i + 2);
+      continue;
+    }
     items.push({
       name: r[1] || r[0] || 'Asset Item',
-      serialNumber: r[2] || 'SN-' + Math.floor(Math.random() * 899999 + 100000),
+      serialNumber: sn,
       category: r[3] || 'Hardware',
       status: r[4] || 'Purchased',
       location: r[5] || 'HQ',
       vendor: r[6] || 'General',
       purchaseCost: Number(r[7] || 0),
     });
+  }
+  if (missingRows.length > 0) {
+    SpreadsheetApp.getUi().alert('Missing Serial Number', 'Serial Number (Column C) is compulsory. Missing in row(s): ' + missingRows.join(', '), SpreadsheetApp.getUi().ButtonSet.OK);
+    return;
   }
 
   try {

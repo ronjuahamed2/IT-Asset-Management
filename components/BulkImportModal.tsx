@@ -20,7 +20,7 @@ import { collection, writeBatch, doc, getDocs, serverTimestamp } from "@/lib/dat
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
-import { cn, resolveCanonicalSisterConcern } from "@/lib/utils";
+import { cn, resolveCanonicalSisterConcern, isValidAssetSerialNumber } from "@/lib/utils";
 import { formatImportedPhone, isScientificPhoneNotation } from "@/lib/vcard";
 
 interface BulkImportModalProps {
@@ -58,27 +58,6 @@ export default function BulkImportModal({
 
   const defaultCompany =
     settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
-
-  const isBlankOrPlaceholderSerial = (val: unknown): boolean => {
-    const clean = String(val ?? "").trim().toLowerCase();
-    if (!clean) return true;
-    return [
-      "-",
-      "--",
-      "---",
-      "n/a",
-      "na",
-      "n.a",
-      "n.a.",
-      "none",
-      "nil",
-      "null",
-      "tbd",
-      "unknown",
-      "auto",
-      "blank",
-    ].includes(clean);
-  };
 
   const formatImportedDate = (raw: unknown, fallback = ""): string => {
     if (raw === null || raw === undefined || raw === "") return fallback;
@@ -412,12 +391,47 @@ export default function BulkImportModal({
       ? parsedData.filter((row) => isScientificPhoneNotation(getMappedPhonePreview(row))).length
       : 0;
 
-  const missingSerialCount =
-    importType === "assets"
-      ? parsedData.filter((row) =>
-          isBlankOrPlaceholderSerial(columnMap["serialNumber"] ? row[columnMap["serialNumber"]] : "")
-        ).length
-      : 0;
+  const serialColKey = columnMap["serialNumber"] || "";
+  const missingSerialIndices: number[] = [];
+  const duplicateSerialIndices: number[] = [];
+  const duplicateSerialKeys = new Set<string>();
+
+  if (importType === "assets") {
+    const seenSerials = new Map<string, number[]>();
+    parsedData.forEach((row, idx) => {
+      const val = serialColKey ? row[serialColKey] : "";
+      if (!isValidAssetSerialNumber(val)) {
+        missingSerialIndices.push(idx);
+      } else {
+        const key = String(val).trim().toLowerCase();
+        const list = seenSerials.get(key) || [];
+        list.push(idx);
+        seenSerials.set(key, list);
+      }
+    });
+    seenSerials.forEach((indices, key) => {
+      if (indices.length > 1) {
+        duplicateSerialKeys.add(key);
+        indices.forEach((idx) => duplicateSerialIndices.push(idx));
+      }
+    });
+  }
+
+  const invalidAssetRowIndexSet = new Set<number>([
+    ...missingSerialIndices,
+    ...duplicateSerialIndices,
+  ]);
+  const hasBlockingAssetSerialErrors =
+    importType === "assets" &&
+    (!serialColKey || missingSerialIndices.length > 0 || duplicateSerialIndices.length > 0);
+
+  const handleInlineSerialChange = (rowIndex: number, nextValue: string) => {
+    if (!serialColKey) return;
+    setParsedData((prev) =>
+      prev.map((row, idx) => (idx === rowIndex ? { ...row, [serialColKey]: nextValue } : row))
+    );
+    if (errorMessage) setErrorMessage("");
+  };
 
   // Perform Firestore / MSSQL Batch insertion & duplicate-safe update
   const handleExecuteImport = async () => {
@@ -443,6 +457,30 @@ export default function BulkImportModal({
       const allUsedEmails = new Set<string>();
 
       if (importType === "assets") {
+        if (!columnMap["serialNumber"]) {
+          setErrorMessage("Serial Number (S/N) column is compulsory for Assets import.");
+          setIsProcessing(false);
+          return;
+        }
+        if (missingSerialIndices.length > 0) {
+          const sampleRows = missingSerialIndices
+            .slice(0, 8)
+            .map((idx) => `#${idx + 1}`)
+            .join(", ");
+          setErrorMessage(
+            `Serial Number is compulsory for all assets. Missing or invalid S/N in ${missingSerialIndices.length} row(s): ${sampleRows}${missingSerialIndices.length > 8 ? "..." : ""}.`
+          );
+          setIsProcessing(false);
+          return;
+        }
+        if (duplicateSerialIndices.length > 0) {
+          setErrorMessage(
+            `Duplicate Serial Numbers found inside the uploaded file (${duplicateSerialKeys.size} duplicate value(s)). Every asset must have a unique Serial Number.`
+          );
+          setIsProcessing(false);
+          return;
+        }
+
         const assetSnap = await getDocs(collection(db, "assets"));
         assetSnap.docs.forEach((d) => {
           const data = d.data();
@@ -452,6 +490,24 @@ export default function BulkImportModal({
             allUsedSerials.add(sn);
           }
         });
+
+        if (!updateExisting) {
+          const existingConflicts: string[] = [];
+          parsedData.forEach((row) => {
+            const sn = String(row[columnMap["serialNumber"]] ?? "").trim();
+            if (sn && existingAssetsBySerial.has(sn.toLowerCase())) {
+              existingConflicts.push(sn);
+            }
+          });
+          if (existingConflicts.length > 0) {
+            const sample = existingConflicts.slice(0, 5).join(", ");
+            setErrorMessage(
+              `${existingConflicts.length} Serial Number(s) already exist in inventory (${sample}${existingConflicts.length > 5 ? "..." : ""}). Enable "Update existing assets" or enter unique Serial Numbers.`
+            );
+            setIsProcessing(false);
+            return;
+          }
+        }
 
         if (columnMap["assignedEmployee"]) {
           const empSnap = await getDocs(collection(db, "employees"));
@@ -491,18 +547,6 @@ export default function BulkImportModal({
         });
       }
 
-      const generateUniqueSerial = (rowNumber: number): string => {
-        let candidate = "";
-        let attempt = 0;
-        do {
-          const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-          candidate = `GEN-${runTag}-${String(rowNumber).padStart(3, "0")}-${rand}${attempt ? attempt : ""}`;
-          attempt++;
-        } while (allUsedSerials.has(candidate.toLowerCase()));
-        allUsedSerials.add(candidate.toLowerCase());
-        return candidate;
-      };
-
       const generateUniqueEmail = (rowNumber: number): string => {
         let candidate = "";
         let attempt = 0;
@@ -535,7 +579,6 @@ export default function BulkImportModal({
             const rawSerial = String(
               columnMap["serialNumber"] ? row[columnMap["serialNumber"]] ?? "" : ""
             ).trim();
-            const hasRealSerial = !isBlankOrPlaceholderSerial(rawSerial);
             const serialKey = rawSerial.toLowerCase();
 
             const rawCategory = String(row[columnMap["category"] || ""] ?? "").trim();
@@ -578,10 +621,9 @@ export default function BulkImportModal({
               ? existingEmployeesByName.get(rawAssignedEmp.toLowerCase())
               : undefined;
 
-            const existingAssetId =
-              hasRealSerial && updateExisting
-                ? existingAssetsBySerial.get(serialKey)
-                : undefined;
+            const existingAssetId = updateExisting
+              ? existingAssetsBySerial.get(serialKey)
+              : undefined;
 
             if (existingAssetId && !updatedAssetIdsInRun.has(existingAssetId)) {
               updatedAssetIdsInRun.add(existingAssetId);
@@ -619,28 +661,13 @@ export default function BulkImportModal({
               batch.update(doc(db, collectionName, existingAssetId), updatePayload);
               totalUpdated++;
             } else {
-              let finalSerial = "";
-              let extraNote = "";
-              if (!hasRealSerial) {
-                finalSerial = generateUniqueSerial(rowNum);
-              } else if (allUsedSerials.has(serialKey)) {
-                // Duplicate serial in same file or already in DB (when updateExisting is unchecked)
-                let suffix = 2;
-                while (allUsedSerials.has(`${rawSerial}-${suffix}`.toLowerCase())) {
-                  suffix++;
-                }
-                finalSerial = `${rawSerial}-${suffix}`;
-                allUsedSerials.add(finalSerial.toLowerCase());
-                extraNote = `Original S/N "${rawSerial}" was duplicated; auto-suffixed to "${finalSerial}".`;
-              } else {
-                finalSerial = rawSerial;
-                allUsedSerials.add(serialKey);
-              }
+              const finalSerial = rawSerial;
+              allUsedSerials.add(serialKey);
 
               const docRef = doc(collection(db, collectionName));
               const resolvedStatus =
                 rawStatus || (matchedEmployee ? "Deployed" : "Purchased");
-              const combinedNotes = [rawNotes, extraNote].filter(Boolean).join(" | ");
+              const combinedNotes = rawNotes;
 
               batch.set(docRef, {
                 name: assetName,
@@ -1033,6 +1060,16 @@ export default function BulkImportModal({
               </span>
             </label>
 
+            {importType === "assets" && !columnMap["serialNumber"] && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-900 font-bold">
+                <AlertTriangle size={16} className="text-red-600 shrink-0 mt-0.5" />
+                <span>
+                  Serial Number (S/N) is compulsory for all hardware assets. Please map the{" "}
+                  <strong>Serial Number (S/N) *</strong> column above to continue.
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
               <button
                 type="button"
@@ -1044,7 +1081,7 @@ export default function BulkImportModal({
               <button
                 type="button"
                 onClick={() => setStep("preview")}
-                disabled={!columnMap["name"]}
+                disabled={!columnMap["name"] || (importType === "assets" && !columnMap["serialNumber"])}
                 className="px-6 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 <span>Preview {parsedData.length} Rows</span>
@@ -1070,12 +1107,37 @@ export default function BulkImportModal({
               </span>
             </div>
 
-            {importType === "assets" && missingSerialCount > 0 && (
-              <div className="p-3 bg-sky-50 border border-sky-200 rounded-2xl flex items-start gap-2.5 text-xs text-sky-950">
-                <Info size={16} className="text-sky-700 shrink-0 mt-0.5" />
-                <p className="font-medium">
-                  <strong>{missingSerialCount} row(s)</strong> have a blank or placeholder Serial Number. A unique Serial Number (<code className="font-mono font-bold">GEN-...</code>) will be auto-generated for each row so MS SQL never hits a duplicate constraint.
-                </p>
+            {importType === "assets" && (missingSerialIndices.length > 0 || duplicateSerialIndices.length > 0) && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-950">
+                <AlertTriangle size={18} className="text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-black text-red-800">
+                    Serial Number (S/N) is Compulsory — Import Blocked Until Fixed
+                  </p>
+                  {missingSerialIndices.length > 0 && (
+                    <p className="text-[11px] font-medium text-red-900">
+                      <strong>{missingSerialIndices.length} row(s)</strong> have a blank or invalid Serial Number (Row{" "}
+                      {missingSerialIndices
+                        .slice(0, 10)
+                        .map((i) => `#${i + 1}`)
+                        .join(", ")}
+                      {missingSerialIndices.length > 10 ? ` +${missingSerialIndices.length - 10} more` : ""}).
+                    </p>
+                  )}
+                  {duplicateSerialIndices.length > 0 && (
+                    <p className="text-[11px] font-medium text-red-900">
+                      <strong>{duplicateSerialKeys.size} duplicate Serial Number(s)</strong> found in this file (Row{" "}
+                      {duplicateSerialIndices
+                        .slice(0, 10)
+                        .map((i) => `#${i + 1}`)
+                        .join(", ")}
+                      {duplicateSerialIndices.length > 10 ? ` +${duplicateSerialIndices.length - 10} more` : ""}).
+                    </p>
+                  )}
+                  <p className="text-[11px] text-red-700 font-semibold">
+                    Enter the missing/unique Serial Numbers directly in the table below, or update your Excel file and re-upload.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -1094,90 +1156,123 @@ export default function BulkImportModal({
               </div>
             )}
 
-            <div className="border border-gray-200 rounded-2xl overflow-hidden max-h-[300px] overflow-y-auto text-xs">
-              <table className="w-full text-left">
-                <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
-                  <tr>
-                    <th className="p-2.5 font-bold text-gray-600">#</th>
-                    <th className="p-2.5 font-bold text-gray-600">Name / Model</th>
-                    <th className="p-2.5 font-bold text-gray-600">
-                      {importType === "assets" ? "Serial Number" : "Email"}
-                    </th>
-                    {importType === "employees" && (
-                      <th className="p-2.5 font-bold text-gray-600">Formatted Phone</th>
-                    )}
-                    <th className="p-2.5 font-bold text-gray-600">
-                      {importType === "assets" ? "Category" : "Department"}
-                    </th>
-                    <th className="p-2.5 font-bold text-gray-600">Company</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {parsedData.slice(0, 10).map((row, idx) => {
-                    const phoneVal = importType === "employees" ? getMappedPhonePreview(row) : "";
-                    const isBrokenPhone = isScientificPhoneNotation(phoneVal);
-                    return (
-                      <tr key={idx} className="hover:bg-gray-50">
-                        <td className="p-2.5 text-gray-400 font-mono">{idx + 1}</td>
-                        <td className="p-2.5 font-bold text-gray-900">
-                          {row[columnMap["name"] || ""] || "—"}
-                        </td>
-                        <td className="p-2.5 font-mono text-gray-700">
-                          {importType === "assets" ? (
-                            isBlankOrPlaceholderSerial(
-                              columnMap["serialNumber"] ? row[columnMap["serialNumber"]] : ""
-                            ) ? (
-                              <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-bold text-[10px]">
-                                Auto-Generate
-                              </span>
-                            ) : (
-                              String(row[columnMap["serialNumber"] || ""]).trim()
-                            )
-                          ) : (
-                            String(row[columnMap["email"] || ""] ?? "").trim() || "Auto-Generate"
-                          )}
-                        </td>
+            {(() => {
+              const allIndexed = parsedData.map((row, idx) => ({ row, idx }));
+              const previewEntries =
+                importType === "assets" && invalidAssetRowIndexSet.size > 0
+                  ? [
+                      ...allIndexed.filter((item) => invalidAssetRowIndexSet.has(item.idx)),
+                      ...allIndexed
+                        .filter((item) => !invalidAssetRowIndexSet.has(item.idx))
+                        .slice(0, Math.max(0, 10 - invalidAssetRowIndexSet.size)),
+                    ]
+                  : allIndexed.slice(0, 10);
+
+              return (
+                <div className="border border-gray-200 rounded-2xl overflow-hidden max-h-[320px] overflow-y-auto text-xs">
+                  <table className="w-full text-left">
+                    <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10">
+                      <tr>
+                        <th className="p-2.5 font-bold text-gray-600">#</th>
+                        <th className="p-2.5 font-bold text-gray-600">Name / Model</th>
+                        <th className="p-2.5 font-bold text-gray-600">
+                          {importType === "assets" ? "Serial Number *" : "Email"}
+                        </th>
                         {importType === "employees" && (
-                          <td className="p-2.5 font-mono">
-                            {phoneVal ? (
-                              <span
-                                className={cn(
-                                  "px-2 py-0.5 rounded-md font-bold text-[11px]",
-                                  isBrokenPhone
-                                    ? "bg-amber-100 text-amber-900"
-                                    : "bg-emerald-50 text-emerald-800"
-                                )}
-                              >
-                                {phoneVal}
-                              </span>
-                            ) : (
-                              <span className="text-gray-400">—</span>
-                            )}
-                          </td>
+                          <th className="p-2.5 font-bold text-gray-600">Formatted Phone</th>
                         )}
-                        <td className="p-2.5 text-gray-700">
-                          {importType === "assets"
-                            ? row[columnMap["category"] || ""] || "Laptop"
-                            : row[columnMap["department"] || ""] || "Operations"}
-                        </td>
-                        <td className="p-2.5 text-mainetti-900 font-medium">
-                          {resolveCanonicalSisterConcern(
-                            row[columnMap["sisterConcern"] || ""],
-                            settings.sisterConcerns,
-                            activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany
-                          )}
-                        </td>
+                        <th className="p-2.5 font-bold text-gray-600">
+                          {importType === "assets" ? "Category" : "Department"}
+                        </th>
+                        <th className="p-2.5 font-bold text-gray-600">Company</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {parsedData.length > 10 && (
-                <div className="p-2 text-center text-gray-400 bg-gray-50 border-t border-gray-100 font-bold text-[11px]">
-                  + {parsedData.length - 10} more rows will be imported
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {previewEntries.map(({ row, idx }) => {
+                        const phoneVal = importType === "employees" ? getMappedPhonePreview(row) : "";
+                        const isBrokenPhone = isScientificPhoneNotation(phoneVal);
+                        const rawSn = serialColKey ? String(row[serialColKey] ?? "") : "";
+                        const isMissingSn = importType === "assets" && !isValidAssetSerialNumber(rawSn);
+                        const isDupSn =
+                          importType === "assets" &&
+                          !isMissingSn &&
+                          duplicateSerialKeys.has(rawSn.trim().toLowerCase());
+                        return (
+                          <tr
+                            key={idx}
+                            className={cn(
+                              isMissingSn || isDupSn ? "bg-red-50/60 hover:bg-red-50" : "hover:bg-gray-50"
+                            )}
+                          >
+                            <td className="p-2.5 text-gray-400 font-mono">{idx + 1}</td>
+                            <td className="p-2.5 font-bold text-gray-900">
+                              {row[columnMap["name"] || ""] || "—"}
+                            </td>
+                            <td className="p-2.5 font-mono text-gray-700">
+                              {importType === "assets" ? (
+                                isMissingSn || isDupSn ? (
+                                  <div className="space-y-1">
+                                    <input
+                                      type="text"
+                                      value={rawSn}
+                                      onChange={(e) => handleInlineSerialChange(idx, e.target.value)}
+                                      placeholder="Enter Serial Number"
+                                      className="w-40 px-2 py-1 bg-white border border-red-300 rounded-lg text-[11px] font-mono font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+                                    />
+                                    <span className="block text-[10px] font-sans font-bold text-red-600">
+                                      {isMissingSn ? "Required — Cannot be blank" : "Duplicate S/N in file"}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="font-semibold text-gray-900">{rawSn.trim()}</span>
+                                )
+                              ) : (
+                                String(row[columnMap["email"] || ""] ?? "").trim() || "Auto-Generate"
+                              )}
+                            </td>
+                            {importType === "employees" && (
+                              <td className="p-2.5 font-mono">
+                                {phoneVal ? (
+                                  <span
+                                    className={cn(
+                                      "px-2 py-0.5 rounded-md font-bold text-[11px]",
+                                      isBrokenPhone
+                                        ? "bg-amber-100 text-amber-900"
+                                        : "bg-emerald-50 text-emerald-800"
+                                    )}
+                                  >
+                                    {phoneVal}
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-400">—</span>
+                                )}
+                              </td>
+                            )}
+                            <td className="p-2.5 text-gray-700">
+                              {importType === "assets"
+                                ? row[columnMap["category"] || ""] || "Laptop"
+                                : row[columnMap["department"] || ""] || "Operations"}
+                            </td>
+                            <td className="p-2.5 text-mainetti-900 font-medium">
+                              {resolveCanonicalSisterConcern(
+                                row[columnMap["sisterConcern"] || ""],
+                                settings.sisterConcerns,
+                                activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {parsedData.length > previewEntries.length && (
+                    <div className="p-2 text-center text-gray-400 bg-gray-50 border-t border-gray-100 font-bold text-[11px]">
+                      + {parsedData.length - previewEntries.length} more rows will be imported
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
               <button
@@ -1191,8 +1286,8 @@ export default function BulkImportModal({
               <button
                 type="button"
                 onClick={handleExecuteImport}
-                disabled={isProcessing}
-                className="px-6 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                disabled={isProcessing || hasBlockingAssetSerialErrors}
+                className="px-6 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
               >
                 {isProcessing ? (
                   <>

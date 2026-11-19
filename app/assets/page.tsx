@@ -50,7 +50,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
-import { cn, matchesSisterConcern } from "@/lib/utils";
+import { cn, matchesSisterConcern, isValidAssetSerialNumber } from "@/lib/utils";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, addDoc, arrayRemove, writeBatch, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
@@ -96,6 +96,7 @@ function AssetListContent() {
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [categoryGroupTab, setCategoryGroupTab] = useState<"all" | "computers" | "network" | "peripherals">("all");
   const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [showMissingSerialOnly, setShowMissingSerialOnly] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // Power UX states: Detail Drawer, Multi-select, Bulk Actions, Density & Pagination
@@ -295,6 +296,10 @@ function AssetListContent() {
     Archived: scopedAssets.filter(a => a.status === "Archived").length,
   };
 
+  const assetsMissingSerialCount = scopedAssets.filter(
+    (a) => !isValidAssetSerialNumber(a.serialNumber)
+  ).length;
+
   const filteredAssets = scopedAssets.filter(asset => {
     const queryStr = searchQuery.toLowerCase();
     const assetCompany = asset.sisterConcern || defaultCompany;
@@ -314,14 +319,16 @@ function AssetListContent() {
       asset.notes?.toLowerCase().includes(queryStr);
 
     const matchesStatus = statusFilter === "All" || asset.status === statusFilter;
+    const matchesMissingSerial =
+      !showMissingSerialOnly || !isValidAssetSerialNumber(asset.serialNumber);
 
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && matchesMissingSerial;
   });
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, categoryGroupTab, activeSisterConcern, pageSize]);
+  }, [searchQuery, statusFilter, categoryGroupTab, activeSisterConcern, pageSize, showMissingSerialOnly]);
 
   const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filteredAssets.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -900,6 +907,25 @@ function AssetListContent() {
         </div>
       )}
 
+      {/* Missing Compulsory Serial Number Alert (only shown if legacy records lack a valid S/N) */}
+      {!loading && assetsMissingSerialCount > 0 && (
+        <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-rose-950/30 border border-red-200 dark:border-rose-900 text-red-900 dark:text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 font-bold">
+            <AlertTriangle size={17} className="text-red-600 dark:text-rose-400 shrink-0" />
+            <span>
+              <strong>{assetsMissingSerialCount}</strong> existing asset(s) are missing a valid compulsory Serial Number (S/N).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowMissingSerialOnly((prev) => !prev)}
+            className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0 cursor-pointer self-start sm:self-auto"
+          >
+            {showMissingSerialOnly ? "Show All Assets" : `Filter Missing S/N (${assetsMissingSerialCount})`}
+          </button>
+        </div>
+      )}
+
       {/* Table Toolbar: Density Toggle + Page Size + Multi-Select Bulk Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-3 flex-wrap">
@@ -1038,10 +1064,24 @@ function AssetListContent() {
                         <p className="font-bold text-gray-900 dark:text-white text-sm truncate hover:text-mainetti-800 dark:hover:text-rose-400">
                           {asset.name}
                         </p>
-                        <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        <div className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
                           {asset.assetTag ? <span className="text-mainetti-800 dark:text-rose-300 font-bold">{asset.assetTag} · </span> : null}
-                          S/N: {asset.serialNumber || "N/A"} · {asset.category}
-                        </p>
+                          {isValidAssetSerialNumber(asset.serialNumber) ? (
+                            <span>S/N: {asset.serialNumber} · {asset.category}</span>
+                          ) : (
+                            <span
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedAsset(asset);
+                                setModalType("edit");
+                                setIsModalOpen(true);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-sans font-bold text-[10px] hover:bg-red-200"
+                            >
+                              Missing S/N — Add Now
+                            </span>
+                          )}
+                        </div>
                       </button>
                     </div>
                     <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap ${getStatusColor(asset.status)}`}>
@@ -1130,6 +1170,7 @@ function AssetListContent() {
                       </button>
                     </th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Asset Details</th>
+                    <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest whitespace-nowrap">Serial Number *</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Sister Concern</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Category</th>
                     <th className="px-4 py-3.5 text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">Status</th>
@@ -1179,14 +1220,13 @@ function AssetListContent() {
                               >
                                 {asset.name}
                               </button>
-                              <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
-                                {asset.assetTag && (
+                              {asset.assetTag && (
+                                <p className="text-[11px] font-mono font-semibold text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
                                   <span className="px-1.5 py-0.2 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-300 border border-mainetti-200 dark:border-rose-900 rounded text-[10px] font-bold">
                                     {asset.assetTag}
                                   </span>
-                                )}
-                                <span>{asset.serialNumber}</span>
-                              </p>
+                                </p>
+                              )}
                               {(asset.hostName || asset.ipAddress || asset.macAddress || asset.rackPort) && (
                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                   {asset.hostName && (
@@ -1218,6 +1258,27 @@ function AssetListContent() {
                               )}
                             </div>
                           </div>
+                        </td>
+                        <td className={`px-4 ${cellPad} whitespace-nowrap`}>
+                          {isValidAssetSerialNumber(asset.serialNumber) ? (
+                            <span className="inline-flex items-center px-2 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200/80 dark:border-slate-700 font-mono text-xs font-bold text-gray-800 dark:text-slate-100 tabular-nums">
+                              {asset.serialNumber}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAsset(asset);
+                                setModalType("edit");
+                                setIsModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-bold cursor-pointer transition-colors"
+                              title="Serial Number is compulsory — click to add"
+                            >
+                              <AlertTriangle size={12} />
+                              <span>Missing S/N — Add</span>
+                            </button>
+                          )}
                         </td>
                         <td className={`px-4 ${cellPad}`}>
                           <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 inline-flex items-center gap-1.5">

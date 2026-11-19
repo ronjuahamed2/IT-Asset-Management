@@ -92,6 +92,12 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
+    if (err?.statusCode === 400) {
+      return NextResponse.json(
+        { error: err.message || "Validation failed." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       { error: err?.message || "MS SQL database operation failed." },
       { status: 500 }
