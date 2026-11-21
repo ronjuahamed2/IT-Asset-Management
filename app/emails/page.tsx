@@ -228,7 +228,7 @@ export default function EmailSecurityInventory() {
         resolvedEmployeeStatus: resolvedEmpStatus,
         resolvedDepartment: emp?.department || acc.department || null,
         resolvedAssetLabel: liveAsset
-          ? `${liveAsset.name} (${liveAsset.serialNumber})`
+          ? `${liveAsset.name}${liveAsset.serialNumber ? ` (${liveAsset.serialNumber})` : liveAsset.assetTag ? ` (${liveAsset.assetTag})` : ""}`
           : acc.linkedAssetName || null,
         isOffboardedWaste,
         isDuoMissing,
@@ -237,6 +237,38 @@ export default function EmailSecurityInventory() {
       };
     });
   }, [accounts, employees, assets]);
+
+  // Exclude employees & assets already assigned to other Email/VPN/Security accounts
+  // (keeps the currently assigned employee/asset visible when editing an existing record)
+  const assignedEmployeeIds = useMemo(() => {
+    const set = new Set<string>();
+    accounts.forEach((acc) => {
+      if (editingAccount && acc.id === editingAccount.id) return;
+      if (acc.employeeId) set.add(acc.employeeId);
+    });
+    return set;
+  }, [accounts, editingAccount]);
+
+  const availableEmployees = useMemo(() => {
+    return employees.filter(
+      (emp) => !assignedEmployeeIds.has(emp.id) || emp.id === formData.employeeId
+    );
+  }, [employees, assignedEmployeeIds, formData.employeeId]);
+
+  const linkedAssetIds = useMemo(() => {
+    const set = new Set<string>();
+    accounts.forEach((acc) => {
+      if (editingAccount && acc.id === editingAccount.id) return;
+      if (acc.linkedAssetId) set.add(acc.linkedAssetId);
+    });
+    return set;
+  }, [accounts, editingAccount]);
+
+  const availableAssets = useMemo(() => {
+    return assets.filter(
+      (a) => !linkedAssetIds.has(a.id) || a.id === formData.linkedAssetId
+    );
+  }, [assets, linkedAssetIds, formData.linkedAssetId]);
 
   const scopedAccounts = useMemo(() => {
     return enrichedAccounts.filter((acc) =>
@@ -357,8 +389,9 @@ export default function EmailSecurityInventory() {
     const empAsset = emp
       ? assets.find(
           (a) =>
-            a.employeeId === emp.id ||
-            a.employee?.email?.toLowerCase() === emp.email?.toLowerCase()
+            !linkedAssetIds.has(a.id) &&
+            (a.employeeId === emp.id ||
+              (emp.email && a.employee?.email?.toLowerCase() === emp.email.toLowerCase()))
         )
       : null;
 
@@ -397,7 +430,9 @@ export default function EmailSecurityInventory() {
         employeeStatus: emp?.status || null,
         department: emp?.department || null,
         linkedAssetId: asset?.id || null,
-        linkedAssetName: asset ? `${asset.name} (${asset.serialNumber})` : null,
+        linkedAssetName: asset
+          ? `${asset.name}${asset.serialNumber ? ` (${asset.serialNumber})` : asset.assetTag ? ` (${asset.assetTag})` : ""}`
+          : null,
         duoStatus: formData.duoStatus,
         duoMethod: formData.duoMethod,
         duoDevice: formData.duoDevice.trim(),
@@ -990,12 +1025,13 @@ export default function EmailSecurityInventory() {
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
         title={editingAccount ? "Edit Email, VPN & Security Profile" : "Add Email, VPN & Security Account"}
+        maxWidth="2xl"
       >
         <form onSubmit={handleSave} className="space-y-4">
           {/* Basic Email Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
                 Corporate Email Address *
               </label>
               <input
@@ -1004,32 +1040,39 @@ export default function EmailSecurityInventory() {
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 placeholder="user@mainetti.com"
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Display Name</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">Display Name</label>
               <input
                 type="text"
                 value={formData.displayName}
                 onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
                 placeholder="e.g. Md. Karim Ahmed"
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                Assigned Employee
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-bold text-gray-700">
+                  Assigned Employee
+                </label>
+                {assignedEmployeeIds.size > 0 && (
+                  <span className="text-[10px] font-semibold text-gray-400">
+                    {availableEmployees.length} available · {assignedEmployeeIds.size} assigned
+                  </span>
+                )}
+              </div>
               <select
                 value={formData.employeeId}
                 onChange={(e) => handleEmployeeSelect(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               >
                 <option value="">-- Unassigned / Shared --</option>
-                {employees.map((emp) => (
+                {availableEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.name} ({emp.department || "Staff"}) — {emp.status}
                   </option>
@@ -1038,29 +1081,37 @@ export default function EmailSecurityInventory() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
-                Linked Endpoint Hardware
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-bold text-gray-700">
+                  Linked Endpoint Hardware
+                </label>
+                {linkedAssetIds.size > 0 && (
+                  <span className="text-[10px] font-semibold text-gray-400">
+                    {availableAssets.length} available
+                  </span>
+                )}
+              </div>
               <select
                 value={formData.linkedAssetId}
                 onChange={(e) => setFormData({ ...formData, linkedAssetId: e.target.value })}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               >
                 <option value="">-- None Selected --</option>
-                {assets.map((a) => (
+                {availableAssets.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.serialNumber})
+                    {a.name}
+                    {a.serialNumber ? ` (${a.serialNumber})` : a.assetTag ? ` (${a.assetTag})` : ""}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Account Type</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">Account Type</label>
               <select
                 value={formData.accountType}
                 onChange={(e) => setFormData({ ...formData, accountType: e.target.value })}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               >
                 <option value="User Mailbox">User Mailbox</option>
                 <option value="Shared Mailbox">Shared Mailbox</option>
@@ -1070,11 +1121,11 @@ export default function EmailSecurityInventory() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Mail Provider</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">Mail Provider</label>
               <select
                 value={formData.provider}
                 onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               >
                 <option value="Microsoft 365">Microsoft 365</option>
                 <option value="Google Workspace">Google Workspace</option>
@@ -1084,32 +1135,32 @@ export default function EmailSecurityInventory() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">License Plan</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">License Plan</label>
               <input
                 type="text"
                 value={formData.licensePlan}
                 onChange={(e) => setFormData({ ...formData, licensePlan: e.target.value })}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Monthly Cost</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">Monthly Cost</label>
                 <input
                   type="number"
                   step="0.01"
                   value={formData.monthlyCost}
                   onChange={(e) => setFormData({ ...formData, monthlyCost: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Status</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">Status</label>
                 <select
                   value={formData.accountStatus}
                   onChange={(e) => setFormData({ ...formData, accountStatus: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
                 >
                   <option value="Active">Active</option>
                   <option value="Suspended">Suspended</option>
@@ -1120,18 +1171,20 @@ export default function EmailSecurityInventory() {
           </div>
 
           {/* Duo Authenticator & Hardware Token Block */}
-          <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-3">
+          <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-3.5">
             <h4 className="text-xs font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
               <SmartphoneNfc size={15} />
               Cisco Duo MFA &amp; YubiKey / Hardware Token
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Duo Status</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
+                  Duo Status
+                </label>
                 <select
                   value={formData.duoStatus}
                   onChange={(e) => setFormData({ ...formData, duoStatus: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400"
                 >
                   <option value="Enrolled">Enrolled</option>
                   <option value="Pending">Pending</option>
@@ -1139,12 +1192,14 @@ export default function EmailSecurityInventory() {
                   <option value="Not Enrolled">Not Enrolled</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Auth Method</label>
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
+                  Auth Method
+                </label>
                 <select
                   value={formData.duoMethod}
                   onChange={(e) => setFormData({ ...formData, duoMethod: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400"
                 >
                   <option value="Duo Push App">Duo Push App</option>
                   <option value="YubiKey Hardware Key">YubiKey Hardware Key</option>
@@ -1155,8 +1210,8 @@ export default function EmailSecurityInventory() {
                   <option value="None">None</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   Registered Mobile Device
                 </label>
                 <input
@@ -1164,20 +1219,20 @@ export default function EmailSecurityInventory() {
                   value={formData.duoDevice}
                   onChange={(e) => setFormData({ ...formData, duoDevice: e.target.value })}
                   placeholder="e.g. iPhone 15 / Samsung"
-                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-emerald-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   Hardware Token Type
                 </label>
                 <select
                   value={formData.hardwareTokenType}
                   onChange={(e) => setFormData({ ...formData, hardwareTokenType: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400"
                 >
                   <option value="None">None (App Only)</option>
                   <option value="YubiKey (FIDO2/OTP)">YubiKey (FIDO2 / OTP)</option>
@@ -1185,8 +1240,8 @@ export default function EmailSecurityInventory() {
                   <option value="YubiKey + Duo Token">Both (YubiKey + Duo Token)</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   Hardware Token Serial / Key ID
                 </label>
                 <input
@@ -1194,27 +1249,27 @@ export default function EmailSecurityInventory() {
                   value={formData.hardwareTokenSerial}
                   onChange={(e) => setFormData({ ...formData, hardwareTokenSerial: e.target.value })}
                   placeholder="e.g. YK-2489120 or DUO-HT-441"
-                  className="w-full px-2.5 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-mono font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-emerald-200 rounded-xl text-xs font-mono font-medium outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400"
                 />
               </div>
             </div>
           </div>
 
           {/* FortiClient SSO VPN Block */}
-          <div className="p-4 bg-sky-50/50 border border-sky-200 rounded-2xl space-y-3">
+          <div className="p-4 bg-sky-50/50 border border-sky-200 rounded-2xl space-y-3.5">
             <h4 className="text-xs font-black uppercase tracking-wider text-sky-800 flex items-center gap-1.5">
               <GlobeLock size={15} />
               FortiClient SSO VPN Enrollment
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   VPN Status
                 </label>
                 <select
                   value={formData.vpnStatus}
                   onChange={(e) => setFormData({ ...formData, vpnStatus: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-bold outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-sky-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
                 >
                   <option value="Enrolled">Enrolled</option>
                   <option value="Pending">Pending</option>
@@ -1222,19 +1277,19 @@ export default function EmailSecurityInventory() {
                   <option value="Not Enrolled">Not Enrolled</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   VPN Client
                 </label>
                 <input
                   type="text"
                   value={formData.vpnClient}
                   onChange={(e) => setFormData({ ...formData, vpnClient: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   VPN Portal / Group Profile
                 </label>
                 <input
@@ -1242,27 +1297,27 @@ export default function EmailSecurityInventory() {
                   value={formData.vpnProfile}
                   onChange={(e) => setFormData({ ...formData, vpnProfile: e.target.value })}
                   placeholder="e.g. Corporate SSO Tunnel"
-                  className="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-sky-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
                 />
               </div>
             </div>
           </div>
 
           {/* Cynet Security Block */}
-          <div className="p-4 bg-purple-50/50 border border-purple-200 rounded-2xl space-y-3">
+          <div className="p-4 bg-purple-50/50 border border-purple-200 rounded-2xl space-y-3.5">
             <h4 className="text-xs font-black uppercase tracking-wider text-purple-800 flex items-center gap-1.5">
               <ShieldCheck size={15} />
               Cynet Security Protection
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   Cynet Status
                 </label>
                 <select
                   value={formData.cynetStatus}
                   onChange={(e) => setFormData({ ...formData, cynetStatus: e.target.value })}
-                  className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-bold outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-purple-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
                 >
                   <option value="Protected">Protected</option>
                   <option value="Pending">Pending</option>
@@ -1270,8 +1325,8 @@ export default function EmailSecurityInventory() {
                   <option value="Unprotected">Unprotected</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5 truncate">
                   Cynet Policy / Tier
                 </label>
                 <input
@@ -1279,7 +1334,7 @@ export default function EmailSecurityInventory() {
                   value={formData.cynetPolicy}
                   onChange={(e) => setFormData({ ...formData, cynetPolicy: e.target.value })}
                   placeholder="e.g. Corporate Zero-Trust / EDR"
-                  className="w-full px-2.5 py-2 bg-white border border-purple-200 rounded-xl text-xs font-medium outline-none"
+                  className="w-full h-[38px] px-3 bg-white border border-purple-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
                 />
               </div>
             </div>

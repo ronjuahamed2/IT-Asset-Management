@@ -51,6 +51,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
   const { user } = useAuth();
   const { settings } = useSettings();
   const [asset, setAsset] = useState<any>(null);
+  const [allAssets, setAllAssets] = useState<any[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +61,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
   const [filterByCompanyOnly, setFilterByCompanyOnly] = useState(false);
   const [companyFilter, setCompanyFilter] = useState<string>("All");
   const [hideInactive, setHideInactive] = useState(true);
+  const [hideAlreadyAssigned, setHideAlreadyAssigned] = useState(true);
   const [transferAssetCompany, setTransferAssetCompany] = useState(false);
 
   const defaultCompany = settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
@@ -72,9 +74,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
     const fetchData = async () => {
       try {
-        const [assetSnap, empSnap] = await Promise.all([
+        const [assetSnap, empSnap, allAssetsSnap] = await Promise.all([
           getDoc(doc(db, "assets", assetId)),
-          getDocs(collection(db, "employees"))
+          getDocs(collection(db, "employees")),
+          getDocs(collection(db, "assets"))
         ]);
 
         if (assetSnap.exists()) {
@@ -87,6 +90,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
 
         const empList = empSnap.docs.map(d => ({ id: d.id, ...d.data() } as Employee));
         setEmployees(empList);
+        setAllAssets(allAssetsSnap.docs.map(d => ({ id: d.id, ...d.data() })));
       } catch (err: any) {
         try {
           handleFirestoreError(err, OperationType.GET, `assets/${assetId}`);
@@ -101,14 +105,34 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
   }, [user, assetId]);
 
   const assetCompany = asset?.sisterConcern || defaultCompany;
+  const assetCategoryKey = String(asset?.category || "").trim().toLowerCase();
+
+  // Employees who already hold another active/deployed asset of the same category
+  // (always keeps the current asset's assigned employee visible for editing/unassigning)
+  const sameCategoryAssignedIds = new Set<string>(
+    allAssets
+      .filter((a) => {
+        if (a.id === assetId) return false;
+        if (!a.employeeId) return false;
+        const st = String(a.status || "").toLowerCase();
+        if (st === "retired" || st === "disposed") return false;
+        if (!assetCategoryKey) return true;
+        return String(a.category || "").trim().toLowerCase() === assetCategoryKey;
+      })
+      .map((a) => String(a.employeeId))
+  );
 
   const availableCompanies = Array.from(
     new Set(employees.map(emp => emp.sisterConcern || defaultCompany))
   ).sort();
 
-  // Filter employees according to company filter, active status, and search
+  // Filter employees according to assignment status, company filter, active status, and search
   const filteredEmployees = employees.filter(emp => {
-    if (hideInactive && emp.status === "Inactive") {
+    const isCurrentHolder = Boolean(asset?.employeeId && asset.employeeId === emp.id);
+    if (hideInactive && emp.status === "Inactive" && !isCurrentHolder) {
+      return false;
+    }
+    if (hideAlreadyAssigned && sameCategoryAssignedIds.has(emp.id) && !isCurrentHolder) {
       return false;
     }
     const empCompany = emp.sisterConcern || defaultCompany;
@@ -364,7 +388,18 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
           <label className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
             Select Employee (All Sister Concerns Supported)
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {sameCategoryAssignedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setHideAlreadyAssigned(!hideAlreadyAssigned)}
+                className="text-[11px] font-bold text-gray-500 hover:text-gray-800 cursor-pointer"
+              >
+                {hideAlreadyAssigned
+                  ? `Show Assigned (${sameCategoryAssignedIds.size})`
+                  : "Hide Assigned"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setHideInactive(!hideInactive)}
@@ -407,7 +442,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
               onChange={(e) => setCompanyFilter(e.target.value)}
               className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800 sm:max-w-[190px]"
             >
-              <option value="All">All Companies ({employees.filter(e => !hideInactive || e.status !== "Inactive").length})</option>
+              <option value="All">All Companies ({filteredEmployees.length})</option>
               {availableCompanies.map(comp => (
                 <option key={comp} value={comp}>{comp}</option>
               ))}
@@ -419,8 +454,17 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       {/* Employee Options List */}
       <div className="grid grid-cols-1 gap-2.5 max-h-[240px] overflow-y-auto p-1 pr-1.5">
         {filteredEmployees.length === 0 ? (
-          <div className="py-8 text-center text-gray-400 text-xs">
-            No employees found matching the filter.
+          <div className="py-8 text-center text-gray-400 text-xs space-y-2">
+            <p>No unassigned employees found matching the filter.</p>
+            {hideAlreadyAssigned && sameCategoryAssignedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setHideAlreadyAssigned(false)}
+                className="block mx-auto text-mainetti-800 font-bold underline cursor-pointer"
+              >
+                Show {sameCategoryAssignedIds.size} employee(s) who already hold a {asset?.category || "device"}
+              </button>
+            )}
             {(filterByCompanyOnly || companyFilter !== "All") && (
               <button
                 type="button"
@@ -428,7 +472,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
                   setFilterByCompanyOnly(false);
                   setCompanyFilter("All");
                 }}
-                className="block mx-auto mt-2 text-mainetti-800 font-bold underline cursor-pointer"
+                className="block mx-auto text-mainetti-800 font-bold underline cursor-pointer"
               >
                 Click to show staff from all sister concerns
               </button>
@@ -437,6 +481,8 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         ) : (
           filteredEmployees.map((emp) => {
             const isSelected = selectedEmployeeId === emp.id;
+            const isCurrentHolder = Boolean(asset?.employeeId && asset.employeeId === emp.id);
+            const hasSameCat = sameCategoryAssignedIds.has(emp.id);
             const empCompany = emp.sisterConcern || defaultCompany;
             const isDifferentCompany = empCompany !== assetCompany;
             return (
@@ -459,6 +505,16 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-xs font-bold text-gray-900 truncate">{emp.name}</p>
                     <span className="text-[10px] text-gray-400 font-mono">({emp.employeeId || "Staff"})</span>
+                    {isCurrentHolder && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black uppercase">
+                        Current Holder
+                      </span>
+                    )}
+                    {!isCurrentHolder && hasSameCat && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-black uppercase">
+                        Has {asset?.category || "Asset"}
+                      </span>
+                    )}
                     {isDifferentCompany && (
                       <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-black uppercase">
                         Cross-Company

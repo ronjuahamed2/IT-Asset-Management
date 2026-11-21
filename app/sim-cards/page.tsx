@@ -506,6 +506,30 @@ export default function SimCardsPage() {
     }
   };
 
+  // Exclude employees who already hold an active/assigned SIM card
+  // (keeps the currently assigned employee visible when editing an existing SIM)
+  const assignedSimEmployeeIds = useMemo(() => {
+    const set = new Set<string>();
+    simCards.forEach((s) => {
+      if (editingSim && s.id === editingSim.id) return;
+      if (
+        s.employeeId &&
+        s.status !== "In Stock" &&
+        s.status !== "Returned" &&
+        s.status !== "Lost / Replaced"
+      ) {
+        set.add(s.employeeId);
+      }
+    });
+    return set;
+  }, [simCards, editingSim]);
+
+  const availableSimEmployees = useMemo(() => {
+    return employees.filter(
+      (emp) => !assignedSimEmployeeIds.has(emp.id) || emp.id === simForm.employeeId
+    );
+  }, [employees, assignedSimEmployeeIds, simForm.employeeId]);
+
   // Modal Open Helpers
   const openAddSimModal = () => {
     setEditingSim(null);
@@ -1878,9 +1902,16 @@ export default function SimCardsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                Employee (Auto-fills saved mobile number)
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                  Employee (Auto-fills saved mobile number)
+                </label>
+                {assignedSimEmployeeIds.size > 0 && (
+                  <span className="text-[10px] font-semibold text-gray-400">
+                    {availableSimEmployees.length} unassigned · {assignedSimEmployeeIds.size} already assigned
+                  </span>
+                )}
+              </div>
               <select
                 value={simForm.employeeId}
                 onChange={(e) => {
@@ -1906,7 +1937,7 @@ export default function SimCardsPage() {
                 className="w-full px-3.5 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-mainetti-800"
               >
                 <option value="">-- Unassigned (Keep In Stock) --</option>
-                {employees.map((emp) => (
+                {availableSimEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.name}
                     {emp.employeeId ? ` (${emp.employeeId})` : ""}

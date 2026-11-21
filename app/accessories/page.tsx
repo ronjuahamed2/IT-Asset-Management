@@ -130,6 +130,7 @@ export default function AccessoriesStockPage() {
   const [moveRecipient, setMoveRecipient] = useState("");
   const [moveEmployeeId, setMoveEmployeeId] = useState("");
   const [moveNotes, setMoveNotes] = useState("");
+  const [showAlreadyHoldingMove, setShowAlreadyHoldingMove] = useState(false);
   const [isMoving, setIsMoving] = useState(false);
 
   // Batch Issue Modal (Give multiple items e.g. Bag + Mouse + Keyboard to 1 user at once)
@@ -299,24 +300,54 @@ export default function AccessoriesStockPage() {
       .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
   }, [logs, employees, items, search, activeSisterConcern, defaultCompany]);
 
-  // Current holders for the item selected in the single-item Return modal
+  // Per-employee current holding quantities for the item selected in the Movement modal
+  // (computed directly from logs so it's unaffected by the page search box)
+  const modalItemHolderQty = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!movementModal) return map;
+    const targetId = movementModal.item.id;
+    for (const log of logs) {
+      const empId = (log as any).employeeId as string | undefined;
+      if (log.accessoryId !== targetId || !empId) continue;
+      if (log.action !== "Issue" && log.action !== "Return") continue;
+      const qty = Math.max(0, Number(log.quantity) || 0);
+      if (!qty) continue;
+      const delta = log.action === "Issue" ? qty : -qty;
+      map.set(empId, (map.get(empId) || 0) + delta);
+    }
+    for (const [k, v] of Array.from(map.entries())) {
+      if (v <= 0) map.delete(k);
+    }
+    return map;
+  }, [movementModal, logs]);
+
   const currentHoldersForModalItem = useMemo(() => {
     if (!movementModal || movementModal.action !== "Return") return [];
-    const targetId = movementModal.item.id;
+    const empById = new Map(employees.map((e) => [e.id, e]));
     const holders: Array<{ employeeId: string; name: string; department: string; qty: number }> = [];
-    for (const g of employeeHoldings) {
-      const match = g.heldItems.find((i) => i.accessoryId === targetId);
-      if (match && match.quantity > 0) {
-        holders.push({
-          employeeId: g.employeeId,
-          name: g.employeeName,
-          department: g.department,
-          qty: match.quantity,
-        });
-      }
+    for (const [employeeId, qty] of Array.from(modalItemHolderQty.entries())) {
+      const emp = empById.get(employeeId);
+      holders.push({
+        employeeId,
+        name: emp?.name || "Staff Member",
+        department: emp?.department || "",
+        qty,
+      });
     }
-    return holders;
-  }, [movementModal, employeeHoldings]);
+    return holders.sort((a, b) => a.name.localeCompare(b.name));
+  }, [movementModal, modalItemHolderQty, employees]);
+
+  const moveDropdownEmployees = useMemo(() => {
+    if (!movementModal) return employees;
+    if (movementModal.action === "Return") {
+      if (modalItemHolderQty.size === 0) return employees;
+      return employees.filter((em) => modalItemHolderQty.has(em.id) || em.id === moveEmployeeId);
+    }
+    if (movementModal.action === "Issue" && !showAlreadyHoldingMove) {
+      return employees.filter((em) => !modalItemHolderQty.has(em.id) || em.id === moveEmployeeId);
+    }
+    return employees;
+  }, [movementModal, employees, modalItemHolderQty, showAlreadyHoldingMove, moveEmployeeId]);
 
   const metrics = useMemo(() => {
     const totalAvailable = enrichedItems.reduce((sum, i) => sum + i.available, 0);
@@ -407,6 +438,7 @@ export default function AccessoriesStockPage() {
     setMoveEmployeeId("");
     setMoveRecipient("");
     setMoveNotes("");
+    setShowAlreadyHoldingMove(false);
   };
 
   const handleExecuteMovement = async (e: React.FormEvent) => {
@@ -1317,20 +1349,37 @@ export default function AccessoriesStockPage() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Select Employee (Optional)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-bold text-gray-700">
+                      Select Employee (Optional)
+                    </label>
+                    {movementModal.action === "Issue" && modalItemHolderQty.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAlreadyHoldingMove((v) => !v)}
+                        className="text-[10px] font-bold text-mainetti-800 hover:underline cursor-pointer"
+                      >
+                        {showAlreadyHoldingMove
+                          ? "Hide already issued"
+                          : `Show already issued (${modalItemHolderQty.size})`}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={moveEmployeeId}
                     onChange={(e) => setMoveEmployeeId(e.target.value)}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none"
                   >
                     <option value="">-- Or type Floor / Rack below --</option>
-                    {employees.map((em) => (
-                      <option key={em.id} value={em.id}>
-                        {em.name} ({em.department || "Staff"})
-                      </option>
-                    ))}
+                    {moveDropdownEmployees.map((em) => {
+                      const held = modalItemHolderQty.get(em.id) || 0;
+                      return (
+                        <option key={em.id} value={em.id}>
+                          {em.name} ({em.department || "Staff"})
+                          {held > 0 ? ` — Holds ${held}` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
