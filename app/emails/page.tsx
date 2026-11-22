@@ -177,7 +177,44 @@ export default function EmailSecurityInventory() {
     };
   }, []);
 
-  // Resolve live employee status & linked asset
+  const formatAssetLabel = (asset: any) =>
+    `${asset.name}${asset.serialNumber ? ` (${asset.serialNumber})` : asset.assetTag ? ` (${asset.assetTag})` : ""}`;
+
+  const getAssetsForEmployee = (emp: any, assetList: any[]) => {
+    if (!emp) return [];
+    const empNameLower = (emp.name || "").trim().toLowerCase();
+    const empEmailLower = (emp.email || "").trim().toLowerCase();
+    const matched = assetList.filter((a) => {
+      if (a.employeeId) {
+        return a.employeeId === emp.id;
+      }
+      if (empEmailLower && a.employee?.email && a.employee.email.trim().toLowerCase() === empEmailLower) {
+        return true;
+      }
+      if (empNameLower && a.employee?.name && a.employee.name.trim().toLowerCase() === empNameLower) {
+        return true;
+      }
+      if (empNameLower && a.assignedEmployeeName && a.assignedEmployeeName.trim().toLowerCase() === empNameLower) {
+        return true;
+      }
+      if (Array.isArray(emp.assets) && emp.assets.includes(a.id)) {
+        return true;
+      }
+      return false;
+    });
+
+    const getPriority = (cat?: string) => {
+      const c = (cat || "").toLowerCase();
+      if (c.includes("laptop")) return 1;
+      if (c.includes("desktop") || c.includes("workstation") || c.includes("pc")) return 2;
+      if (c.includes("mobile") || c.includes("phone") || c.includes("tablet")) return 3;
+      return 4;
+    };
+
+    return matched.sort((a, b) => getPriority(a.category) - getPriority(b.category));
+  };
+
+  // Resolve live employee status & linked asset (automatically inherits employee's assigned hardware from Assets Inventory)
   const enrichedAccounts = useMemo(() => {
     const empMap = new Map(employees.map((e) => [e.id, e]));
     const empByEmail = new Map(
@@ -191,7 +228,11 @@ export default function EmailSecurityInventory() {
       const emp =
         (acc.employeeId && empMap.get(acc.employeeId)) ||
         empByEmail.get((acc.email || "").toLowerCase().trim());
-      const liveAsset = acc.linkedAssetId ? assetMap.get(acc.linkedAssetId) : null;
+      const empAssets = emp ? getAssetsForEmployee(emp, assets) : [];
+      const liveAsset =
+        (acc.linkedAssetId ? assetMap.get(acc.linkedAssetId) : null) ||
+        empAssets[0] ||
+        null;
 
       const resolvedEmpStatus = emp?.status || acc.employeeStatus || null;
       const isOffboarded =
@@ -228,7 +269,7 @@ export default function EmailSecurityInventory() {
         resolvedEmployeeStatus: resolvedEmpStatus,
         resolvedDepartment: emp?.department || acc.department || null,
         resolvedAssetLabel: liveAsset
-          ? `${liveAsset.name}${liveAsset.serialNumber ? ` (${liveAsset.serialNumber})` : liveAsset.assetTag ? ` (${liveAsset.assetTag})` : ""}`
+          ? formatAssetLabel(liveAsset)
           : acc.linkedAssetName || null,
         isOffboardedWaste,
         isDuoMissing,
@@ -238,8 +279,8 @@ export default function EmailSecurityInventory() {
     });
   }, [accounts, employees, assets]);
 
-  // Exclude employees & assets already assigned to other Email/VPN/Security accounts
-  // (keeps the currently assigned employee/asset visible when editing an existing record)
+  // Exclude employees already assigned to other Email/VPN/Security accounts
+  // (keeps the currently assigned employee visible when editing an existing record)
   const assignedEmployeeIds = useMemo(() => {
     const set = new Set<string>();
     accounts.forEach((acc) => {
@@ -255,20 +296,17 @@ export default function EmailSecurityInventory() {
     );
   }, [employees, assignedEmployeeIds, formData.employeeId]);
 
-  const linkedAssetIds = useMemo(() => {
-    const set = new Set<string>();
-    accounts.forEach((acc) => {
-      if (editingAccount && acc.id === editingAccount.id) return;
-      if (acc.linkedAssetId) set.add(acc.linkedAssetId);
-    });
-    return set;
-  }, [accounts, editingAccount]);
+  // Assets already assigned to the currently selected employee in Assets Inventory
+  const selectedEmployeeAssets = useMemo(() => {
+    if (!formData.employeeId) return [];
+    const emp = employees.find((e) => e.id === formData.employeeId);
+    return getAssetsForEmployee(emp, assets);
+  }, [formData.employeeId, employees, assets]);
 
-  const availableAssets = useMemo(() => {
-    return assets.filter(
-      (a) => !linkedAssetIds.has(a.id) || a.id === formData.linkedAssetId
-    );
-  }, [assets, linkedAssetIds, formData.linkedAssetId]);
+  const otherHardwareAssets = useMemo(() => {
+    const ownedIds = new Set(selectedEmployeeAssets.map((a) => a.id));
+    return assets.filter((a) => !ownedIds.has(a.id));
+  }, [assets, selectedEmployeeAssets]);
 
   const scopedAccounts = useMemo(() => {
     return enrichedAccounts.filter((acc) =>
@@ -355,6 +393,13 @@ export default function EmailSecurityInventory() {
 
   const openEditModal = (acc: EmailAccount) => {
     setEditingAccount(acc);
+    const emp =
+      (acc.employeeId && employees.find((e) => e.id === acc.employeeId)) ||
+      employees.find(
+        (e) => e.email && e.email.toLowerCase().trim() === (acc.email || "").toLowerCase().trim()
+      ) ||
+      null;
+    const autoAsset = emp ? getAssetsForEmployee(emp, assets)[0] : null;
     setFormData({
       email: acc.email || "",
       displayName: acc.displayName || "",
@@ -365,8 +410,8 @@ export default function EmailSecurityInventory() {
       quotaGB: String(acc.quotaGB ?? "50"),
       accountStatus: acc.accountStatus || "Active",
       sisterConcern: acc.sisterConcern || defaultCompany,
-      employeeId: acc.employeeId || "",
-      linkedAssetId: acc.linkedAssetId || "",
+      employeeId: acc.employeeId || emp?.id || "",
+      linkedAssetId: acc.linkedAssetId || autoAsset?.id || "",
       duoStatus: acc.duoStatus || "Not Enrolled",
       duoMethod: acc.duoMethod || "Duo Push App",
       duoDevice: acc.duoDevice || "",
@@ -385,24 +430,26 @@ export default function EmailSecurityInventory() {
   };
 
   const handleEmployeeSelect = (empId: string) => {
+    const prevEmp = employees.find((e) => e.id === formData.employeeId);
     const emp = employees.find((e) => e.id === empId);
-    const empAsset = emp
-      ? assets.find(
-          (a) =>
-            !linkedAssetIds.has(a.id) &&
-            (a.employeeId === emp.id ||
-              (emp.email && a.employee?.email?.toLowerCase() === emp.email.toLowerCase()))
-        )
-      : null;
+    const empAssets = emp ? getAssetsForEmployee(emp, assets) : [];
+    const primaryAsset = empAssets[0] || null;
 
-    setFormData((prev) => ({
-      ...prev,
-      employeeId: empId,
-      email: prev.email || emp?.email || "",
-      displayName: prev.displayName || emp?.name || "",
-      sisterConcern: emp?.sisterConcern || prev.sisterConcern,
-      linkedAssetId: empAsset?.id || prev.linkedAssetId,
-    }));
+    setFormData((prev) => {
+      const shouldReplaceEmail =
+        !prev.email || (prevEmp?.email && prev.email.toLowerCase() === prevEmp.email.toLowerCase());
+      const shouldReplaceName =
+        !prev.displayName || (prevEmp?.name && prev.displayName === prevEmp.name);
+
+      return {
+        ...prev,
+        employeeId: empId,
+        email: shouldReplaceEmail ? (emp?.email || "") : prev.email,
+        displayName: shouldReplaceName ? (emp?.name || "") : prev.displayName,
+        sisterConcern: emp?.sisterConcern || prev.sisterConcern,
+        linkedAssetId: emp ? (primaryAsset?.id || "") : "",
+      };
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -483,14 +530,12 @@ export default function EmailSecurityInventory() {
 
       accounts.forEach((acc) => {
         const key = (acc.email || "").toLowerCase().trim();
-        const emp = empByEmail.get(key);
+        const emp =
+          (acc.employeeId && employees.find((e) => e.id === acc.employeeId)) ||
+          empByEmail.get(key);
         if (!emp) return;
 
-        const empAsset = assets.find(
-          (a) =>
-            a.employeeId === emp.id ||
-            a.employee?.email?.toLowerCase().trim() === key
-        );
+        const empAsset = getAssetsForEmployee(emp, assets)[0] || null;
 
         const needsUpdate =
           acc.employeeId !== emp.id ||
@@ -506,7 +551,7 @@ export default function EmailSecurityInventory() {
             sisterConcern: emp.sisterConcern || acc.sisterConcern || defaultCompany,
             linkedAssetId: empAsset?.id || acc.linkedAssetId || null,
             linkedAssetName: empAsset
-              ? `${empAsset.name} (${empAsset.serialNumber})`
+              ? formatAssetLabel(empAsset)
               : acc.linkedAssetName || null,
             updatedAt: serverTimestamp(),
           });
@@ -1085,24 +1130,55 @@ export default function EmailSecurityInventory() {
                 <label className="block text-xs font-bold text-gray-700">
                   Linked Endpoint Hardware
                 </label>
-                {linkedAssetIds.size > 0 && (
-                  <span className="text-[10px] font-semibold text-gray-400">
-                    {availableAssets.length} available
+                {selectedEmployeeAssets.length > 0 ? (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                    Auto-linked from Assets ({selectedEmployeeAssets.length})
                   </span>
-                )}
+                ) : formData.employeeId ? (
+                  <span className="text-[10px] font-semibold text-gray-400">
+                    No asset assigned to staff yet
+                  </span>
+                ) : null}
               </div>
               <select
                 value={formData.linkedAssetId}
                 onChange={(e) => setFormData({ ...formData, linkedAssetId: e.target.value })}
-                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+                className={cn(
+                  "w-full h-[38px] px-3 border rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800",
+                  selectedEmployeeAssets.some((a) => a.id === formData.linkedAssetId)
+                    ? "bg-emerald-50/50 border-emerald-300 text-emerald-950 font-semibold"
+                    : "bg-gray-50 border-gray-200"
+                )}
               >
-                <option value="">-- None Selected --</option>
-                {availableAssets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                    {a.serialNumber ? ` (${a.serialNumber})` : a.assetTag ? ` (${a.assetTag})` : ""}
-                  </option>
-                ))}
+                <option value="">
+                  {selectedEmployeeAssets.length > 0
+                    ? "-- Auto-detect from Employee Assets --"
+                    : "-- None Selected --"}
+                </option>
+                {selectedEmployeeAssets.length > 0 && (
+                  <optgroup label="Assigned to This Employee (From Assets)">
+                    {selectedEmployeeAssets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        ✓ {formatAssetLabel(a)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {otherHardwareAssets.length > 0 && (
+                  <optgroup
+                    label={
+                      selectedEmployeeAssets.length > 0
+                        ? "Other Hardware (Optional Override)"
+                        : "All Hardware Assets"
+                    }
+                  >
+                    {otherHardwareAssets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {formatAssetLabel(a)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 
