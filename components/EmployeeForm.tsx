@@ -1,7 +1,23 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { User, Mail, Building2, Phone, Briefcase, MapPin, Calendar, Activity, Hash, Loader2, AlertCircle, Smartphone, CreditCard } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import {
+  User,
+  Mail,
+  Building2,
+  Phone,
+  Briefcase,
+  MapPin,
+  Calendar,
+  Hash,
+  Loader2,
+  AlertCircle,
+  Smartphone,
+  CreditCard,
+  ChevronDown,
+  Check,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 
 import { collection, addDoc, updateDoc, doc, getDocs, query, where, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
@@ -24,6 +40,23 @@ interface EmployeeFormProps {
   employeeId?: string;
 }
 
+const EMPLOYMENT_STATUSES = [
+  { value: "Active", label: "Active", activeClass: "bg-emerald-600 text-white" },
+  { value: "On Leave", label: "On Leave", activeClass: "bg-amber-600 text-white" },
+  { value: "Inactive", label: "Inactive / Resigned", activeClass: "bg-rose-600 text-white" },
+];
+
+const SIM_CREDIT_PRESETS = ["500", "1000", "1500", "2000", "3000"];
+
+const toDateStr = (val?: any, fallbackToday = true): string => {
+  if (!val) return fallbackToday ? new Date().toISOString().split("T")[0] : "";
+  try {
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) return d.toISOString().split("T")[0];
+  } catch {}
+  return fallbackToday ? new Date().toISOString().split("T")[0] : "";
+};
+
 export default function EmployeeForm({ onSuccess, onCancel, initialData, employeeId }: EmployeeFormProps) {
   const { user } = useAuth();
   const { settings, activeSisterConcern } = useSettings();
@@ -32,14 +65,6 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [loadingDropdowns, setLoadingDropdowns] = useState(true);
-  const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
-  const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
-  const [trackCorporateSim, setTrackCorporateSim] = useState<boolean>(false);
-  const [linkedSimId, setLinkedSimId] = useState<string | null>(null);
-  const [simOperator, setSimOperator] = useState<"Grameenphone" | "Robi" | "Banglalink" | "Airtel" | "Teletalk">(
-    detectBdOperator(initialData?.phone)
-  );
-  const [simCreditLimit, setSimCreditLimit] = useState<string>("1000");
 
   const defaultCompany =
     settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
@@ -50,6 +75,24 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [selectedConcern, setSelectedConcern] = useState<string>(
     initialData?.sisterConcern || (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany)
   );
+  const [badgeId, setBadgeId] = useState<string>(initialData?.employeeId || "");
+  const [fullName, setFullName] = useState<string>(initialData?.name || "");
+  const [email, setEmail] = useState<string>(initialData?.email || "");
+  const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
+  const [designation, setDesignation] = useState<string>(initialData?.designation || "");
+  const [departmentVal, setDepartmentVal] = useState<string>(initialData?.department || "");
+  const [locationVal, setLocationVal] = useState<string>(initialData?.location || "");
+  const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
+  const [joiningDate, setJoiningDate] = useState<string>(toDateStr(initialData?.joiningDate, true));
+  const [inactiveDate, setInactiveDate] = useState<string>(toDateStr(initialData?.inactiveDate, true));
+  const [offboardingNote, setOffboardingNote] = useState<string>(initialData?.offboardingNote || "");
+
+  const [trackCorporateSim, setTrackCorporateSim] = useState<boolean>(false);
+  const [linkedSimId, setLinkedSimId] = useState<string | null>(null);
+  const [simOperator, setSimOperator] = useState<"Grameenphone" | "Robi" | "Banglalink" | "Airtel" | "Teletalk">(
+    detectBdOperator(initialData?.phone)
+  );
+  const [simCreditLimit, setSimCreditLimit] = useState<string>("1000");
 
   useEffect(() => {
     if (!employeeId && !initialData?.sisterConcern) {
@@ -62,14 +105,21 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       try {
         const [locSnap, deptSnap] = await Promise.all([
           getDocs(collection(db, "locations")),
-          getDocs(collection(db, "departments"))
+          getDocs(collection(db, "departments")),
         ]);
-        setLocations(locSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
-        setDepartments(deptSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
+        const locList = locSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any));
+        const deptList = deptSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any));
+        setLocations(locList);
+        setDepartments(deptList);
+        if (!initialData?.location && locList.length > 0) {
+          setLocationVal((prev) => prev || locList[0].name);
+        }
+        if (!initialData?.department && deptList.length > 0) {
+          setDepartmentVal((prev) => prev || deptList[0].name);
+        }
+
         if (employeeId) {
-          const simSnap = await getDocs(
-            query(collection(db, "sim_cards"), where("employeeId", "==", employeeId))
-          );
+          const simSnap = await getDocs(query(collection(db, "sim_cards"), where("employeeId", "==", employeeId)));
           const firstSim = simSnap.docs[0];
           if (firstSim) {
             const simData = firstSim.data() as any;
@@ -85,31 +135,37 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       } catch (err) {
         try {
           handleFirestoreError(err, OperationType.GET, "locations");
-        } catch {
-          // Graceful fallback
-        }
+        } catch {}
       } finally {
         setLoadingDropdowns(false);
       }
     };
 
     fetchDropdownData();
-  }, [employeeId, initialData?.phone]);
+  }, [employeeId, initialData?.phone, initialData?.location, initialData?.department]);
 
-  // Use only user-configured departments & locations from the database
-  const availableDepartments = Array.from(
-    new Set([
-      ...departments.map((d) => d.name),
-      ...(initialData?.department ? [initialData.department] : []),
-    ])
-  ).filter(Boolean);
+  const availableDepartments = useMemo(
+    () =>
+      Array.from(
+        new Set([...departments.map((d) => d.name), ...(initialData?.department ? [initialData.department] : [])])
+      ).filter(Boolean),
+    [departments, initialData?.department]
+  );
 
-  const availableLocations = Array.from(
-    new Set([
-      ...locations.map((l) => l.name),
-      ...(initialData?.location ? [initialData.location] : []),
-    ])
-  ).filter(Boolean);
+  const availableLocations = useMemo(
+    () =>
+      Array.from(
+        new Set([...locations.map((l) => l.name), ...(initialData?.location ? [initialData.location] : [])])
+      ).filter(Boolean),
+    [locations, initialData?.location]
+  );
+
+  const initials = useMemo(() => {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "ST";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }, [fullName]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -121,12 +177,9 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
     setLoading(true);
     setError("");
 
-    const formData = new FormData(e.currentTarget);
-    const data = Object.fromEntries(formData.entries());
-
-    const trimmedEmployeeId = ((data.employeeId as string) || "").trim();
-    const trimmedName = ((data.name as string) || "").trim();
-    const trimmedEmail = ((data.email as string) || "").trim();
+    const trimmedEmployeeId = badgeId.trim();
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
 
     if (!trimmedEmployeeId || !trimmedName || !trimmedEmail) {
       setError("Employee ID, Full Name, and Work Email are required.");
@@ -137,7 +190,6 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
     try {
       const resolvedConcern =
         selectedConcern ||
-        (data.sisterConcern as string) ||
         initialData?.sisterConcern ||
         (activeSisterConcern !== "All" ? activeSisterConcern : defaultCompany);
 
@@ -147,14 +199,19 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         name: trimmedName,
         email: trimmedEmail,
         phone: trimmedPhone,
-        designation: (data.designation as string)?.trim() || "Staff Member",
+        designation: designation.trim() || "Staff Member",
         sisterConcern: resolvedConcern,
-        department: ((data.department as string) || "").trim() || availableDepartments[0] || "",
-        location: ((data.location as string) || "").trim() || availableLocations[0] || "",
-        status: (data.status as string) || "Active",
-        joiningDate: data.joiningDate ? new Date(data.joiningDate as string).toISOString() : new Date().toISOString(),
-        inactiveDate: data.status === "Inactive" ? (data.inactiveDate ? new Date(data.inactiveDate as string).toISOString() : (initialData?.inactiveDate || new Date().toISOString())) : null,
-        offboardingNote: data.status === "Inactive" ? ((data.offboardingNote as string)?.trim() || "") : "",
+        department: departmentVal.trim() || availableDepartments[0] || "",
+        location: locationVal.trim() || availableLocations[0] || "",
+        status: statusValue || "Active",
+        joiningDate: joiningDate ? new Date(joiningDate).toISOString() : new Date().toISOString(),
+        inactiveDate:
+          statusValue === "Inactive"
+            ? inactiveDate
+              ? new Date(inactiveDate).toISOString()
+              : initialData?.inactiveDate || new Date().toISOString()
+            : null,
+        offboardingNote: statusValue === "Inactive" ? offboardingNote.trim() : "",
         updatedAt: serverTimestamp(),
       };
 
@@ -170,7 +227,6 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         savedEmpId = addedRef.id;
       }
 
-      // Sync linked corporate SIM & Credit Limit in one step so the user never enters mobile numbers twice
       if (trackCorporateSim && normalizePhoneNumber(trimmedPhone) && savedEmpId) {
         try {
           const parsedLimit = Math.max(0, Number(simCreditLimit) || 0);
@@ -218,10 +274,12 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       });
     } catch (err: any) {
       try {
-        handleFirestoreError(err, employeeId ? OperationType.UPDATE : OperationType.CREATE, employeeId ? `employees/${employeeId}` : "employees");
-      } catch {
-        // Continue
-      }
+        handleFirestoreError(
+          err,
+          employeeId ? OperationType.UPDATE : OperationType.CREATE,
+          employeeId ? `employees/${employeeId}` : "employees"
+        );
+      } catch {}
       const msg = String(err?.message || "");
       if (msg.toLowerCase().includes("unique constraint") || msg.toLowerCase().includes("duplicate")) {
         setError("An employee with this Work Email already exists. Please use a unique email address.");
@@ -233,303 +291,466 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
     }
   };
 
+  const inputBase =
+    "w-full h-10 pl-10 pr-3.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-mainetti-800 focus:ring-2 focus:ring-mainetti-800/15 outline-none transition-all";
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-h-[75vh] overflow-y-auto pr-1">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {/* Live Employee Profile Preview Strip */}
+      <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-mainetti-800 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+              {fullName.trim() || "New Employee Profile"}
+              {badgeId.trim() && (
+                <span className="ml-2 text-xs font-mono font-normal text-slate-500 dark:text-slate-400">
+                  {badgeId.trim()}
+                </span>
+              )}
+            </p>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              <span>{designation.trim() || "Staff Member"}</span>
+              {departmentVal && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{departmentVal}</span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{selectedConcern}</span>
+            </div>
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <p
+            className={`text-xs font-semibold ${
+              statusValue === "Active"
+                ? "text-emerald-600 dark:text-emerald-400"
+                : statusValue === "On Leave"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-rose-600 dark:text-rose-400"
+            }`}
+          >
+            {statusValue}
+          </p>
+          {locationVal && (
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5 truncate max-w-[140px]">
+              {locationVal}
+            </p>
+          )}
+        </div>
+      </div>
+
       {!user && (
-        <div className="p-4 bg-amber-50 text-amber-800 rounded-xl text-xs font-semibold border border-amber-200">
+        <div className="px-4 py-3 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 rounded-xl text-xs font-medium border border-amber-200 dark:border-amber-800">
           You are currently signed out. Please sign in to create or update employees.
         </div>
       )}
       {error && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-xl text-xs font-bold border border-red-200 flex items-center gap-2">
-          <AlertCircle size={16} className="text-red-600 shrink-0" />
+        <div className="px-4 py-3 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 rounded-xl text-xs font-semibold border border-red-200 dark:border-red-800 flex items-center gap-2.5">
+          <AlertCircle size={16} className="text-red-600 dark:text-red-400 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
-            <span className="flex items-center gap-1.5">
-              <Building2 size={13} className="text-mainetti-800" />
-              Sister Concern / Company *
-            </span>
-            <span className="text-[10px] text-gray-400 font-semibold lowercase">Select employee&apos;s company / operating unit</span>
-          </label>
-          <div className="relative">
-            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <select
-              required
-              name="sisterConcern"
-              value={selectedConcern}
-              onChange={(e) => setSelectedConcern(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-            >
-              {(settings.sisterConcerns && settings.sisterConcerns.length > 0
-                ? settings.sisterConcerns
-                : [{ id: "def", name: settings.companyName || "Mainetti IT", code: "DEF", location: "HQ" }]
-              ).map((sc) => (
-                <option key={sc.id} value={sc.name}>
-                  {sc.name} ({sc.code}) - {sc.location}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Employee ID / Badge *</label>
-          <div className="relative">
-            <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              required
-              name="employeeId"
-              defaultValue={initialData?.employeeId}
-              placeholder="e.g. MBD-10492"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Full Name *</label>
-          <div className="relative">
-            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              required
-              name="name"
-              defaultValue={initialData?.name}
-              placeholder="e.g. Ronju Ahamed"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Work Email *</label>
-          <div className="relative">
-            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              required
-              name="email"
-              type="email"
-              defaultValue={initialData?.email}
-              placeholder="e.g. employee@mainetti.com"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Contact Phone / Corporate Mobile</label>
-          <div className="relative">
-            <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              name="phone"
-              value={phoneValue}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                setPhoneValue(nextVal);
-                if (!linkedSimId && normalizePhoneNumber(nextVal).length >= 3) {
-                  setSimOperator(detectBdOperator(nextVal));
-                }
-              }}
-              placeholder="e.g. +880 1712-345678"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-          {normalizePhoneNumber(phoneValue).length >= 7 && (
-            <div className="pt-1.5 space-y-2">
-              <label className="inline-flex items-center gap-2 text-[11px] font-bold text-mainetti-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={trackCorporateSim}
-                  onChange={(e) => setTrackCorporateSim(e.target.checked)}
-                  className="rounded border-gray-300 text-mainetti-800 focus:ring-mainetti-800"
-                />
-                <Smartphone size={13} className="text-mainetti-800" />
-                <span>
-                  {linkedSimId
-                    ? "Linked Corporate SIM & Credit Limit"
-                    : "Track this number with a Monthly Credit Limit"}
-                </span>
-              </label>
-
-              {trackCorporateSim && (
-                <div className="grid grid-cols-2 gap-2 p-2.5 bg-mainetti-50/50 border border-mainetti-100 rounded-xl">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-gray-500 mb-0.5">
-                      Operator
-                    </label>
-                    <select
-                      value={simOperator}
-                      onChange={(e) => setSimOperator(e.target.value as any)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-800 outline-none"
-                    >
-                      <option value="Grameenphone">Grameenphone</option>
-                      <option value="Robi">Robi</option>
-                      <option value="Banglalink">Banglalink</option>
-                      <option value="Airtel">Airtel</option>
-                      <option value="Teletalk">Teletalk</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-gray-500 mb-0.5 flex items-center gap-1">
-                      <CreditCard size={10} /> Credit Limit ({settings.currency || "BDT"})
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="50"
-                      value={simCreditLimit}
-                      onChange={(e) => setSimCreditLimit(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-mono font-bold text-gray-900 outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Designation / Role</label>
-          <div className="relative">
-            <Briefcase className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              name="designation"
-              defaultValue={initialData?.designation}
-              placeholder="e.g. Senior IT Support Specialist"
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Department *</label>
-          <div className="relative">
-            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            {availableDepartments.length > 0 ? (
-              <select
+      {/* Section 1: Identity & Contact */}
+      <div className="space-y-4">
+        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Identity &amp; Contact</h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Full Name *
+            </label>
+            <div className="relative">
+              <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
                 required
-                name="department"
-                defaultValue={initialData?.department || availableDepartments[0]}
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
+                name="name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Ronju Ahamed"
+                className={inputBase}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Employee ID / Badge *
+            </label>
+            <div className="relative">
+              <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                required
+                name="employeeId"
+                value={badgeId}
+                onChange={(e) => setBadgeId(e.target.value)}
+                placeholder="e.g. MBD-10492"
+                className={`${inputBase} font-mono`}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Work Email *
+            </label>
+            <div className="relative">
+              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                required
+                name="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="e.g. employee@mainetti.com"
+                className={inputBase}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Contact Phone / Corporate Mobile
+            </label>
+            <div className="relative">
+              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                name="phone"
+                value={phoneValue}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setPhoneValue(nextVal);
+                  if (!linkedSimId && normalizePhoneNumber(nextVal).length >= 3) {
+                    setSimOperator(detectBdOperator(nextVal));
+                  }
+                }}
+                placeholder="e.g. +880 1712-345678"
+                className={`${inputBase} tabular-nums`}
+              />
+            </div>
+          </div>
+
+          {/* Inline Corporate SIM Sync (appears automatically once phone has 7+ digits) */}
+          <AnimatePresence>
+            {normalizePhoneNumber(phoneValue).length >= 7 && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="md:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
               >
-                {availableDepartments.map((dept) => (
-                  <option key={dept} value={dept}>{dept}</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                required
-                name="department"
-                defaultValue={initialData?.department || ""}
-                placeholder={loadingDropdowns ? "Loading departments..." : "Enter department name"}
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-              />
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <Smartphone size={15} className="text-mainetti-800 dark:text-mainetti-300 shrink-0" />
+                    <span>
+                      {linkedSimId
+                        ? "Linked Corporate SIM & Monthly Credit Limit"
+                        : "Also register this number in Corporate SIMs with a Monthly Credit Limit"}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={trackCorporateSim}
+                    onChange={(e) => setTrackCorporateSim(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-mainetti-800 focus:ring-mainetti-800 cursor-pointer"
+                  />
+                </label>
+
+                {trackCorporateSim && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        Telecom Operator
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={simOperator}
+                          onChange={(e) => setSimOperator(e.target.value as any)}
+                          className="w-full h-9 px-3 pr-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none appearance-none cursor-pointer"
+                        >
+                          <option value="Grameenphone">Grameenphone</option>
+                          <option value="Robi">Robi</option>
+                          <option value="Banglalink">Banglalink</option>
+                          <option value="Airtel">Airtel</option>
+                          <option value="Teletalk">Teletalk</option>
+                        </select>
+                        <ChevronDown
+                          size={14}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                          <CreditCard size={12} />
+                          <span>Credit Limit ({settings.currency || "BDT"})</span>
+                        </label>
+                        <div className="flex items-center gap-1">
+                          {SIM_CREDIT_PRESETS.slice(0, 3).map((amt) => (
+                            <button
+                              key={amt}
+                              type="button"
+                              onClick={() => setSimCreditLimit(amt)}
+                              className={`px-1.5 py-0.5 text-[10px] font-semibold rounded transition-colors cursor-pointer tabular-nums ${
+                                simCreditLimit === amt
+                                  ? "bg-mainetti-800 text-white"
+                                  : "bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-300/70"
+                              }`}
+                            >
+                              {amt}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        value={simCreditLimit}
+                        onChange={(e) => setSimCreditLimit(e.target.value)}
+                        className="w-full h-9 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-slate-100 outline-none tabular-nums"
+                      />
+                    </div>
+                  </div>
+                )}
+              </motion.div>
             )}
-          </div>
+          </AnimatePresence>
         </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Location / Plant *</label>
-          <div className="relative">
-            <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            {availableLocations.length > 0 ? (
-              <select
-                required
-                name="location"
-                defaultValue={initialData?.location || availableLocations[0]}
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-              >
-                {availableLocations.map((loc) => (
-                  <option key={loc} value={loc}>{loc}</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                required
-                name="location"
-                defaultValue={initialData?.location || ""}
-                placeholder={loadingDropdowns ? "Loading locations..." : "Enter location name"}
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-              />
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Employment Status *</label>
-          <div className="relative">
-            <Activity className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <select
-              required
-              name="status"
-              value={statusValue}
-              onChange={(e) => setStatusValue(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
-            >
-              <option value="Active">Active Employee</option>
-              <option value="On Leave">On Leave</option>
-              <option value="Inactive">Inactive / Resigned</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Joining Date</label>
-          <div className="relative">
-            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-            <input
-              name="joiningDate"
-              type="date"
-              defaultValue={initialData?.joiningDate ? new Date(initialData.joiningDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all"
-            />
-          </div>
-        </div>
-
-        {statusValue === "Inactive" && (
-          <div className="md:col-span-2 p-4 bg-rose-50/70 border border-rose-200 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-rose-800 uppercase tracking-wider">Inactive / Leaving Date</label>
-              <input
-                name="inactiveDate"
-                type="date"
-                defaultValue={initialData?.inactiveDate ? new Date(initialData.inactiveDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}
-                className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl text-xs font-semibold text-gray-900 focus:ring-2 focus:ring-mainetti-800 outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-rose-800 uppercase tracking-wider">Exit / Offboarding Note</label>
-              <input
-                name="offboardingNote"
-                type="text"
-                defaultValue={initialData?.offboardingNote || ""}
-                placeholder="e.g. Resigned — Laptop & ID returned"
-                className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl text-xs font-semibold text-gray-900 focus:ring-2 focus:ring-mainetti-800 outline-none"
-              />
-            </div>
-          </div>
-        )}
       </div>
 
-      <div className="flex items-center gap-3 pt-3 border-t border-gray-100">
+      {/* Section 2: Role & Organization */}
+      <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-4">
+        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Organization &amp; Role</h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="md:col-span-2 space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Sister Concern / Company *
+            </label>
+            <div className="relative">
+              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+              <select
+                required
+                name="sisterConcern"
+                value={selectedConcern}
+                onChange={(e) => setSelectedConcern(e.target.value)}
+                className={`${inputBase} pr-9 appearance-none cursor-pointer`}
+              >
+                {(settings.sisterConcerns && settings.sisterConcerns.length > 0
+                  ? settings.sisterConcerns
+                  : [{ id: "def", name: settings.companyName || "Mainetti IT", code: "DEF", location: "HQ" }]
+                ).map((sc) => (
+                  <option key={sc.id} value={sc.name}>
+                    {sc.name} ({sc.code}) — {sc.location}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={15}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Designation / Role
+            </label>
+            <div className="relative">
+              <Briefcase className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                name="designation"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                placeholder="e.g. Senior IT Support Specialist"
+                className={inputBase}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Department *
+            </label>
+            <div className="relative">
+              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+              {availableDepartments.length > 0 ? (
+                <>
+                  <select
+                    required
+                    name="department"
+                    value={departmentVal || availableDepartments[0]}
+                    onChange={(e) => setDepartmentVal(e.target.value)}
+                    className={`${inputBase} pr-9 appearance-none cursor-pointer`}
+                  >
+                    {availableDepartments.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={15}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </>
+              ) : (
+                <input
+                  required
+                  name="department"
+                  value={departmentVal}
+                  onChange={(e) => setDepartmentVal(e.target.value)}
+                  placeholder={loadingDropdowns ? "Loading departments..." : "Enter department name"}
+                  className={inputBase}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Location / Plant *
+            </label>
+            <div className="relative">
+              <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+              {availableLocations.length > 0 ? (
+                <>
+                  <select
+                    required
+                    name="location"
+                    value={locationVal || availableLocations[0]}
+                    onChange={(e) => setLocationVal(e.target.value)}
+                    className={`${inputBase} pr-9 appearance-none cursor-pointer`}
+                  >
+                    {availableLocations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={15}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                </>
+              ) : (
+                <input
+                  required
+                  name="location"
+                  value={locationVal}
+                  onChange={(e) => setLocationVal(e.target.value)}
+                  placeholder={loadingDropdowns ? "Loading locations..." : "Enter location name"}
+                  className={inputBase}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Joining Date
+            </label>
+            <div className="relative">
+              <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                name="joiningDate"
+                type="date"
+                value={joiningDate}
+                onChange={(e) => setJoiningDate(e.target.value)}
+                className={`${inputBase} tabular-nums`}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 3: Employment Status */}
+      <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
+        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          Employment Status *
+        </label>
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+          {EMPLOYMENT_STATUSES.map((st) => {
+            const active = statusValue === st.value;
+            return (
+              <button
+                key={st.value}
+                type="button"
+                onClick={() => setStatusValue(st.value)}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  active
+                    ? `${st.activeClass} shadow-xs`
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <AnimatePresence>
+          {statusValue === "Inactive" && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="p-4 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+            >
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-rose-800 dark:text-rose-300">
+                  Inactive / Leaving Date
+                </label>
+                <input
+                  name="inactiveDate"
+                  type="date"
+                  value={inactiveDate}
+                  onChange={(e) => setInactiveDate(e.target.value)}
+                  className="w-full h-9 px-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-rose-800 dark:text-rose-300">
+                  Exit / Offboarding Note
+                </label>
+                <input
+                  name="offboardingNote"
+                  type="text"
+                  value={offboardingNote}
+                  onChange={(e) => setOffboardingNote(e.target.value)}
+                  placeholder="e.g. Resigned — Laptop & ID returned"
+                  className="w-full h-9 px-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none"
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Sticky Footer Action Bar */}
+      <div className="sticky -bottom-5 sm:-bottom-6 -mx-5 sm:-mx-6 px-5 sm:px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
         <button
           type="button"
           onClick={onCancel}
-          className="flex-1 px-5 py-3 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-all text-sm cursor-pointer"
+          className="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors text-sm cursor-pointer"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={loading}
-          className="flex-1 px-5 py-3 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer"
+          className="px-6 py-2.5 bg-mainetti-800 text-white rounded-xl font-semibold hover:bg-mainetti-900 transition-colors shadow-sm disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer"
         >
-          {loading && <Loader2 size={16} className="animate-spin" />}
-          <span>{loading ? (employeeId ? "Updating..." : "Adding...") : (employeeId ? "Update Employee" : "Add Employee")}</span>
+          {loading ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+          <span>{loading ? (employeeId ? "Updating..." : "Adding...") : employeeId ? "Update Employee" : "Add Employee"}</span>
         </button>
       </div>
     </form>

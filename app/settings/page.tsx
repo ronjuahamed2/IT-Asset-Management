@@ -3,10 +3,10 @@
 import { useState, useEffect, Suspense } from "react";
 import { 
   Settings as SettingsIcon, 
-  Save, 
+  Save,
   Building2, 
   Globe, 
-  Calendar, 
+  Calendar,
   Banknote,
   CheckCircle2,
   AlertCircle,
@@ -33,7 +33,8 @@ import {
   Download,
   FileText,
   Eye,
-  EyeOff
+  EyeOff,
+  ChevronDown
 } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -416,8 +417,7 @@ function SettingsContent() {
     setLoading(false);
   }, [ctxSettings]);
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleLogoFile = (file: File) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setMessage({ type: "error", text: "Please select a valid image file (PNG, JPG, WebP, or SVG)." });
@@ -444,12 +444,28 @@ function SettingsContent() {
           ctx.drawImage(img, 0, 0, w, h);
           const resizedUrl = canvas.toDataURL("image/png");
           setSettings((prev) => ({ ...prev, logoDataUrl: resizedUrl }));
-          setMessage({ type: "success", text: "Logo loaded! Click 'Save Configuration' to apply across the portal." });
+          setMessage({ type: "success", text: "Logo loaded! Click 'Save Organization & Branding' to apply across the portal." });
         }
       };
       img.src = String(reader.result || "");
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleDiscardGeneral = () => {
+    setSettings((prev) => ({
+      ...prev,
+      companyName: ctxSettings.companyName || "Mainetti IT",
+      portalSubtitle: ctxSettings.portalSubtitle || "IT Portal",
+      divisionName: ctxSettings.divisionName || "Enterprise Technology & Infrastructure",
+      logoDataUrl: ctxSettings.logoDataUrl || "",
+      sidebarTheme: ctxSettings.sidebarTheme || "light",
+      showDemoLoginHelper: ctxSettings.showDemoLoginHelper ?? false,
+      currency: ctxSettings.currency || "BDT",
+      dateFormat: ctxSettings.dateFormat || "MM/DD/YYYY",
+      timezone: ctxSettings.timezone || "UTC",
+    }));
+    setMessage(null);
   };
 
   const handleSave = async (e?: React.FormEvent) => {
@@ -533,10 +549,10 @@ function SettingsContent() {
 
       {message && (
         <div
-          className={`p-4 rounded-2xl border flex items-center gap-3 text-sm font-bold ${
+          className={`p-4 rounded-2xl border flex items-center gap-3 text-sm font-semibold ${
             message.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-800"
+              ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300"
+              : "bg-red-50 dark:bg-rose-950/40 border-red-200 dark:border-rose-800/70 text-red-800 dark:text-rose-300"
           }`}
         >
           {message.type === "success" ? <CheckCircle2 size={18} className="shrink-0" /> : <AlertCircle size={18} className="shrink-0" />}
@@ -544,12 +560,10 @@ function SettingsContent() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 space-y-8">
           {activeTab === "general" && (
-            <div 
-              className="space-y-8"
-            >
+            <div className="space-y-8">
               <Card className="p-6 sm:p-8 rounded-2xl">
                 <div className="flex items-center gap-4 mb-6">
                   <div className="p-3.5 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 rounded-xl shadow-2xs">
@@ -573,22 +587,26 @@ function SettingsContent() {
                       )}
                     </div>
                     <div>
-                      <p className="text-base font-black text-gray-900 leading-tight">
+                      <p className="text-base font-black text-gray-900 dark:text-white leading-tight">
                         {settings.companyName || "Mainetti IT"}
                       </p>
-                      <p className="text-[9.5px] font-medium tracking-[0.04em] text-mainetti-800/80 mt-0.5">
+                      <p className="text-[10px] font-medium tracking-[0.04em] text-mainetti-800/80 dark:text-rose-300/90 mt-0.5">
                         {formatPortalSubtitle(settings.portalSubtitle)}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-mainetti-50 border border-gray-200 hover:border-mainetti-300 text-xs font-bold text-gray-800 rounded-xl cursor-pointer transition-colors shadow-2xs">
-                      <Upload size={14} className="text-mainetti-800" />
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-900 hover:bg-mainetti-50 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-mainetti-300 text-xs font-bold text-gray-800 dark:text-slate-100 rounded-xl cursor-pointer transition-colors shadow-2xs">
+                      <Upload size={14} className="text-mainetti-800 dark:text-rose-400" />
                       <span>Upload Logo</span>
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={handleLogoUpload}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleLogoFile(file);
+                          e.target.value = "";
+                        }}
                         className="hidden"
                       />
                     </label>
@@ -596,7 +614,7 @@ function SettingsContent() {
                       <button
                         type="button"
                         onClick={() => setSettings((prev) => ({ ...prev, logoDataUrl: "" }))}
-                        className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-rose-50 border border-gray-200 hover:border-rose-200 text-xs font-bold text-rose-700 rounded-xl cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-3 py-2 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-gray-200 dark:border-slate-700 hover:border-rose-200 text-xs font-bold text-rose-700 dark:text-rose-300 rounded-xl cursor-pointer transition-colors"
                       >
                         <RotateCcw size={13} />
                         <span>Reset Logo</span>
@@ -606,41 +624,41 @@ function SettingsContent() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Company / Brand Name *</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Company / Brand Name *</label>
                     <input 
                       type="text"
                       value={settings.companyName}
                       onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
-                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      className="w-full h-11 px-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all"
                       placeholder="e.g. Mainetti IT or Your Company"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Portal Subtitle (Sidebar)</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Portal Subtitle (Sidebar)</label>
                     <input 
                       type="text"
                       value={settings.portalSubtitle}
                       onChange={(e) => setSettings({ ...settings, portalSubtitle: e.target.value })}
-                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      className="w-full h-11 px-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all"
                       placeholder="e.g. IT Portal"
                     />
                   </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Division / Dashboard Tagline</label>
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Division / Dashboard Tagline</label>
                     <input 
                       type="text"
                       value={settings.divisionName}
                       onChange={(e) => setSettings({ ...settings, divisionName: e.target.value })}
-                      className="w-full px-5 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-semibold focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+                      className="w-full h-11 px-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all"
                       placeholder="e.g. Enterprise Technology & Infrastructure"
                     />
                   </div>
 
                   {/* Sidebar Theme Picker */}
                   <div className="space-y-2 md:col-span-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-1.5">
-                      <Palette size={12} /> Sidebar Navigation Theme
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Palette size={13} /> Sidebar Navigation Theme
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {[
@@ -652,16 +670,16 @@ function SettingsContent() {
                           key={opt.id}
                           type="button"
                           onClick={() => setSettings({ ...settings, sidebarTheme: opt.id as any })}
-                          className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                             settings.sidebarTheme === opt.id
-                              ? "border-mainetti-800 ring-2 ring-mainetti-100 bg-mainetti-50/40"
-                              : "border-gray-200 hover:border-gray-300 bg-white"
+                              ? "border-mainetti-800 ring-2 ring-mainetti-800/15 bg-mainetti-50/40 dark:bg-rose-950/30 dark:border-rose-500"
+                              : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/50"
                           }`}
                         >
                           <span className={`w-7 h-7 rounded-lg border shrink-0 ${opt.preview}`} />
                           <div>
-                            <p className="text-xs font-bold text-gray-900">{opt.label}</p>
-                            <p className="text-[10px] text-gray-500">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{opt.label}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
                               {settings.sidebarTheme === opt.id ? "Selected" : "Click to apply"}
                             </p>
                           </div>
@@ -671,16 +689,16 @@ function SettingsContent() {
                   </div>
 
                   {/* Login Helper Toggle */}
-                  <div className="md:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/60">
+                  <div className="md:col-span-2 flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700">
                     <div>
-                      <p className="text-xs font-bold text-gray-900">Show Quick Admin Helper on Login Screen</p>
-                      <p className="text-[11px] text-gray-500">Keep disabled in live production so default credentials aren&apos;t shown publicly.</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Show Quick Admin Helper on Login Screen</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Keep disabled in live production so default credentials aren&apos;t shown publicly.</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSettings({ ...settings, showDemoLoginHelper: !settings.showDemoLoginHelper })}
                       className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
-                        settings.showDemoLoginHelper ? "bg-mainetti-800" : "bg-gray-300"
+                        settings.showDemoLoginHelper ? "bg-mainetti-800" : "bg-slate-300 dark:bg-slate-700"
                       }`}
                     >
                       <span
@@ -691,14 +709,14 @@ function SettingsContent() {
                     </button>
                   </div>
 
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Currency</label>
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Currency</label>
                     <div className="relative">
-                      <Banknote className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <Banknote className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                       <select 
                         value={settings.currency}
                         onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
-                        className="w-full pl-12 pr-6 py-3.5 bg-gray-50 border border-gray-200/60 rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all appearance-none"
+                        className="w-full h-11 pl-10 pr-10 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
                       >
                         <option value="BDT">BDT - Bangladeshi Taka</option>
                         <option value="USD">USD - US Dollar</option>
@@ -706,16 +724,25 @@ function SettingsContent() {
                         <option value="GBP">GBP - British Pound</option>
                         <option value="JPY">JPY - Japanese Yen</option>
                       </select>
+                      <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-6 pt-6 border-t border-gray-100 flex justify-end">
+                <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={handleDiscardGeneral}
+                    disabled={saving}
+                    className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Reset
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSave()}
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50"
                   >
                     <Save size={15} />
                     <span>{saving ? "Saving..." : "Save Branding & Theme"}</span>
@@ -734,35 +761,38 @@ function SettingsContent() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                  <div className="space-y-3">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Date Format</label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Date Format</label>
                     <div className="relative">
-                      <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                       <select 
                         value={settings.dateFormat}
                         onChange={(e) => setSettings({ ...settings, dateFormat: e.target.value })}
-                        className="w-full pl-14 pr-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
+                        className="w-full h-11 pl-10 pr-10 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
                       >
                         <option value="MM/DD/YYYY">MM/DD/YYYY</option>
                         <option value="DD/MM/YYYY">DD/MM/YYYY</option>
                         <option value="YYYY-MM-DD">YYYY-MM-DD</option>
                       </select>
+                      <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
                   </div>
-                  <div className="space-y-3">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Timezone</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Timezone</label>
                     <div className="relative">
-                      <Globe className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <Globe className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                       <select 
                         value={settings.timezone}
                         onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-                        className="w-full pl-14 pr-6 py-4 bg-gray-50 border border-transparent rounded-2xl text-sm font-black focus:bg-white focus:ring-4 focus:ring-blue-50 focus:border-blue-200 outline-none transition-all appearance-none"
+                        className="w-full h-11 pl-10 pr-10 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all appearance-none cursor-pointer"
                       >
+                        <option value="Asia/Dhaka">Asia/Dhaka (BST · UTC+6)</option>
                         <option value="UTC">UTC (Universal Time Coordinated)</option>
                         <option value="EST">EST (Eastern Standard Time)</option>
                         <option value="PST">PST (Pacific Standard Time)</option>
                       </select>
+                      <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
                   </div>
                 </div>
@@ -1461,22 +1491,16 @@ function SettingsContent() {
             </Link>
           </Card>
 
-          {activeTab === "general" && (
+          {activeTab === "notifications" && (
             <div className="sticky top-24">
-              <button 
+              <button
+                type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="w-full py-4 bg-mainetti-800 text-white rounded-2xl font-bold text-sm tracking-tight hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+                className="w-full py-3.5 bg-mainetti-800 text-white rounded-xl font-semibold text-sm hover:bg-mainetti-900 transition-all shadow-sm active:scale-[0.99] disabled:opacity-50 cursor-pointer"
               >
-                {saving ? "Saving Changes..." : "Save All Settings"}
+                {saving ? "Saving Alert Preferences..." : "Save Alert Preferences"}
               </button>
-              <p className="text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-3">
-                {ctxSettings.updatedAt
-                  ? `Last saved: ${new Date(ctxSettings.updatedAt).toLocaleString()}`
-                  : dbHealth?.mode === "mssql"
-                    ? "Synced with MS SQL Server"
-                    : "Synced with Cloud Firestore"}
-              </p>
             </div>
           )}
         </div>

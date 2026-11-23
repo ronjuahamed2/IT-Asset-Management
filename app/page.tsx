@@ -752,7 +752,9 @@ export default function Dashboard() {
       <Modal
         isOpen={modalType === "asset"}
         onClose={() => setModalType(null)}
-        title="Add New Asset"
+        maxWidth="2xl"
+        title="Add New Hardware Asset"
+        subtitle="Register hardware identity, procurement cost, warranty & optional network specs"
       >
         <AssetForm
           onSuccess={() => {
@@ -766,7 +768,9 @@ export default function Dashboard() {
       <Modal
         isOpen={modalType === "license"}
         onClose={() => setModalType(null)}
-        title="Add New License"
+        maxWidth="2xl"
+        title="Add Software or Device License"
+        subtitle="Configure user seats or hardware nodes, renewal schedule, and compliance limits"
       >
         <LicenseForm
           onSuccess={() => setModalType(null)}

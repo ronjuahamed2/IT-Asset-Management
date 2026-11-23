@@ -309,7 +309,9 @@ export default function VendorsPage() {
           setIsModalOpen(false);
           setEditingVendor(null);
         }}
+        maxWidth="2xl"
         title={editingVendor ? "Edit Vendor Profile" : "Register New Supplier"}
+        subtitle="Manage approved IT hardware, software, and service vendor contacts"
       >
         <VendorForm
           initialData={editingVendor}

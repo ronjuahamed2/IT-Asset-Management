@@ -453,7 +453,9 @@ export default function MaintenancePage() {
           setIsModalOpen(false);
           setEditingMaintenance(null);
         }}
+        maxWidth="2xl"
         title={editingMaintenance ? "Edit Maintenance Record" : "Schedule Hardware Service"}
+        subtitle="Log repair orders and automatically keep hardware inventory status in sync"
       >
         <MaintenanceForm 
           initialData={editingMaintenance}

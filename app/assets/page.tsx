@@ -1410,13 +1410,27 @@ function AssetListContent() {
       />
 
       {/* Modal for Add/Edit/Assign */}
-      <Modal 
-        isOpen={isModalOpen} 
+      <Modal
+        isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+        maxWidth="2xl"
         title={
-          modalType === "add" ? "Add New Hardware Asset" : 
-          modalType === "edit" ? `Edit Asset - ${selectedAsset?.name || ""}` : 
-          modalType === "assign" ? `Assign Asset - ${selectedAsset?.name || ""}` : ""
+          modalType === "add"
+            ? "Add New Hardware Asset"
+            : modalType === "edit"
+            ? `Edit Asset — ${selectedAsset?.name || ""}`
+            : modalType === "assign"
+            ? `Assign Asset — ${selectedAsset?.name || ""}`
+            : ""
+        }
+        subtitle={
+          modalType === "add"
+            ? "Register hardware identity, procurement cost, warranty & optional network specs"
+            : modalType === "edit"
+            ? "Update hardware details, warranty dates, or infrastructure attributes"
+            : modalType === "assign"
+            ? "Allocate hardware to an employee or return it to stock"
+            : undefined
         }
       >
         {modalType === "add" && (

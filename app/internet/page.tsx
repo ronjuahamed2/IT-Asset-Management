@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
+import IpAddressInput from "@/components/IpAddressInput";
 import { db } from "@/lib/firebase";
 import {
   collection,
@@ -45,7 +46,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
-import { cn, matchesSisterConcern } from "@/lib/utils";
+import { cn, matchesSisterConcern, isValidIpv4 } from "@/lib/utils";
 import { downloadCsv } from "@/lib/google-sheets";
 
 interface IspConnection {
@@ -565,6 +566,10 @@ export default function InternetIspPage() {
   const handleSaveConnection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!connForm.providerName.trim() || !connForm.location.trim()) return;
+    if (connForm.publicIp.trim() && !isValidIpv4(connForm.publicIp)) {
+      toast.error("Invalid Public IP", "Please enter all 4 IPv4 octets between 0 and 255 (e.g. 103.145.22.10).");
+      return;
+    }
     setSavingConn(true);
     try {
       const payload = {
@@ -2025,15 +2030,16 @@ export default function InternetIspPage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10.5px] font-black text-gray-500 uppercase tracking-wider">
-                Public / Static IP
-              </label>
-              <input
-                type="text"
+              <div className="flex items-center justify-between">
+                <label className="text-[10.5px] font-black text-gray-500 uppercase tracking-wider">
+                  Public / Static IP
+                </label>
+                <span className="text-[10px] font-medium text-gray-400">IPv4 · Auto-dot</span>
+              </div>
+              <IpAddressInput
                 value={connForm.publicIp}
-                onChange={(e) => setConnForm({ ...connForm, publicIp: e.target.value })}
-                placeholder="e.g. 103.145.22.10"
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono font-bold outline-none"
+                onChange={(val) => setConnForm({ ...connForm, publicIp: val })}
+                placeholder="103.145.22.10"
               />
             </div>
 

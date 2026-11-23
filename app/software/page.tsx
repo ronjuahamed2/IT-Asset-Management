@@ -551,7 +551,9 @@ export default function SoftwareLicenses() {
           setIsAddEditModalOpen(false);
           setEditingLicense(null);
         }}
-        title={editingLicense ? `Edit License - ${editingLicense.name}` : "Add New Software License"}
+        maxWidth="2xl"
+        title={editingLicense ? `Edit License — ${editingLicense.name}` : "Add Software or Device License"}
+        subtitle="Configure user seats or hardware nodes, renewal schedule, and compliance limits"
       >
         <LicenseForm 
           initialData={editingLicense || {

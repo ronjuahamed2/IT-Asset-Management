@@ -540,7 +540,13 @@ export default function EmployeeList() {
           setIsModalOpen(false);
           setEditingEmployee(null);
         }}
-        title={editingEmployee ? `Edit Employee - ${editingEmployee.name}` : "Add New Employee"}
+        maxWidth="2xl"
+        title={editingEmployee ? `Edit Employee — ${editingEmployee.name}` : "Add New Employee"}
+        subtitle={
+          editingEmployee
+            ? "Update staff contact details, placement, corporate SIM, or status"
+            : "Create an employee record with optional Corporate SIM tracking"
+        }
       >
         <EmployeeForm 
           initialData={editingEmployee || {

@@ -79,5 +79,14 @@ export function isValidAssetSerialNumber(value: unknown): boolean {
   return !PLACEHOLDER_SERIALS.has(clean.toLowerCase());
 }
 
-
-
+export function isValidIpv4(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  const parts = trimmed.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    const num = Number(part);
+    return num >= 0 && num <= 255;
+  });
+}
