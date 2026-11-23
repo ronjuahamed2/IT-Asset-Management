@@ -32,11 +32,13 @@ import { useAuth } from "@/context/AuthContext";
 
 export default function CategoryManagement() {
   const { settings, addCategory, updateCategory, deleteCategory } = useSettings();
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, canEdit } = useAuth();
 
-  const effectiveIsAdmin = isAdmin || 
-    user?.email?.toLowerCase() === "ronjuahamed24@gmail.com" || 
-    (user as any)?.username === "admin" || 
+  const effectiveIsAdmin =
+    isAdmin ||
+    canEdit("settings") ||
+    user?.email?.toLowerCase() === "ronjuahamed24@gmail.com" ||
+    (user as any)?.username === "admin" ||
     (user as any)?.role === "Admin";
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -188,24 +190,24 @@ export default function CategoryManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-2">
-              <Tag size={24} className="text-mainetti-800" />
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+              <Tag size={22} className="text-mainetti-800 dark:text-rose-400" />
               <span>Asset Categories</span>
             </h2>
             {effectiveIsAdmin ? (
-              <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <ShieldCheck size={12} />
-                Admin Full Access
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                <ShieldCheck size={13} />
+                Edit Enabled
               </span>
             ) : (
-              <span className="text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <Lock size={12} />
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                <Lock size={13} />
                 Read Only
               </span>
             )}
           </div>
-          <p className="text-xs text-gray-500 font-medium mt-1">
-            Create, modify, and manage hardware classifications. Categories defined here automatically sync to the Asset Registration form and reports.
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Create, modify, and manage hardware classifications synced to Asset Registration forms and reports.
           </p>
         </div>
 
@@ -213,36 +215,36 @@ export default function CategoryManagement() {
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="flex items-center justify-center gap-2 px-5 py-3 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-semibold text-xs transition-colors shadow-sm cursor-pointer shrink-0"
           >
-            <Plus size={16} />
+            <Plus size={15} />
             <span>Add Category</span>
           </button>
         ) : (
-          <div className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-500 rounded-2xl text-xs font-bold border border-gray-200 shrink-0">
+          <div className="flex items-center gap-2 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 shrink-0">
             <Lock size={14} />
-            <span>Admin Required to Add</span>
+            <span>Read-Only Mode</span>
           </div>
         )}
       </div>
 
       {/* Action Message Banner */}
       {actionMessage && (
-        <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 animate-in fade-in duration-200 ${
-          actionMessage.type === "success" 
-            ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
-            : "bg-red-50 border-red-200 text-red-700"
+        <div className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+          actionMessage.type === "success"
+            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300"
+            : "bg-red-50 dark:bg-rose-950/40 border-red-200 dark:border-rose-800/70 text-red-700 dark:text-rose-300"
         }`}>
           <div className="flex items-center gap-2">
             {actionMessage.type === "success" ? (
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              <CheckCircle2 size={16} className="shrink-0" />
             ) : (
-              <AlertCircle size={16} className="text-red-600 shrink-0" />
+              <AlertCircle size={16} className="shrink-0" />
             )}
             <span>{actionMessage.text}</span>
           </div>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setActionMessage(null)}
             className="text-xs hover:underline cursor-pointer"
           >
@@ -253,21 +255,21 @@ export default function CategoryManagement() {
 
       {/* Non-Admin Notice Banner */}
       {!effectiveIsAdmin && (
-        <div className="flex items-center gap-2.5 p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-amber-800 text-xs font-semibold">
-          <ShieldAlert size={16} className="shrink-0 text-amber-700" />
-          <span>You are viewing categories in read-only mode. Adding, editing, and deleting asset categories is restricted to Administrators.</span>
+        <div className="flex items-center gap-2.5 p-3.5 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-xl text-amber-800 dark:text-amber-300 text-xs font-medium">
+          <ShieldAlert size={16} className="shrink-0" />
+          <span>You are viewing categories in read-only mode. Modifying categories requires Settings Edit permission.</span>
         </div>
       )}
 
       {/* Search box */}
       <div className="relative max-w-md">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         <input
           type="text"
           placeholder="Search categories by name, code or description..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-11 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-semibold focus:ring-4 focus:ring-mainetti-50 focus:border-mainetti-300 outline-none transition-all"
+          className="w-full h-10 pl-10 pr-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all"
         />
       </div>
 
@@ -276,17 +278,17 @@ export default function CategoryManagement() {
         {filtered.map((cat) => (
           <Card
             key={cat.id || cat.name}
-            className="p-5 rounded-3xl border border-gray-100 hover:border-gray-200 bg-white shadow-xs transition-all flex flex-col justify-between space-y-4"
+            className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between space-y-4"
           >
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="w-10 h-10 rounded-2xl bg-mainetti-50 text-mainetti-800 flex items-center justify-center font-bold text-xs shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 flex items-center justify-center font-bold text-xs shrink-0">
                   {getCategoryIcon(cat.name)}
                 </div>
-                
+
                 <div className="flex items-center gap-1.5">
                   {cat.code && (
-                    <span className="text-[10px] font-mono font-bold uppercase bg-gray-100 text-gray-700 px-2 py-0.5 rounded-md border border-gray-200">
+                    <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
                       {cat.code}
                     </span>
                   )}
@@ -295,7 +297,7 @@ export default function CategoryManagement() {
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(cat)}
-                        className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                         title="Edit / Modify Category"
                       >
                         <Pencil size={14} />
@@ -303,7 +305,7 @@ export default function CategoryManagement() {
                       <button
                         type="button"
                         onClick={() => handleOpenDelete(cat)}
-                        className="p-1.5 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                         title="Delete Category"
                       >
                         <Trash2 size={14} />
@@ -314,18 +316,18 @@ export default function CategoryManagement() {
               </div>
 
               <div>
-                <h3 className="text-sm font-black text-gray-900 leading-tight">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                   {cat.name}
                 </h3>
-                <p className="text-[11px] text-gray-400 font-medium mt-1 line-clamp-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                   {cat.description || "Hardware & infrastructure asset category"}
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-gray-50 flex items-center justify-between text-[11px] font-semibold text-gray-400">
-              <span className="flex items-center gap-1">
-                <Layers size={12} className="text-gray-300" />
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <Layers size={12} />
                 Active in Asset Forms
               </span>
             </div>

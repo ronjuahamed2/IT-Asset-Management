@@ -31,6 +31,7 @@ import {
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import IpAddressInput from "@/components/IpAddressInput";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { db } from "@/lib/firebase";
 import {
   collection,
@@ -453,6 +454,22 @@ export default function InternetIspPage() {
       return true;
     });
   }, [concernLogs, dtConnectionFilter, dtCauseFilter, dtStatusFilter, dtPeriodFilter]);
+
+  const {
+    pageSize: connPageSize,
+    setPageSize: setConnPageSize,
+    currentPage: connPage,
+    setCurrentPage: setConnPage,
+    paginatedItems: paginatedConnections,
+  } = usePagination(filteredConnections, 25);
+
+  const {
+    pageSize: dtPageSize,
+    setPageSize: setDtPageSize,
+    currentPage: dtPage,
+    setCurrentPage: setDtPage,
+    paginatedItems: paginatedDowntimeLogs,
+  } = usePagination(filteredDowntimeLogs, 25);
 
   // ISP Provider Performance Leaderboard
   const providerSummaryRows = useMemo(() => {
@@ -1269,7 +1286,7 @@ export default function InternetIspPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
-                    {filteredConnections.map((conn) => {
+                    {paginatedConnections.map((conn) => {
                       const metrics = connectionMetricsMap[conn.id] || {
                         uptime30d: 100,
                         totalIncidents: 0,
@@ -1415,6 +1432,14 @@ export default function InternetIspPage() {
               </div>
             </div>
           )}
+          <TablePagination
+            totalItems={filteredConnections.length}
+            pageSize={connPageSize}
+            currentPage={connPage}
+            onPageChange={setConnPage}
+            onPageSizeChange={setConnPageSize}
+            itemLabel="connections"
+          />
         </div>
       )}
 
@@ -1552,7 +1577,7 @@ export default function InternetIspPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
-                    {filteredDowntimeLogs.map((log) => {
+                    {paginatedDowntimeLogs.map((log) => {
                       const mins = getEffectiveDurationMinutes(log);
                       return (
                         <tr key={log.id} className="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
@@ -1634,6 +1659,14 @@ export default function InternetIspPage() {
               </div>
             </div>
           )}
+          <TablePagination
+            totalItems={filteredDowntimeLogs.length}
+            pageSize={dtPageSize}
+            currentPage={dtPage}
+            onPageChange={setDtPage}
+            onPageSizeChange={setDtPageSize}
+            itemLabel="outage logs"
+          />
         </div>
       )}
 

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import ExportContactsModal from "@/components/ExportContactsModal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { db } from "@/lib/firebase";
 import {
   collection,
@@ -375,6 +376,22 @@ export default function SimCardsPage() {
       );
     });
   }, [companyBills, selectedMonth, overLimitOnly, search]);
+
+  const {
+    pageSize: simPageSize,
+    setPageSize: setSimPageSize,
+    currentPage: simPage,
+    setCurrentPage: setSimPage,
+    paginatedItems: paginatedSims,
+  } = usePagination(filteredSims, 25);
+
+  const {
+    pageSize: billPageSize,
+    setPageSize: setBillPageSize,
+    currentPage: billPage,
+    setCurrentPage: setBillPage,
+    paginatedItems: paginatedBills,
+  } = usePagination(filteredBills, 25);
 
   // KPI Metrics (scoped to sister concern)
   const kpis = useMemo(() => {
@@ -1492,7 +1509,7 @@ export default function SimCardsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
-                {filteredSims.map((sim) => {
+                {paginatedSims.map((sim) => {
                   const linkedEmp = sim.employeeId
                     ? employeeById.get(sim.employeeId)
                     : undefined;
@@ -1732,6 +1749,17 @@ export default function SimCardsPage() {
               </button>
             </div>
           )}
+          <div className="p-3 border-t border-gray-100 dark:border-slate-800">
+            <TablePagination
+              totalItems={filteredSims.length}
+              pageSize={simPageSize}
+              currentPage={simPage}
+              onPageChange={setSimPage}
+              onPageSizeChange={setSimPageSize}
+              itemLabel="SIM cards"
+              className="border-0 shadow-none p-0 bg-transparent dark:bg-transparent"
+            />
+          </div>
         </div>
       ) : (
         /* TAB 2: Monthly Billing & Over-Limit Tracker */
@@ -1752,7 +1780,7 @@ export default function SimCardsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
-                {filteredBills.map((bill) => {
+                {paginatedBills.map((bill) => {
                   const isOver = bill.excessAmount > 0;
                   return (
                     <tr
@@ -1882,6 +1910,17 @@ export default function SimCardsPage() {
               </button>
             </div>
           )}
+          <div className="p-3 border-t border-gray-100 dark:border-slate-800">
+            <TablePagination
+              totalItems={filteredBills.length}
+              pageSize={billPageSize}
+              currentPage={billPage}
+              onPageChange={setBillPage}
+              onPageSizeChange={setBillPageSize}
+              itemLabel="bills"
+              className="border-0 shadow-none p-0 bg-transparent dark:bg-transparent"
+            />
+          </div>
         </div>
       )}
 

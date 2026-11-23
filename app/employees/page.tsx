@@ -33,6 +33,7 @@ import EmployeeForm, { SavedEmployeeSummary } from "@/components/EmployeeForm";
 import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
 import BulkImportModal from "@/components/BulkImportModal";
 import ExportContactsModal from "@/components/ExportContactsModal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { downloadVCardFile, isScientificPhoneNotation, normalizePhoneNumber } from "@/lib/vcard";
 import { cn, matchesSisterConcern } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -52,6 +53,8 @@ interface Employee {
   sisterConcern?: string;
   department: string;
   location?: string;
+  lineManagerName?: string;
+  lineManagerId?: string | null;
   status: string;
   joiningDate?: string;
   inactiveDate?: string;
@@ -99,7 +102,9 @@ interface AccessoryLogRecord {
 }
 
 export default function EmployeeList() {
-  const { user } = useAuth();
+  const { user, canEdit, canView } = useAuth();
+  const canEditEmployees = canEdit("employees");
+  const canViewEmployees = canView("employees");
   const { settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { toast } = useToast();
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -401,6 +406,7 @@ export default function EmployeeList() {
       empSimNumbers.includes(q) ||
       (e.employeeId || "").toLowerCase().includes(q) ||
       (e.designation || "").toLowerCase().includes(q) ||
+      (e.lineManagerName || "").toLowerCase().includes(q) ||
       empCompany.toLowerCase().includes(q) ||
       e.department?.toLowerCase().includes(q);
 
@@ -409,6 +415,14 @@ export default function EmployeeList() {
 
     return matchesSearch && matchesStatus;
   });
+
+  const {
+    pageSize: empPageSize,
+    setPageSize: setEmpPageSize,
+    currentPage: empPage,
+    setCurrentPage: setEmpPage,
+    paginatedItems: paginatedEmployees,
+  } = usePagination(filteredEmployees, 25);
 
   return (
     <div className="space-y-8">
@@ -419,40 +433,46 @@ export default function EmployeeList() {
           <p className="text-gray-500">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <button
-            onClick={() => setIsExportContactsOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold hover:border-mainetti-300 hover:bg-mainetti-50/50 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
-            title="Export staff & corporate SIM contacts as .vcf for Android & iPhone"
-          >
-            <Contact size={17} className="text-mainetti-800" />
-            <span>Export .vcf</span>
-          </button>
-          <button
-            onClick={() => setIsBulkImportOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl font-bold hover:bg-purple-100 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
-            title="Bulk import employees from Excel or CSV spreadsheet"
-          >
-            <Upload size={18} className="text-purple-700" />
-            <span>Bulk Import</span>
-          </button>
-          <Link
-            href="/sheets"
-            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl font-semibold hover:bg-emerald-100 transition-all shadow-xs text-xs sm:text-sm"
-            title="Export or sync staff list with Google Sheets"
-          >
-            <FileSpreadsheet size={18} />
-            <span>Google Sheets</span>
-          </Link>
-          <button 
-            onClick={() => {
-              setEditingEmployee(null);
-              setIsModalOpen(true);
-            }}
-            className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm"
-          >
-            <Plus size={18} />
-            <span>Add Employee</span>
-          </button>
+          {canViewEmployees && (
+            <button
+              onClick={() => setIsExportContactsOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 rounded-xl font-bold hover:border-mainetti-300 hover:bg-mainetti-50/50 dark:hover:bg-slate-800 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+              title="Export staff & corporate SIM contacts as .vcf for Android & iPhone"
+            >
+              <Contact size={17} className="text-mainetti-800 dark:text-rose-400" />
+              <span>Export .vcf</span>
+            </button>
+          )}
+          {canEditEmployees && (
+            <>
+              <button
+                onClick={() => setIsBulkImportOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 rounded-xl font-bold hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+                title="Bulk import employees from Excel or CSV spreadsheet"
+              >
+                <Upload size={18} className="text-purple-700 dark:text-purple-300" />
+                <span>Bulk Import</span>
+              </button>
+              <Link
+                href="/sheets"
+                className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-all shadow-xs text-xs sm:text-sm"
+                title="Export or sync staff list with Google Sheets"
+              >
+                <FileSpreadsheet size={18} />
+                <span>Google Sheets</span>
+              </Link>
+              <button 
+                onClick={() => {
+                  setEditingEmployee(null);
+                  setIsModalOpen(true);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm"
+              >
+                <Plus size={18} />
+                <span>Add Employee</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -787,7 +807,7 @@ export default function EmployeeList() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredEmployees.map((employee) => {
+                {paginatedEmployees.map((employee) => {
                   const company = employee.sisterConcern || defaultCompany;
                   const assignedAssets = getAssignedAssetsForEmployee(employee);
                   const empSims = getAssignedSimsForEmployee(employee);
@@ -801,9 +821,13 @@ export default function EmployeeList() {
                       {/* Employee Details - Clicking opens assigned devices modal */}
                       <td className="px-6 py-4">
                         <div 
-                          onClick={() => openEmployeeDeviceModal(employee, assignedAssets.length === 0)}
-                          className="flex items-center gap-3 cursor-pointer"
-                          title="Click to view or assign hardware devices"
+                          onClick={() => {
+                            if (canViewEmployees) {
+                              openEmployeeDeviceModal(employee, canEditEmployees && assignedAssets.length === 0);
+                            }
+                          }}
+                          className={cn("flex items-center gap-3", canViewEmployees && "cursor-pointer")}
+                          title={canViewEmployees ? "Click to view assigned hardware devices" : undefined}
                         >
                           <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-800 group-hover:text-white transition-colors border border-mainetti-100/60 shadow-2xs shrink-0">
                             {employee.name.charAt(0)}
@@ -878,8 +902,13 @@ export default function EmployeeList() {
                       {/* Department & Role */}
                       <td className="px-6 py-4">
                         <div className="flex flex-col">
-                          <span className="text-xs font-bold text-gray-800">{employee.department}</span>
+                          <span className="text-xs font-bold text-gray-800 dark:text-slate-100">{employee.department}</span>
                           <span className="text-[11px] text-gray-400 font-medium">{employee.designation || "Staff"}</span>
+                          {employee.lineManagerName && (
+                            <span className="text-[11px] text-mainetti-800 dark:text-rose-300 font-semibold mt-0.5">
+                              Reports to: {employee.lineManagerName}
+                            </span>
+                          )}
                           {employee.employeeId && (
                             <span className="text-[10px] text-gray-400 font-mono mt-0.5">ID: {employee.employeeId}</span>
                           )}
@@ -908,29 +937,38 @@ export default function EmployeeList() {
                       {/* Assigned Assets Interactive Buttons */}
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => openEmployeeDeviceModal(employee, assignedAssets.length === 0)}
-                            className={cn(
-                              "flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs transition-all border cursor-pointer",
-                              assignedAssets.length > 0
-                                ? "bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-900 border-mainetti-200 shadow-2xs"
-                                : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
-                            )}
-                            title="View assigned hardware devices"
-                          >
-                            <Laptop size={14} className={assignedAssets.length > 0 ? "text-mainetti-800" : "text-gray-400"} />
-                            <span>
-                              {assignedAssets.length} {assignedAssets.length === 1 ? "Device" : "Devices"}
-                            </span>
-                            {assignedAssets.length > 0 && (
-                              <span className="text-[10px] font-black text-mainetti-800 underline">
-                                View ↗
+                          {canViewEmployees ? (
+                            <button
+                              type="button"
+                              onClick={() => openEmployeeDeviceModal(employee, canEditEmployees && assignedAssets.length === 0)}
+                              className={cn(
+                                "flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs transition-all border cursor-pointer",
+                                assignedAssets.length > 0
+                                  ? "bg-mainetti-50 hover:bg-mainetti-100 text-mainetti-900 border-mainetti-200 shadow-2xs"
+                                  : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
+                              )}
+                              title="View assigned hardware devices"
+                            >
+                              <Laptop size={14} className={assignedAssets.length > 0 ? "text-mainetti-800" : "text-gray-400"} />
+                              <span>
+                                {assignedAssets.length} {assignedAssets.length === 1 ? "Device" : "Devices"}
                               </span>
-                            )}
-                          </button>
+                              {assignedAssets.length > 0 && (
+                                <span className="text-[10px] font-black text-mainetti-800 underline">
+                                  View ↗
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="flex items-center gap-2 px-3 py-1.5 rounded-xl font-semibold text-xs bg-gray-50 text-gray-500 border border-gray-200">
+                              <Laptop size={14} className="text-gray-400" />
+                              <span>
+                                {assignedAssets.length} {assignedAssets.length === 1 ? "Device" : "Devices"}
+                              </span>
+                            </span>
+                          )}
 
-                          {heldAccUnits > 0 && (
+                          {canViewEmployees && heldAccUnits > 0 && (
                             <button
                               type="button"
                               onClick={() => openEmployeeDeviceModal(employee, false, "accessories")}
@@ -942,22 +980,24 @@ export default function EmployeeList() {
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => openEmployeeDeviceModal(employee, true)}
-                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs bg-mainetti-800 hover:bg-mainetti-900 text-white transition-all shadow-2xs cursor-pointer"
-                            title="Assign hardware asset directly to this employee"
-                          >
-                            <Plus size={13} />
-                            <span>Assign</span>
-                          </button>
+                          {canEditEmployees && (
+                            <button
+                              type="button"
+                              onClick={() => openEmployeeDeviceModal(employee, true)}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs bg-mainetti-800 hover:bg-mainetti-900 text-white transition-all shadow-2xs cursor-pointer"
+                              title="Assign hardware asset directly to this employee"
+                            >
+                              <Plus size={13} />
+                              <span>Assign</span>
+                            </button>
+                          )}
                         </div>
                       </td>
 
                       {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {hasVCardPhone && (
+                          {canViewEmployees && hasVCardPhone && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1004,41 +1044,46 @@ export default function EmployeeList() {
                               <Download size={16} />
                             </button>
                           )}
-                          {/* Dedicated Device Allocation Button */}
-                          <button 
-                            type="button"
-                            onClick={() => openEmployeeDeviceModal(employee, true)}
-                            title="Assign Hardware Asset / Manage Devices"
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Laptop size={16} />
-                          </button>
-                          <button 
-                            onClick={() => openStatusToggleModal(employee)}
-                            title={employee.status === "Inactive" ? "Reactivate Employee" : "Mark Inactive / Resigned"}
-                            className={cn(
-                              "p-2 rounded-xl transition-all cursor-pointer",
-                              employee.status === "Inactive"
-                                ? "text-emerald-600 hover:bg-emerald-50"
-                                : "text-gray-400 hover:text-rose-700 hover:bg-rose-50"
-                            )}
-                          >
-                            {employee.status === "Inactive" ? <UserCheck size={16} /> : <UserX size={16} />}
-                          </button>
-                          <button 
-                            onClick={() => handleEdit(employee)}
-                            title="Edit Employee"
-                            className="p-2 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Edit size={16} />
-                          </button>
-                          <button 
-                            onClick={() => setEmployeeToDelete(employee)}
-                            title="Delete Employee"
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {canViewEmployees && (
+                            <button 
+                              type="button"
+                              onClick={() => openEmployeeDeviceModal(employee, canEditEmployees)}
+                              title={canEditEmployees ? "Assign Hardware Asset / Manage Devices" : "View Assigned Devices"}
+                              className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            >
+                              <Laptop size={16} />
+                            </button>
+                          )}
+                          {canEditEmployees && (
+                            <>
+                              <button 
+                                onClick={() => openStatusToggleModal(employee)}
+                                title={employee.status === "Inactive" ? "Reactivate Employee" : "Mark Inactive / Resigned"}
+                                className={cn(
+                                  "p-2 rounded-xl transition-all cursor-pointer",
+                                  employee.status === "Inactive"
+                                    ? "text-emerald-600 hover:bg-emerald-50"
+                                    : "text-gray-400 hover:text-rose-700 hover:bg-rose-50"
+                                )}
+                              >
+                                {employee.status === "Inactive" ? <UserCheck size={16} /> : <UserX size={16} />}
+                              </button>
+                              <button 
+                                onClick={() => handleEdit(employee)}
+                                title="Edit Employee"
+                                className="p-2 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all cursor-pointer"
+                              >
+                                <Edit size={16} />
+                              </button>
+                              <button 
+                                onClick={() => setEmployeeToDelete(employee)}
+                                title="Delete Employee"
+                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1068,6 +1113,17 @@ export default function EmployeeList() {
             </div>
           )}
         </div>
+      )}
+
+      {!loading && (
+        <TablePagination
+          totalItems={filteredEmployees.length}
+          pageSize={empPageSize}
+          currentPage={empPage}
+          onPageChange={setEmpPage}
+          onPageSizeChange={setEmpPageSize}
+          itemLabel="employees"
+        />
       )}
 
       {/* Employee Device Allocation & Assigned Devices Modal */}

@@ -27,10 +27,13 @@ import {
   X,
   Laptop,
   Smartphone,
+  LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
+import { useAuth } from "@/context/AuthContext";
+import { PermissionModuleId } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 interface SearchHit {
@@ -49,6 +52,9 @@ interface CommandItem {
   badge: string;
   shortcut?: string;
   icon: LucideIcon;
+  module?: PermissionModuleId;
+  requiresView?: boolean;
+  alwaysVisible?: boolean;
   onSelect: () => void;
 }
 
@@ -58,10 +64,22 @@ interface CommandPaletteProps {
   records: SearchHit[];
 }
 
+const KIND_TO_MODULE: Record<SearchHit["kind"], PermissionModuleId> = {
+  Asset: "assets",
+  Employee: "employees",
+  License: "software",
+  Ticket: "tickets",
+  Email: "emails",
+  Accessory: "accessories",
+  ISP: "internet",
+  SIM: "sim_cards",
+};
+
 export default function CommandPalette({ isOpen, onClose, records }: CommandPaletteProps) {
   const router = useRouter();
   const { theme, toggleTheme, tableDensity, toggleTableDensity } = useTheme();
   const { toast } = useToast();
+  const { canRead, canView, isAdmin } = useAuth();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,265 +93,308 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
   }, [isOpen]);
 
   const staticCommands: CommandItem[] = useMemo(
-    () => [
-      {
-        id: "act-theme",
-        section: "Actions",
-        title: theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode",
-        subtitle: `Current workspace theme: ${theme === "dark" ? "Dark" : "Light"}`,
-        badge: "THEME",
-        shortcut: "T",
-        icon: theme === "dark" ? Sun : Moon,
-        onSelect: () => {
-          toggleTheme();
-          toast.success(
-            theme === "dark" ? "Light Mode Enabled" : "Dark Mode Enabled",
-            "Workspace appearance updated"
-          );
-          onClose();
-        },
-      },
-      {
-        id: "act-density",
-        section: "Actions",
-        title: `Switch Table Density to ${tableDensity === "compact" ? "Comfortable" : "Compact"}`,
-        subtitle: `Currently using ${tableDensity} row spacing across data tables`,
-        badge: "DENSITY",
-        shortcut: "D",
-        icon: Rows3,
-        onSelect: () => {
-          const next = tableDensity === "compact" ? "comfortable" : "compact";
-          toggleTableDensity();
-          toast.info(`Table Density: ${next}`, "Applied to asset & ISP tables");
-          onClose();
-        },
-      },
-      {
-        id: "act-backup",
-        section: "Actions",
-        title: "Download Database Backup (JSON)",
-        subtitle: "Export complete Firestore snapshot including ISP & Assets",
-        badge: "EXPORT",
-        icon: Download,
-        onSelect: () => {
-          window.location.href = "/api/database/export";
-          toast.info("Downloading JSON Backup", "Generating full database archive");
-          onClose();
-        },
-      },
-      {
-        id: "nav-dash",
-        section: "Navigation",
-        title: "Dashboard Overview",
-        subtitle: "KPI analytics, live alerts & ISP uptime summary",
-        badge: "/",
-        icon: LayoutDashboard,
-        onSelect: () => {
-          router.push("/");
-          onClose();
-        },
-      },
-      {
-        id: "nav-isp",
-        section: "Navigation",
-        title: "ISP Information",
-        subtitle: "Branch ISP links, downtime outage logs & SLA tracking",
-        badge: "/internet",
-        icon: Wifi,
-        onSelect: () => {
-          router.push("/internet");
-          onClose();
-        },
-      },
-      {
-        id: "nav-assets",
-        section: "Navigation",
-        title: "Asset List & Inventory",
-        subtitle: "Hardware inventory, IPs, MAC addresses & custody",
-        badge: "/assets",
-        icon: Package,
-        onSelect: () => {
-          router.push("/assets");
-          onClose();
-        },
-      },
-      {
-        id: "nav-scan",
-        section: "Navigation",
-        title: "Scan QR Asset Tag",
-        subtitle: "Inspect or audit physical equipment via QR scanner",
-        badge: "/assets/scan",
-        icon: QrCode,
-        onSelect: () => {
-          router.push("/assets/scan");
-          onClose();
-        },
-      },
-      {
-        id: "nav-fin",
-        section: "Navigation",
-        title: "Financials & Depreciation",
-        subtitle: "CapEx, NBV, software & monthly ISP OpEx",
-        badge: "/financials",
-        icon: CreditCard,
-        onSelect: () => {
-          router.push("/financials");
-          onClose();
-        },
-      },
-      {
-        id: "nav-emp",
-        section: "Navigation",
-        title: "Staff & Employees",
-        subtitle: "Employee roster & digital handover slips",
-        badge: "/employees",
-        icon: Users,
-        onSelect: () => {
-          router.push("/employees");
-          onClose();
-        },
-      },
-      {
-        id: "nav-sim",
-        section: "Navigation",
-        title: "Corporate SIM & Credit Limits",
-        subtitle: "SIM allocations, monthly credit limits, bills & .vcf contacts",
-        badge: "/sim-cards",
-        icon: Smartphone,
-        onSelect: () => {
-          router.push("/sim-cards");
-          onClose();
-        },
-      },
-      {
-        id: "nav-tkt",
-        section: "Navigation",
-        title: "IT Support Tickets",
-        subtitle: "Service desk queue & SLA resolution",
-        badge: "/tickets",
-        icon: Ticket,
-        onSelect: () => {
-          router.push("/tickets");
-          onClose();
-        },
-      },
-      {
-        id: "nav-sw",
-        section: "Navigation",
-        title: "Software & Licenses",
-        subtitle: "SaaS seats, license keys & expiry dates",
-        badge: "/software",
-        icon: FileText,
-        onSelect: () => {
-          router.push("/software");
-          onClose();
-        },
-      },
-      {
-        id: "nav-eml",
-        section: "Navigation",
-        title: "Email, Duo & VPN Security",
-        subtitle: "Corporate mailboxes, MFA & hardware tokens",
-        badge: "/emails",
-        icon: MailCheck,
-        onSelect: () => {
-          router.push("/emails");
-          onClose();
-        },
-      },
-      {
-        id: "nav-acc",
-        section: "Navigation",
-        title: "Accessories & Stock",
-        subtitle: "SFP modules, patch cords & peripherals",
-        badge: "/accessories",
-        icon: Boxes,
-        onSelect: () => {
-          router.push("/accessories");
-          onClose();
-        },
-      },
-      {
-        id: "nav-audit",
-        section: "Navigation",
-        title: "Physical Floor Audit",
-        subtitle: "Verify floor asset presence & variance",
-        badge: "/audit",
-        icon: CheckCircle2,
-        onSelect: () => {
-          router.push("/audit");
-          onClose();
-        },
-      },
-      {
-        id: "nav-rep",
-        section: "Navigation",
-        title: "Reporting & Exports",
-        subtitle: "Valuation & audit log exports",
-        badge: "/reporting",
-        icon: BarChart3,
-        onSelect: () => {
-          router.push("/reporting");
-          onClose();
-        },
-      },
-      {
-        id: "nav-sheets",
-        section: "Navigation",
-        title: "Google Sheets Sync",
-        subtitle: "10-tab Google Drive workbook export & Apps Script",
-        badge: "/sheets",
-        icon: FileSpreadsheet,
-        onSelect: () => {
-          router.push("/sheets");
-          onClose();
-        },
-      },
-      {
-        id: "nav-settings",
-        section: "Navigation",
-        title: "System Settings & 2FA",
-        subtitle: "Branding, sister concerns, users & security",
-        badge: "/settings",
-        icon: Settings,
-        onSelect: () => {
-          router.push("/settings");
-          onClose();
-        },
-      },
-    ],
-    [theme, tableDensity, toggleTheme, toggleTableDensity, toast, router, onClose]
+    () =>
+      (
+        [
+          {
+            id: "act-theme",
+            section: "Actions",
+            title: theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode",
+            subtitle: `Current workspace theme: ${theme === "dark" ? "Dark" : "Light"}`,
+            badge: "THEME",
+            shortcut: "T",
+            icon: theme === "dark" ? Sun : Moon,
+            alwaysVisible: true,
+            onSelect: () => {
+              toggleTheme();
+              toast.success(
+                theme === "dark" ? "Light Mode Enabled" : "Dark Mode Enabled",
+                "Workspace appearance updated"
+              );
+              onClose();
+            },
+          },
+          {
+            id: "act-density",
+            section: "Actions",
+            title: `Switch Table Density to ${tableDensity === "compact" ? "Comfortable" : "Compact"}`,
+            subtitle: `Currently using ${tableDensity} row spacing across data tables`,
+            badge: "DENSITY",
+            shortcut: "D",
+            icon: Rows3,
+            alwaysVisible: true,
+            onSelect: () => {
+              const next = tableDensity === "compact" ? "comfortable" : "compact";
+              toggleTableDensity();
+              toast.info(`Table Density: ${next}`, "Applied to asset & ISP tables");
+              onClose();
+            },
+          },
+          {
+            id: "act-backup",
+            section: "Actions",
+            title: "Download Database Backup (JSON)",
+            subtitle: "Export complete snapshot including ISP & Assets",
+            badge: "EXPORT",
+            icon: Download,
+            module: "settings",
+            requiresView: true,
+            onSelect: () => {
+              window.location.href = "/api/database/export";
+              toast.info("Downloading JSON Backup", "Generating full database archive");
+              onClose();
+            },
+          },
+          {
+            id: "nav-dash",
+            section: "Navigation",
+            title: "Dashboard Overview",
+            subtitle: "KPI analytics, live alerts & ISP uptime summary",
+            badge: "/",
+            icon: LayoutDashboard,
+            module: "dashboard",
+            onSelect: () => {
+              router.push("/");
+              onClose();
+            },
+          },
+          {
+            id: "nav-isp",
+            section: "Navigation",
+            title: "ISP Information",
+            subtitle: "Branch ISP links, downtime outage logs & SLA tracking",
+            badge: "/internet",
+            icon: Wifi,
+            module: "internet",
+            onSelect: () => {
+              router.push("/internet");
+              onClose();
+            },
+          },
+          {
+            id: "nav-assets",
+            section: "Navigation",
+            title: "Asset List & Inventory",
+            subtitle: "Hardware inventory, IPs, MAC addresses & custody",
+            badge: "/assets",
+            icon: Package,
+            module: "assets",
+            onSelect: () => {
+              router.push("/assets");
+              onClose();
+            },
+          },
+          {
+            id: "nav-scan",
+            section: "Navigation",
+            title: "Scan QR Asset Tag",
+            subtitle: "Inspect or audit physical equipment via QR scanner",
+            badge: "/assets/scan",
+            icon: QrCode,
+            module: "assets",
+            onSelect: () => {
+              router.push("/assets/scan");
+              onClose();
+            },
+          },
+          {
+            id: "nav-fin",
+            section: "Navigation",
+            title: "Financials & Depreciation",
+            subtitle: "CapEx, NBV, software & monthly ISP OpEx",
+            badge: "/financials",
+            icon: CreditCard,
+            module: "financials",
+            onSelect: () => {
+              router.push("/financials");
+              onClose();
+            },
+          },
+          {
+            id: "nav-emp",
+            section: "Navigation",
+            title: "Staff & Employees",
+            subtitle: "Employee roster, line managers & digital handover slips",
+            badge: "/employees",
+            icon: Users,
+            module: "employees",
+            onSelect: () => {
+              router.push("/employees");
+              onClose();
+            },
+          },
+          {
+            id: "nav-sim",
+            section: "Navigation",
+            title: "Corporate SIM & Credit Limits",
+            subtitle: "SIM allocations, monthly credit limits, bills & .vcf contacts",
+            badge: "/sim-cards",
+            icon: Smartphone,
+            module: "sim_cards",
+            onSelect: () => {
+              router.push("/sim-cards");
+              onClose();
+            },
+          },
+          {
+            id: "nav-tkt",
+            section: "Navigation",
+            title: "IT Support Tickets",
+            subtitle: "Service desk queue & SLA resolution",
+            badge: "/tickets",
+            icon: Ticket,
+            module: "tickets",
+            onSelect: () => {
+              router.push("/tickets");
+              onClose();
+            },
+          },
+          {
+            id: "nav-helpdesk",
+            section: "Navigation",
+            title: "Help Desk",
+            subtitle: "Quick incident logs & daily/weekly/monthly reports",
+            badge: "/support",
+            icon: LifeBuoy,
+            module: "help_desk",
+            onSelect: () => {
+              router.push("/support");
+              onClose();
+            },
+          },
+          {
+            id: "nav-sw",
+            section: "Navigation",
+            title: "Software & Licenses",
+            subtitle: "SaaS seats, license keys & expiry dates",
+            badge: "/software",
+            icon: FileText,
+            module: "software",
+            onSelect: () => {
+              router.push("/software");
+              onClose();
+            },
+          },
+          {
+            id: "nav-eml",
+            section: "Navigation",
+            title: "Email, Duo & VPN Security",
+            subtitle: "Corporate mailboxes, MFA & hardware tokens",
+            badge: "/emails",
+            icon: MailCheck,
+            module: "emails",
+            onSelect: () => {
+              router.push("/emails");
+              onClose();
+            },
+          },
+          {
+            id: "nav-acc",
+            section: "Navigation",
+            title: "Accessories & Stock",
+            subtitle: "SFP modules, patch cords & peripherals",
+            badge: "/accessories",
+            icon: Boxes,
+            module: "accessories",
+            onSelect: () => {
+              router.push("/accessories");
+              onClose();
+            },
+          },
+          {
+            id: "nav-audit",
+            section: "Navigation",
+            title: "Physical Floor Audit",
+            subtitle: "Verify floor asset presence & variance",
+            badge: "/audit",
+            icon: CheckCircle2,
+            module: "audit",
+            onSelect: () => {
+              router.push("/audit");
+              onClose();
+            },
+          },
+          {
+            id: "nav-rep",
+            section: "Navigation",
+            title: "Reporting & Exports",
+            subtitle: "Valuation & audit log exports",
+            badge: "/reporting",
+            icon: BarChart3,
+            module: "reporting",
+            onSelect: () => {
+              router.push("/reporting");
+              onClose();
+            },
+          },
+          {
+            id: "nav-sheets",
+            section: "Navigation",
+            title: "Google Sheets Sync",
+            subtitle: "10-tab Google Drive workbook export & Apps Script",
+            badge: "/sheets",
+            icon: FileSpreadsheet,
+            module: "sheets",
+            onSelect: () => {
+              router.push("/sheets");
+              onClose();
+            },
+          },
+          {
+            id: "nav-settings",
+            section: "Navigation",
+            title: "System Settings & 2FA",
+            subtitle: "Branding, sister concerns, users, permissions & security",
+            badge: "/settings",
+            icon: Settings,
+            module: "settings",
+            alwaysVisible: true,
+            onSelect: () => {
+              router.push("/settings");
+              onClose();
+            },
+          },
+        ] as CommandItem[]
+      ).filter((cmd) => {
+        if (cmd.alwaysVisible) return true;
+        if (!cmd.module) return true;
+        if (cmd.requiresView) return isAdmin || canView(cmd.module);
+        return canRead(cmd.module);
+      }),
+    [theme, tableDensity, toggleTheme, toggleTableDensity, toast, router, onClose, canRead, canView, isAdmin]
   );
 
   const items: CommandItem[] = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    const recordItems: CommandItem[] = records.map((r) => ({
-      id: r.id,
-      section: "Records",
-      title: r.title,
-      subtitle: r.subtitle,
-      badge: r.kind.toUpperCase(),
-      icon:
-        r.kind === "ISP"
-          ? Wifi
-          : r.kind === "SIM"
-          ? Smartphone
-          : r.kind === "Employee"
-          ? Users
-          : r.kind === "License"
-          ? FileText
-          : r.kind === "Ticket"
-          ? Ticket
-          : r.kind === "Email"
-          ? MailCheck
-          : r.kind === "Accessory"
-          ? Boxes
-          : Laptop,
-      onSelect: () => {
-        router.push(r.href);
-        onClose();
-      },
-    }));
+    const recordItems: CommandItem[] = records
+      .filter((r) => canRead(KIND_TO_MODULE[r.kind]))
+      .map((r) => ({
+        id: r.id,
+        section: "Records",
+        title: r.title,
+        subtitle: r.subtitle,
+        badge: r.kind.toUpperCase(),
+        icon:
+          r.kind === "ISP"
+            ? Wifi
+            : r.kind === "SIM"
+            ? Smartphone
+            : r.kind === "Employee"
+            ? Users
+            : r.kind === "License"
+            ? FileText
+            : r.kind === "Ticket"
+            ? Ticket
+            : r.kind === "Email"
+            ? MailCheck
+            : r.kind === "Accessory"
+            ? Boxes
+            : Laptop,
+        onSelect: () => {
+          router.push(r.href);
+          onClose();
+        },
+      }));
 
     if (!clean) {
       return [...staticCommands.slice(0, 8), ...recordItems.slice(0, 5)];
@@ -353,7 +414,7 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
     );
 
     return [...matchedRecords.slice(0, 8), ...matchedStatic].slice(0, 14);
-  }, [query, staticCommands, records, router, onClose]);
+  }, [query, staticCommands, records, router, onClose, canRead]);
 
   useEffect(() => {
     if (!isOpen) return;

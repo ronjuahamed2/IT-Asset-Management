@@ -109,6 +109,8 @@
         "designation": { "type": "string" },
         "department": { "type": "string" },
         "location": { "type": "string" },
+        "lineManagerName": { "type": "string" },
+        "lineManagerId": { "type": "string" },
         "status": { "type": "string", "enum": ["Active", "Inactive", "On Leave"] },
         "joiningDate": { "type": "string", "format": "date-time" },
         "inactiveDate": { "type": "string", "format": "date-time" },
@@ -199,8 +201,11 @@
         "name": { "type": "string" },
         "username": { "type": "string" },
         "email": { "type": "string" },
-        "role": { "type": "string", "enum": ["Admin", "User", "Manager"] },
-        "permissions": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Manager", "IT Support", "User", "Viewer"] },
+        "permissions": {
+          "type": "string",
+          "description": "JSON-serialized v2 Read/View/Edit module permission matrix or legacy string array"
+        },
         "status": { "type": "string", "enum": ["Active", "Inactive"] },
         "twoFactorEnabled": { "type": "boolean" },
         "twoFactorMethod": { "type": "string" },

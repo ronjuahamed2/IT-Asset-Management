@@ -22,6 +22,7 @@ import {
   Wifi
 } from "lucide-react";
 import Card from "@/components/Card";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot } from "@/lib/data-client";
@@ -211,6 +212,10 @@ export default function Financials() {
       isCritical: daysUntil > 0 && daysUntil <= 30
     };
   }).sort((a, b) => a.daysUntil - b.daysUntil);
+
+  const depreciationPagination = usePagination(depreciatedAssets, 25);
+  const renewalsPagination = usePagination(upcomingRenewals, 25);
+  const ispPagination = usePagination(companyIsps, 25);
 
   // Dynamic percentage calculations for spending breakdown
   const grandTotalExpenditure = totalOriginalCost + totalLicenseCost + annualIspSpend;
@@ -643,7 +648,7 @@ export default function Financials() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-slate-800/80 tabular-nums">
-                {depreciatedAssets.map((asset) => (
+                {depreciationPagination.paginatedItems.map((asset) => (
                   <tr key={asset.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="px-4 py-3">
                       <p className="font-bold text-gray-900 dark:text-white">{asset.name}</p>
@@ -682,6 +687,15 @@ export default function Financials() {
               No hardware assets found for this company to calculate depreciation.
             </div>
           )}
+
+          <TablePagination
+            totalItems={depreciationPagination.totalItems}
+            pageSize={depreciationPagination.pageSize}
+            currentPage={depreciationPagination.currentPage}
+            onPageChange={depreciationPagination.setCurrentPage}
+            onPageSizeChange={depreciationPagination.setPageSize}
+            itemLabel="assets"
+          />
         </Card>
       )}
 
@@ -708,7 +722,7 @@ export default function Financials() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-slate-800/80 tabular-nums">
-                  {upcomingRenewals.map((lic) => (
+                  {renewalsPagination.paginatedItems.map((lic) => (
                     <tr key={lic.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-3 font-bold text-gray-900 dark:text-white">{lic.name}</td>
                       <td className="px-4 py-3 font-mono text-gray-500 dark:text-slate-400">{lic.licenseKey}</td>
@@ -744,6 +758,14 @@ export default function Financials() {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              totalItems={renewalsPagination.totalItems}
+              pageSize={renewalsPagination.pageSize}
+              currentPage={renewalsPagination.currentPage}
+              onPageChange={renewalsPagination.setCurrentPage}
+              onPageSizeChange={renewalsPagination.setPageSize}
+              itemLabel="licenses"
+            />
           </Card>
 
           <Card className="p-6 space-y-4">
@@ -765,7 +787,7 @@ export default function Financials() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-slate-800/80 tabular-nums">
-                  {companyIsps.map((isp) => (
+                  {ispPagination.paginatedItems.map((isp) => (
                     <tr key={isp.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-3 font-bold text-gray-900 dark:text-white">{isp.providerName}</td>
                       <td className="px-4 py-3 text-gray-700 dark:text-slate-300">{isp.location}</td>
@@ -785,6 +807,14 @@ export default function Financials() {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              totalItems={ispPagination.totalItems}
+              pageSize={ispPagination.pageSize}
+              currentPage={ispPagination.currentPage}
+              onPageChange={ispPagination.setCurrentPage}
+              onPageSizeChange={ispPagination.setPageSize}
+              itemLabel="ISP connections"
+            />
           </Card>
         </div>
       )}

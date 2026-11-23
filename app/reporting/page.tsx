@@ -30,6 +30,7 @@ import {
   X
 } from "lucide-react";
 import Card from "@/components/Card";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { collection, onSnapshot } from "@/lib/data-client";
@@ -331,6 +332,9 @@ export default function Reporting() {
   });
 
   const activeSCDetails = settings.sisterConcerns?.find(sc => sc.name === selectedCompany);
+
+  const hardwareReportPagination = usePagination(filteredTableAssets, 25);
+  const softwareReportPagination = usePagination(filteredTableLicenses, 25);
 
   return (
     <div className="space-y-8 print:space-y-4">
@@ -702,7 +706,7 @@ export default function Reporting() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredTableAssets.map((asset) => {
+                {hardwareReportPagination.paginatedItems.map((asset) => {
                   const comp = asset.sisterConcern || defaultCompany;
                   return (
                     <tr key={asset.id} className="hover:bg-gray-50/50 transition-colors">
@@ -746,6 +750,16 @@ export default function Reporting() {
               No hardware assets match the query for this sister concern.
             </div>
           )}
+
+          <TablePagination
+            totalItems={hardwareReportPagination.totalItems}
+            pageSize={hardwareReportPagination.pageSize}
+            currentPage={hardwareReportPagination.currentPage}
+            onPageChange={hardwareReportPagination.setCurrentPage}
+            onPageSizeChange={hardwareReportPagination.setPageSize}
+            itemLabel="hardware assets"
+            className="print:hidden"
+          />
         </Card>
       )}
 
@@ -784,7 +798,7 @@ export default function Reporting() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredTableLicenses.map((lic) => {
+                {softwareReportPagination.paginatedItems.map((lic) => {
                   const comp = lic.sisterConcern || defaultCompany;
                   const assignedCount = lic.assignedUsers?.length || lic.installations || 0;
                   const isExceeded = assignedCount > (lic.maxInstallations || 1);
@@ -834,6 +848,16 @@ export default function Reporting() {
               No software licenses match the query for this sister concern.
             </div>
           )}
+
+          <TablePagination
+            totalItems={softwareReportPagination.totalItems}
+            pageSize={softwareReportPagination.pageSize}
+            currentPage={softwareReportPagination.currentPage}
+            onPageChange={softwareReportPagination.setCurrentPage}
+            onPageSizeChange={softwareReportPagination.setPageSize}
+            itemLabel="software licenses"
+            className="print:hidden"
+          />
         </Card>
       )}
     </div>

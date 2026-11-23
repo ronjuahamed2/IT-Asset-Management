@@ -46,6 +46,7 @@ import AssignAssetForm from "@/components/AssignAssetForm";
 import AssetQRModal from "@/components/AssetQRModal";
 import BulkImportModal from "@/components/BulkImportModal";
 import AssetDetailDrawer from "@/components/AssetDetailDrawer";
+import TablePagination from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -991,6 +992,7 @@ function AssetListContent() {
             >
               <option value={25}>25 / page</option>
               <option value={50}>50 / page</option>
+              <option value={75}>75 / page</option>
               <option value={100}>100 / page</option>
               <option value={0}>All ({filteredAssets.length})</option>
             </select>
@@ -1360,34 +1362,17 @@ function AssetListContent() {
           )}
 
           {/* Pagination Footer */}
-          {filteredAssets.length > 0 && pageSize > 0 && totalPages > 1 && (
-            <div className="flex items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs text-xs">
-              <span className="text-gray-500 dark:text-slate-400 font-semibold tabular-nums">
-                Showing {(safeCurrentPage - 1) * pageSize + 1}–{Math.min(safeCurrentPage * pageSize, filteredAssets.length)} of {filteredAssets.length} assets
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={safeCurrentPage <= 1}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 font-bold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronLeft size={14} /> Prev
-                </button>
-                <span className="px-3 py-1 font-bold text-gray-800 dark:text-slate-200 tabular-nums">
-                  Page {safeCurrentPage} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={safeCurrentPage >= totalPages}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
-                >
-                  Next <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
+          <TablePagination
+            totalItems={filteredAssets.length}
+            pageSize={pageSize}
+            currentPage={safeCurrentPage}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+            itemLabel="assets"
+          />
         </>
       )}
 

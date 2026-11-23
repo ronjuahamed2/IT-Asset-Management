@@ -25,6 +25,7 @@ import { canonicalPhoneKey, detectBdOperator, normalizePhoneNumber } from "@/lib
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
+import LineManagerInput, { LineManagerCandidate } from "@/components/LineManagerInput";
 
 export interface SavedEmployeeSummary {
   name: string;
@@ -64,6 +65,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [error, setError] = useState("");
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [managerCandidates, setManagerCandidates] = useState<LineManagerCandidate[]>([]);
   const [loadingDropdowns, setLoadingDropdowns] = useState(true);
 
   const defaultCompany =
@@ -82,6 +84,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [designation, setDesignation] = useState<string>(initialData?.designation || "");
   const [departmentVal, setDepartmentVal] = useState<string>(initialData?.department || "");
   const [locationVal, setLocationVal] = useState<string>(initialData?.location || "");
+  const [lineManagerName, setLineManagerName] = useState<string>(initialData?.lineManagerName || "");
+  const [lineManagerId, setLineManagerId] = useState<string | null>(initialData?.lineManagerId || null);
   const [statusValue, setStatusValue] = useState<string>(initialData?.status || "Active");
   const [joiningDate, setJoiningDate] = useState<string>(toDateStr(initialData?.joiningDate, true));
   const [inactiveDate, setInactiveDate] = useState<string>(toDateStr(initialData?.inactiveDate, true));
@@ -103,14 +107,24 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
-        const [locSnap, deptSnap] = await Promise.all([
+        const [locSnap, deptSnap, empSnap] = await Promise.all([
           getDocs(collection(db, "locations")),
           getDocs(collection(db, "departments")),
+          getDocs(collection(db, "employees")),
         ]);
         const locList = locSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any));
         const deptList = deptSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any));
+        const empList = empSnap.docs.map((d) => ({
+          id: d.id,
+          name: (d.data() as any).name || "",
+          designation: (d.data() as any).designation || "",
+          department: (d.data() as any).department || "",
+          employeeId: (d.data() as any).employeeId || "",
+          status: (d.data() as any).status || "Active",
+        }));
         setLocations(locList);
         setDepartments(deptList);
+        setManagerCandidates(empList);
         if (!initialData?.location && locList.length > 0) {
           setLocationVal((prev) => prev || locList[0].name);
         }
@@ -203,6 +217,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
         sisterConcern: resolvedConcern,
         department: departmentVal.trim() || availableDepartments[0] || "",
         location: locationVal.trim() || availableLocations[0] || "",
+        lineManagerName: lineManagerName.trim(),
+        lineManagerId: lineManagerName.trim() ? lineManagerId : null,
         status: statusValue || "Active",
         joiningDate: joiningDate ? new Date(joiningDate).toISOString() : new Date().toISOString(),
         inactiveDate:
@@ -667,6 +683,23 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
                 className={`${inputBase} tabular-nums`}
               />
             </div>
+          </div>
+
+          <div className="md:col-span-2 space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Line Manager / Reporting Line
+            </label>
+            <LineManagerInput
+              value={lineManagerName}
+              managerId={lineManagerId}
+              employees={managerCandidates}
+              excludeEmployeeId={employeeId}
+              onChange={(name, id) => {
+                setLineManagerName(name);
+                setLineManagerId(id);
+              }}
+              placeholder="Search existing staff or type any reporting manager name..."
+            />
           </div>
         </div>
       </div>

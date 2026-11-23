@@ -39,6 +39,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { cn, matchesSisterConcern } from "@/lib/utils";
 import { printHtmlDocument } from "@/lib/print-helper";
 import { Html5QrcodeScanner } from "html5-qrcode";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 
 interface Asset {
   id: string;
@@ -181,6 +182,9 @@ export default function PhysicalAuditPage() {
 
   const verifiedAssets = companyAssets.filter(a => isAuditedRecent(a));
   const pendingAssets = companyAssets.filter(a => !isAuditedRecent(a));
+
+  const pendingPagination = usePagination(pendingAssets, 25);
+  const verifiedPagination = usePagination(verifiedAssets, 25);
 
   // Perform Physical Audit Verification
   const handleVerifyAsset = async () => {
@@ -610,6 +614,7 @@ export default function PhysicalAuditPage() {
 
       {/* Tab 2: Pending Floor Check */}
       {activeTab === "pending" && (
+        <div className="space-y-4">
         <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
           <div className="p-4 bg-red-50/50 border-b border-red-100 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold text-red-800">
@@ -639,7 +644,7 @@ export default function PhysicalAuditPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {pendingAssets.map(asset => (
+                {pendingPagination.paginatedItems.map(asset => (
                   <tr key={asset.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 font-bold text-gray-900">{asset.name}</td>
                     <td className="px-6 py-4 font-mono font-bold text-gray-600">{asset.serialNumber}</td>
@@ -667,10 +672,20 @@ export default function PhysicalAuditPage() {
             </table>
           </div>
         </div>
+        <TablePagination
+          totalItems={pendingPagination.totalItems}
+          pageSize={pendingPagination.pageSize}
+          currentPage={pendingPagination.currentPage}
+          onPageChange={pendingPagination.setCurrentPage}
+          onPageSizeChange={pendingPagination.setPageSize}
+          itemLabel="pending assets"
+        />
+        </div>
       )}
 
       {/* Tab 3: Verified Assets */}
       {activeTab === "verified" && (
+        <div className="space-y-4">
         <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
           <div className="p-4 bg-emerald-50/50 border-b border-emerald-100 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
@@ -692,7 +707,7 @@ export default function PhysicalAuditPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {verifiedAssets.map(asset => (
+                {verifiedPagination.paginatedItems.map(asset => (
                   <tr key={asset.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 font-bold text-gray-900">{asset.name}</td>
                     <td className="px-6 py-4 font-mono font-bold text-gray-600">{asset.serialNumber}</td>
@@ -713,6 +728,15 @@ export default function PhysicalAuditPage() {
               </tbody>
             </table>
           </div>
+        </div>
+        <TablePagination
+          totalItems={verifiedPagination.totalItems}
+          pageSize={verifiedPagination.pageSize}
+          currentPage={verifiedPagination.currentPage}
+          onPageChange={verifiedPagination.setCurrentPage}
+          onPageSizeChange={verifiedPagination.setPageSize}
+          itemLabel="verified assets"
+        />
         </div>
       )}
     </div>

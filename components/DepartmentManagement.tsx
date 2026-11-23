@@ -39,7 +39,8 @@ interface Department {
 }
 
 export default function DepartmentManagement() {
-  const { user } = useAuth();
+  const { user, isAdmin, canEdit } = useAuth();
+  const canManageDepartments = isAdmin || canEdit("settings") || canEdit("departments");
   const [departments, setDepartments] = useState<Department[]>([]);
   const [employeeCounts, setEmployeeCounts] = useState<Record<string, number>>({});
   const [newDepartment, setNewDepartment] = useState("");
@@ -108,6 +109,7 @@ export default function DepartmentManagement() {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageDepartments) return;
     const deptName = newDepartment.trim();
     if (!deptName) return;
 
@@ -223,43 +225,45 @@ export default function DepartmentManagement() {
   };
 
   return (
-    <Card className="p-6 md:p-10 border border-gray-100 shadow-sm bg-white rounded-3xl">
+    <Card className="p-6 sm:p-8 rounded-2xl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-gray-100">
-        <div className="flex items-center gap-4">
-          <div className="p-3.5 bg-mainetti-50 text-mainetti-800 rounded-2xl shadow-sm">
-            <Building2 size={26} />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 rounded-xl">
+            <Building2 size={22} />
           </div>
           <div>
-            <h2 className="text-2xl font-black text-gray-900 tracking-tight">Mainetti Departments</h2>
-            <p className="text-sm text-gray-500 font-medium">
-              Create, edit, and manage departments. Active departments in use by staff are protected from modification or accidental deletion.
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Departments</h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Create, edit, and manage organizational departments. Active departments in use by staff are protected.
             </p>
           </div>
         </div>
       </div>
 
       {/* Add Department Input Form */}
-      <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-3 mb-8">
-        <div className="flex-1 relative">
-          <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-          <input 
-            type="text"
-            value={newDepartment}
-            onChange={(e) => setNewDepartment(e.target.value)}
-            placeholder="Type department name (e.g. Information Technology (IT)) and press Add"
-            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:bg-white focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all placeholder:text-gray-400"
-          />
-        </div>
-        <button 
-          type="submit"
-          disabled={adding || !newDepartment.trim()}
-          className="px-7 py-3.5 bg-mainetti-800 text-white rounded-xl font-bold text-sm hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shrink-0 active:scale-95"
-        >
-          {adding ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
-          <span>Add Department</span>
-        </button>
-      </form>
+      {canManageDepartments && (
+        <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-3 mb-6">
+          <div className="flex-1 relative">
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input
+              type="text"
+              value={newDepartment}
+              onChange={(e) => setNewDepartment(e.target.value)}
+              placeholder="Type department name (e.g. Information Technology (IT)) and press Add"
+              className="w-full h-11 pl-10 pr-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-mainetti-800/15 focus:border-mainetti-800 outline-none transition-all placeholder:text-slate-400"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={adding || !newDepartment.trim()}
+            className="px-5 h-11 bg-mainetti-800 text-white rounded-xl font-semibold text-xs hover:bg-mainetti-900 transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            {adding ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+            <span>Add Department</span>
+          </button>
+        </form>
+      )}
 
       {/* Alerts */}
       {error && (
@@ -289,19 +293,21 @@ export default function DepartmentManagement() {
               const isEditing = editingId === dept.id;
 
               return (
-                <div 
+                <div
                   key={dept.id}
-                  className={`flex items-center justify-between p-4 rounded-2xl transition-all border ${
-                    isEditing 
-                      ? "bg-white border-mainetti-800 ring-2 ring-mainetti-800/10 shadow-md" 
-                      : "bg-gray-50 hover:bg-white border-gray-100 hover:border-mainetti-200 hover:shadow-md"
+                  className={`flex items-center justify-between p-4 rounded-xl transition-all border ${
+                    isEditing
+                      ? "bg-white dark:bg-slate-900 border-mainetti-800 dark:border-rose-500 ring-2 ring-mainetti-800/10"
+                      : "bg-slate-50 dark:bg-slate-800/60 hover:bg-white dark:hover:bg-slate-800 border-slate-200/70 dark:border-slate-700/80"
                   }`}
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0 pr-3">
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
-                      isLocked ? "bg-amber-100 text-amber-800" : "bg-mainetti-100/60 text-mainetti-800"
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      isLocked
+                        ? "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-400"
+                        : "bg-mainetti-100/60 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400"
                     }`}>
-                      {isLocked ? <Lock size={16} /> : <Layers size={17} />}
+                      {isLocked ? <Lock size={15} /> : <Layers size={16} />}
                     </div>
 
                     {isEditing ? (
@@ -315,7 +321,7 @@ export default function DepartmentManagement() {
                             if (e.key === "Enter") handleSaveEdit(dept.id, dept.name);
                             if (e.key === "Escape") setEditingId(null);
                           }}
-                          className="w-full px-3 py-1.5 bg-white border border-mainetti-700 rounded-lg text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-mainetti-800"
+                          className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-mainetti-700 dark:border-rose-500 rounded-lg text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-mainetti-800"
                         />
                         <button
                           type="button"
@@ -329,7 +335,7 @@ export default function DepartmentManagement() {
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="p-2 bg-gray-200 text-gray-600 rounded-lg hover:bg-gray-300 transition-colors shrink-0 cursor-pointer"
+                          className="p-2 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 rounded-lg hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors shrink-0 cursor-pointer"
                           title="Cancel"
                         >
                           <X size={15} />
@@ -337,38 +343,30 @@ export default function DepartmentManagement() {
                       </div>
                     ) : (
                       <div className="min-w-0 flex flex-col">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-gray-900 truncate">
-                            {dept.name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          {isLocked ? (
-                            <span 
-                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/80 rounded-md text-[10px] font-bold"
-                              title="Department is in use and cannot be modified or deleted"
-                            >
-                              <Lock size={10} />
-                              <span>In Use ({inUseCount} {inUseCount === 1 ? "staff" : "staff"})</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 rounded-md text-[10px] font-bold">
-                              <span>Unused (Editable)</span>
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {dept.name}
+                        </span>
+                        <span
+                          className={`text-xs mt-0.5 tabular-nums ${
+                            isLocked
+                              ? "text-amber-700 dark:text-amber-400"
+                              : "text-emerald-700 dark:text-emerald-400"
+                          }`}
+                        >
+                          {isLocked ? `In Use · ${inUseCount} staff` : "Unused · Editable"}
+                        </span>
                       </div>
                     )}
                   </div>
 
                   {/* Actions */}
-                  {!isEditing && (
+                  {!isEditing && canManageDepartments && (
                     <div className="flex items-center gap-1 shrink-0">
                       {isLocked ? (
                         <button
                           type="button"
                           onClick={() => setLockedModal({ name: dept.name, count: inUseCount })}
-                          className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer"
+                          className="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
                           title="Click to view why this department cannot be modified"
                         >
                           <Lock size={12} />
@@ -376,18 +374,18 @@ export default function DepartmentManagement() {
                         </button>
                       ) : (
                         <>
-                          <button 
+                          <button
                             type="button"
                             onClick={() => handleStartEdit(dept)}
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg transition-all cursor-pointer"
+                            className="p-2 text-slate-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-700 rounded-lg transition-all cursor-pointer"
                             title={`Edit ${dept.name}`}
                           >
                             <Pencil size={15} />
                           </button>
-                          <button 
+                          <button
                             type="button"
                             onClick={() => handleOpenDeleteModal(dept)}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all cursor-pointer"
+                            className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-lg transition-all cursor-pointer"
                             title={`Delete ${dept.name}`}
                           >
                             <Trash2 size={15} />
@@ -401,10 +399,10 @@ export default function DepartmentManagement() {
             })}
           </div>
         ) : (
-          <div className="text-center py-12 px-6 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
-            <Building2 size={44} className="mx-auto text-mainetti-300 mb-3" />
-            <p className="text-gray-700 font-bold text-base mb-1">No departments added yet</p>
-            <p className="text-gray-400 text-xs font-medium max-w-md mx-auto">
+          <div className="text-center py-12 px-6 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
+            <Building2 size={38} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
+            <p className="text-slate-700 dark:text-slate-200 font-semibold text-sm mb-1">No departments added yet</p>
+            <p className="text-slate-400 dark:text-slate-500 text-xs max-w-md mx-auto">
               Type a department name above and click &quot;Add Department&quot; to create your custom departments.
             </p>
           </div>

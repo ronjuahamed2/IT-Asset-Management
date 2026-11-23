@@ -23,6 +23,7 @@ import Card from "@/components/Card";
 import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
 import MaintenanceForm from "@/components/MaintenanceForm";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
@@ -122,6 +123,8 @@ export default function MaintenancePage() {
 
     return matchesSearch && matchesCompany;
   });
+
+  const maintenancePagination = usePagination(filteredMaintenance, 25);
 
   // Calculate maintenance KPIs for active company
   const companyMaintenance = maintenance.filter(m =>
@@ -328,6 +331,7 @@ export default function MaintenancePage() {
           ))}
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -344,7 +348,7 @@ export default function MaintenancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredMaintenance.map((record) => {
+                {maintenancePagination.paginatedItems.map((record) => {
                   const comp = record.sisterConcern || record.asset?.sisterConcern || defaultCompany;
                   return (
                     <tr key={record.id} className="hover:bg-gray-50/50 transition-colors group">
@@ -443,6 +447,15 @@ export default function MaintenancePage() {
               </p>
             </div>
           )}
+        </div>
+        <TablePagination
+          totalItems={maintenancePagination.totalItems}
+          pageSize={maintenancePagination.pageSize}
+          currentPage={maintenancePagination.currentPage}
+          onPageChange={maintenancePagination.setCurrentPage}
+          onPageSizeChange={maintenancePagination.setPageSize}
+          itemLabel="maintenance records"
+        />
         </div>
       )}
 

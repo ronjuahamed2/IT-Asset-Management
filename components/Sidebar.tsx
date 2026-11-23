@@ -35,47 +35,56 @@ import { cn, formatPortalSubtitle } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { getActiveDbMode, DbMode } from "@/lib/data-client";
+import { PermissionModuleId } from "@/lib/permissions";
 import BrandLogo from "@/components/BrandLogo";
 
-const navGroups = [
+interface NavItem {
+  icon: any;
+  label: string;
+  href: string;
+  module: PermissionModuleId;
+  alwaysVisible?: boolean;
+}
+
+const navGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "Overview & Inventory",
     items: [
-      { icon: LayoutDashboard, label: "Dashboard", href: "/" },
-      { icon: Package, label: "Asset List", href: "/assets" },
-      { icon: Boxes, label: "Accessories & Stock", href: "/accessories" },
-      { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan" },
-      { icon: CheckCircle2, label: "Physical Audit", href: "/audit" },
+      { icon: LayoutDashboard, label: "Dashboard", href: "/", module: "dashboard" },
+      { icon: Package, label: "Asset List", href: "/assets", module: "assets" },
+      { icon: Boxes, label: "Accessories & Stock", href: "/accessories", module: "accessories" },
+      { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan", module: "assets" },
+      { icon: CheckCircle2, label: "Physical Audit", href: "/audit", module: "audit" },
     ],
   },
   {
     title: "Security & Software",
     items: [
-      { icon: FileText, label: "Software", href: "/software" },
-      { icon: MailCheck, label: "Email & Security", href: "/emails" },
+      { icon: FileText, label: "Software", href: "/software", module: "software" },
+      { icon: MailCheck, label: "Email & Security", href: "/emails", module: "emails" },
     ],
   },
   {
     title: "Operations & People",
     items: [
-      { icon: Users, label: "Employees", href: "/employees" },
-      { icon: Smartphone, label: "SIM & Telecom", href: "/sim-cards" },
-      { icon: Ticket, label: "Ticketing System", href: "/tickets" },
-      { icon: LifeBuoy, label: "Support Desk", href: "/support" },
-      { icon: Monitor, label: "Maintenance", href: "/maintenance" },
-      { icon: Building2, label: "Vendors", href: "/vendors" },
-      { icon: Layers, label: "Departments", href: "/departments" },
-      { icon: MapPin, label: "Locations", href: "/locations" },
-      { icon: Wifi, label: "ISP Information", href: "/internet" },
+      { icon: Users, label: "Employees", href: "/employees", module: "employees" },
+      { icon: Smartphone, label: "SIM & Telecom", href: "/sim-cards", module: "sim_cards" },
+      { icon: Ticket, label: "Ticketing System", href: "/tickets", module: "tickets" },
+      { icon: LifeBuoy, label: "Help Desk", href: "/support", module: "help_desk" },
+      { icon: Monitor, label: "Maintenance", href: "/maintenance", module: "maintenance" },
+      { icon: Building2, label: "Vendors", href: "/vendors", module: "vendors" },
+      { icon: Layers, label: "Departments", href: "/departments", module: "departments" },
+      { icon: MapPin, label: "Locations", href: "/locations", module: "locations" },
+      { icon: Wifi, label: "ISP Information", href: "/internet", module: "internet" },
     ],
   },
   {
     title: "Finance & System",
     items: [
-      { icon: CreditCard, label: "Financials", href: "/financials" },
-      { icon: BarChart3, label: "Reporting", href: "/reporting" },
-      { icon: FileSpreadsheet, label: "Google Sheets", href: "/sheets" },
-      { icon: Settings, label: "Settings", href: "/settings" },
+      { icon: CreditCard, label: "Financials", href: "/financials", module: "financials" },
+      { icon: BarChart3, label: "Reporting", href: "/reporting", module: "reporting" },
+      { icon: FileSpreadsheet, label: "Google Sheets", href: "/sheets", module: "sheets" },
+      { icon: Settings, label: "Settings", href: "/settings", module: "settings", alwaysVisible: true },
     ],
   },
 ];
@@ -95,7 +104,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const { settings } = useSettings();
-  const { logout } = useAuth();
+  const { logout, canRead, canEdit } = useAuth();
   const router = useRouter();
   const [dbMode, setDbMode] = useState<DbMode>("firestore");
 
@@ -207,20 +216,22 @@ export default function Sidebar({
                 </span>
               </div>
             </Link>
-            <Link
-              href="/settings?tab=general"
-              onClick={onCloseMobile}
-              title="Customize Company Name & Logo"
-              className={cn(
-                "p-1.5 rounded-lg transition-colors shrink-0",
-                isCollapsed && "lg:hidden",
-                isDarkSidebar
-                  ? "text-white/40 hover:text-white hover:bg-white/10"
-                  : "text-gray-300 hover:text-mainetti-800 hover:bg-mainetti-50"
-              )}
-            >
-              <Pencil size={13} />
-            </Link>
+            {canEdit("settings") && (
+              <Link
+                href="/settings?tab=general"
+                onClick={onCloseMobile}
+                title="Customize Company Name & Logo"
+                className={cn(
+                  "p-1.5 rounded-lg transition-colors shrink-0",
+                  isCollapsed && "lg:hidden",
+                  isDarkSidebar
+                    ? "text-white/40 hover:text-white hover:bg-white/10"
+                    : "text-gray-300 hover:text-mainetti-800 hover:bg-mainetti-50"
+                )}
+              >
+                <Pencil size={13} />
+              </Link>
+            )}
           </div>
 
           {/* Mobile Drawer Close Button */}
@@ -243,7 +254,13 @@ export default function Sidebar({
           aria-label="Sidebar Navigation"
           className="flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1 no-scrollbar"
         >
-          {navGroups.map((group, groupIndex) => (
+          {navGroups
+            .map((group) => ({
+              ...group,
+              items: group.items.filter((item) => item.alwaysVisible || canRead(item.module)),
+            }))
+            .filter((group) => group.items.length > 0)
+            .map((group, groupIndex) => (
             <div
               key={group.title}
               className={cn(
@@ -251,7 +268,7 @@ export default function Sidebar({
                 groupIndex > 0 &&
                   (isDarkSidebar
                     ? "pt-3 border-t border-white/10"
-                    : "pt-3 border-t border-gray-100")
+                    : "pt-3 border-t border-gray-100 dark:border-slate-800")
               )}
             >
               {!isCollapsed && (

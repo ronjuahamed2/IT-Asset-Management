@@ -25,6 +25,7 @@ import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
 import LicenseForm from "@/components/LicenseForm";
 import AssignLicenseForm from "@/components/AssignLicenseForm";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
@@ -168,6 +169,14 @@ export default function SoftwareLicenses() {
 
     return matchesSearch && matchesCompany;
   });
+
+  const {
+    pageSize: licPageSize,
+    setPageSize: setLicPageSize,
+    currentPage: licPage,
+    setCurrentPage: setLicPage,
+    paginatedItems: paginatedLicenses,
+  } = usePagination(filteredLicenses, 25);
 
   return (
     <div className="space-y-8">
@@ -346,7 +355,7 @@ export default function SoftwareLicenses() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredLicenses.map((license) => {
+                {paginatedLicenses.map((license) => {
                   const usersList = license.assignedUsers || [];
                   const assetsList = license.assignedAssets || [];
                   const totalLinked = usersList.length + assetsList.length;
@@ -542,6 +551,17 @@ export default function SoftwareLicenses() {
             </div>
           )}
         </div>
+      )}
+
+      {!loading && (
+        <TablePagination
+          totalItems={filteredLicenses.length}
+          pageSize={licPageSize}
+          currentPage={licPage}
+          onPageChange={setLicPage}
+          onPageSizeChange={setLicPageSize}
+          itemLabel="licenses"
+        />
       )}
 
       {/* Modal 1: Add / Edit License Form */}

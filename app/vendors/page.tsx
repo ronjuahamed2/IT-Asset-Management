@@ -20,6 +20,7 @@ import {
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import VendorForm from "@/components/VendorForm";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useAuth } from "@/context/AuthContext";
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
@@ -106,6 +107,8 @@ export default function VendorsPage() {
     v.email?.toLowerCase().includes(search.toLowerCase()) ||
     v.address?.toLowerCase().includes(search.toLowerCase())
   );
+
+  const vendorsPagination = usePagination(filteredVendors, 25);
 
   return (
     <div className="space-y-8">
@@ -203,8 +206,9 @@ export default function VendorsPage() {
           <p className="text-xs text-gray-400">Click &apos;Add Vendor&apos; to register hardware and IT equipment suppliers.</p>
         </div>
       ) : (
+        <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredVendors.map((vendor) => {
+          {vendorsPagination.paginatedItems.map((vendor) => {
             const assetCount = getAssetCountForVendor(vendor.name, vendor.id);
             return (
               <Card 
@@ -299,6 +303,15 @@ export default function VendorsPage() {
               </Card>
             );
           })}
+        </div>
+        <TablePagination
+          totalItems={vendorsPagination.totalItems}
+          pageSize={vendorsPagination.pageSize}
+          currentPage={vendorsPagination.currentPage}
+          onPageChange={vendorsPagination.setCurrentPage}
+          onPageSizeChange={vendorsPagination.setPageSize}
+          itemLabel="vendors"
+        />
         </div>
       )}
 

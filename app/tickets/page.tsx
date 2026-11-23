@@ -38,6 +38,7 @@ import {
 import Card from "@/components/Card";
 import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn, matchesSisterConcern } from "@/lib/utils";
@@ -677,6 +678,8 @@ function TicketingSystemContent() {
     return matchesSearch && matchesCompany && matchesStatus && matchesPriority && matchesCategory;
   });
 
+  const ticketsPagination = usePagination(filteredTickets, 25);
+
   // Calculate statistics for the active company
   const companyTickets = tickets.filter(t => matchesSisterConcern(t.sisterConcern, activeSisterConcern, defaultCompany));
   const stats = {
@@ -970,6 +973,7 @@ function TicketingSystemContent() {
           </p>
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -985,7 +989,7 @@ function TicketingSystemContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredTickets.map((ticket) => {
+                {ticketsPagination.paginatedItems.map((ticket) => {
                   const company = ticket.sisterConcern || defaultCompany;
                   return (
                     <tr 
@@ -1105,6 +1109,15 @@ function TicketingSystemContent() {
               </tbody>
             </table>
           </div>
+        </div>
+        <TablePagination
+          totalItems={ticketsPagination.totalItems}
+          pageSize={ticketsPagination.pageSize}
+          currentPage={ticketsPagination.currentPage}
+          onPageChange={ticketsPagination.setCurrentPage}
+          onPageSizeChange={ticketsPagination.setPageSize}
+          itemLabel="tickets"
+        />
         </div>
       )}
 

@@ -28,6 +28,7 @@ import {
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import EmailSecurityBulkModal from "@/components/EmailSecurityBulkModal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -340,6 +341,14 @@ export default function EmailSecurityInventory() {
       return true;
     });
   }, [scopedAccounts, activeTab, search]);
+
+  const {
+    pageSize: emailPageSize,
+    setPageSize: setEmailPageSize,
+    currentPage: emailPage,
+    setCurrentPage: setEmailPage,
+    paginatedItems: paginatedAccounts,
+  } = usePagination(filteredAccounts, 25);
 
   // Metrics
   const metrics = useMemo(() => {
@@ -927,7 +936,7 @@ export default function EmailSecurityInventory() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs">
-                {filteredAccounts.map((acc) => (
+                {paginatedAccounts.map((acc) => (
                   <tr
                     key={acc.id}
                     className={cn(
@@ -1064,6 +1073,17 @@ export default function EmailSecurityInventory() {
           </div>
         )}
       </Card>
+
+      {!loading && (
+        <TablePagination
+          totalItems={filteredAccounts.length}
+          pageSize={emailPageSize}
+          currentPage={emailPage}
+          onPageChange={setEmailPage}
+          onPageSizeChange={setEmailPageSize}
+          itemLabel="accounts"
+        />
+      )}
 
       {/* Add / Edit Modal */}
       <Modal

@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal, Smartphone } from "lucide-react";
+import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal, Smartphone, Check, CheckCheck, RotateCcw } from "lucide-react";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -39,6 +39,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
 
   // Live Quick Search state
   const [searchTerm, setSearchTerm] = useState("");
@@ -54,7 +55,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
   const [isCommandOpen, setIsCommandOpen] = useState(false);
 
-  const { user, signIn, logout, isAdmin, authError, clearAuthError } = useAuth();
+  const { user, signIn, logout, isAdmin, userRole, canRead, authError, clearAuthError } = useAuth();
   const { settings, activeSisterConcern, setActiveSisterConcern, updateSettings } = useSettings();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
@@ -91,6 +92,90 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
     settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
   const currencyCode = settings.currency || "BDT";
 
+  const readStorageKey = useMemo(() => {
+    const uid = user?.uid || user?.email || "default";
+    return `itam_read_notifications_${uid}`;
+  }, [user?.uid, user?.email]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(readStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setReadAlertIds(parsed.filter((v): v is string => typeof v === "string"));
+          return;
+        }
+      }
+      setReadAlertIds([]);
+    } catch {
+      setReadAlertIds([]);
+    }
+  }, [readStorageKey]);
+
+  const persistReadIds = (nextIds: string[]) => {
+    setReadAlertIds(nextIds);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(readStorageKey, JSON.stringify(nextIds));
+      } catch {}
+    }
+  };
+
+  const markAlertRead = (alertId: string) => {
+    if (readAlertIds.includes(alertId)) return;
+    persistReadIds([...readAlertIds, alertId]);
+  };
+
+  const markAllAlertsRead = () => {
+    const merged = Array.from(new Set([...readAlertIds, ...alerts.map((a) => a.id)]));
+    persistReadIds(merged);
+  };
+
+  const restoreReadAlerts = () => {
+    const currentAlertIdSet = new Set(alerts.map((a) => a.id));
+    persistReadIds(readAlertIds.filter((id) => !currentAlertIdSet.has(id)));
+  };
+
+  const readIdSet = useMemo(() => new Set(readAlertIds), [readAlertIds]);
+
+  const unreadAlerts = useMemo(() => {
+    const isPermitted = (type: AlertItem["type"]) => {
+      switch (type) {
+        case "warranty": return canRead("assets");
+        case "license": return canRead("software");
+        case "maintenance": return canRead("maintenance");
+        case "ticket": return canRead("tickets");
+        case "email": return canRead("emails");
+        case "accessory": return canRead("accessories");
+        case "isp": return canRead("internet");
+        case "sim": return canRead("sim_cards");
+        default: return true;
+      }
+    };
+    return alerts
+      .filter((a) => !readIdSet.has(a.id) && isPermitted(a.type))
+      .sort((a, b) => (a.urgency === "high" && b.urgency !== "high" ? -1 : b.urgency === "high" && a.urgency !== "high" ? 1 : 0));
+  }, [alerts, readIdSet, canRead]);
+
+  const dismissedActiveCount = useMemo(() => {
+    const isPermitted = (type: AlertItem["type"]) => {
+      switch (type) {
+        case "warranty": return canRead("assets");
+        case "license": return canRead("software");
+        case "maintenance": return canRead("maintenance");
+        case "ticket": return canRead("tickets");
+        case "email": return canRead("emails");
+        case "accessory": return canRead("accessories");
+        case "isp": return canRead("internet");
+        case "sim": return canRead("sim_cards");
+        default: return true;
+      }
+    };
+    return alerts.filter((a) => readIdSet.has(a.id) && isPermitted(a.type)).length;
+  }, [alerts, readIdSet, canRead]);
+
   // Real-time alert listener for warranties, licenses, maintenance, and tickets
   useEffect(() => {
     if (!user) {
@@ -126,7 +211,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                 id: `warr-exp-${data.id}`,
                 type: "warranty",
                 title: "Warranty Expired",
-                description: `${data.name} (${data.serialNumber}) warranty expired ${Math.abs(diffDays)} days ago.`,
+                description: `${data.name}${data.serialNumber ? ` (${data.serialNumber})` : ""} warranty expired ${Math.abs(diffDays)} days ago.`,
                 link: "/assets",
                 urgency: "high"
               });
@@ -135,7 +220,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                 id: `warr-soon-${data.id}`,
                 type: "warranty",
                 title: "Warranty Expiring Soon",
-                description: `${data.name} (${data.serialNumber}) warranty expires in ${diffDays} days.`,
+                description: `${data.name}${data.serialNumber ? ` (${data.serialNumber})` : ""} warranty expires in ${diffDays} days.`,
                 link: "/assets",
                 urgency: "medium"
               });
@@ -146,7 +231,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "warranty"),
-        ...assetAlerts.slice(0, 5)
+        ...assetAlerts.slice(0, 25)
       ]);
     });
 
@@ -204,7 +289,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "license"),
-        ...licenseAlerts.slice(0, 5)
+        ...licenseAlerts.slice(0, 25)
       ]);
     });
 
@@ -235,7 +320,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "maintenance"),
-        ...maintAlerts.slice(0, 4)
+        ...maintAlerts.slice(0, 20)
       ]);
     });
 
@@ -263,7 +348,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "ticket"),
-        ...ticketAlerts.slice(0, 4)
+        ...ticketAlerts.slice(0, 20)
       ]);
     });
 
@@ -318,7 +403,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "email"),
-        ...emailAlerts.slice(0, 4)
+        ...emailAlerts.slice(0, 20)
       ]);
     });
 
@@ -350,7 +435,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "accessory"),
-        ...accAlerts.slice(0, 4)
+        ...accAlerts.slice(0, 20)
       ]);
     });
 
@@ -392,7 +477,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "isp"),
-        ...ispAlerts.slice(0, 4)
+        ...ispAlerts.slice(0, 20)
       ]);
     });
 
@@ -424,7 +509,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
       setAlerts(prev => [
         ...prev.filter(a => a.type !== "sim"),
-        ...simAlerts.slice(0, 4)
+        ...simAlerts.slice(0, 20)
       ]);
     });
 
@@ -442,141 +527,157 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
     };
   }, [user, activeSisterConcern, defaultCompany, currencyCode]);
 
-  // Global search results
+  // Global search results (respecting Read permissions)
   const searchResults: SearchHit[] = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
 
     const hits: SearchHit[] = [];
 
-    searchAssets
-      .filter(a =>
-        a.name?.toLowerCase().includes(q) ||
-        a.serialNumber?.toLowerCase().includes(q) ||
-        a.hostName?.toLowerCase().includes(q) ||
-        a.category?.toLowerCase().includes(q) ||
-        a.ipAddress?.toLowerCase().includes(q) ||
-        a.macAddress?.toLowerCase().includes(q) ||
-        a.rackPort?.toLowerCase().includes(q) ||
-        a.location?.toLowerCase().includes(q)
-      )
-      .slice(0, 5)
-      .forEach(a => {
-        const netParts = [
-          a.hostName ? `Host: ${a.hostName}` : "",
-          a.ipAddress ? `IP: ${a.ipAddress}` : "",
-          a.macAddress ? `MAC: ${a.macAddress}` : "",
-          a.rackPort ? a.rackPort : "",
-        ].filter(Boolean);
-        hits.push({
-          id: `asset-${a.id}`,
-          kind: "Asset",
-          title: a.name,
-          subtitle: `SN: ${a.serialNumber} · ${a.status}${netParts.length ? ` · ${netParts.join(" · ")}` : ""}`,
-          href: `/assets?search=${encodeURIComponent(a.hostName || a.serialNumber || a.name)}`
+    if (canRead("assets")) {
+      searchAssets
+        .filter(a =>
+          a.name?.toLowerCase().includes(q) ||
+          a.serialNumber?.toLowerCase().includes(q) ||
+          a.hostName?.toLowerCase().includes(q) ||
+          a.category?.toLowerCase().includes(q) ||
+          a.ipAddress?.toLowerCase().includes(q) ||
+          a.macAddress?.toLowerCase().includes(q) ||
+          a.rackPort?.toLowerCase().includes(q) ||
+          a.location?.toLowerCase().includes(q)
+        )
+        .slice(0, 5)
+        .forEach(a => {
+          const netParts = [
+            a.hostName ? `Host: ${a.hostName}` : "",
+            a.ipAddress ? `IP: ${a.ipAddress}` : "",
+            a.macAddress ? `MAC: ${a.macAddress}` : "",
+            a.rackPort ? a.rackPort : "",
+          ].filter(Boolean);
+          hits.push({
+            id: `asset-${a.id}`,
+            kind: "Asset",
+            title: a.name,
+            subtitle: `SN: ${a.serialNumber} · ${a.status}${netParts.length ? ` · ${netParts.join(" · ")}` : ""}`,
+            href: `/assets?search=${encodeURIComponent(a.hostName || a.serialNumber || a.name)}`
+          });
         });
-      });
+    }
 
-    searchEmployees
-      .filter(e =>
-        e.name?.toLowerCase().includes(q) ||
-        e.email?.toLowerCase().includes(q) ||
-        e.phone?.toLowerCase().includes(q) ||
-        e.employeeId?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(e => hits.push({
-        id: `emp-${e.id}`,
-        kind: "Employee",
-        title: e.name,
-        subtitle: `${e.department || "Staff"}${e.phone ? ` · ${e.phone}` : ""} · ${e.email}`,
-        href: "/employees"
-      }));
+    if (canRead("employees")) {
+      searchEmployees
+        .filter(e =>
+          e.name?.toLowerCase().includes(q) ||
+          e.email?.toLowerCase().includes(q) ||
+          e.phone?.toLowerCase().includes(q) ||
+          e.employeeId?.toLowerCase().includes(q) ||
+          e.lineManagerName?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(e => hits.push({
+          id: `emp-${e.id}`,
+          kind: "Employee",
+          title: e.name,
+          subtitle: `${e.department || "Staff"}${e.phone ? ` · ${e.phone}` : ""} · ${e.email}`,
+          href: "/employees"
+        }));
+    }
 
-    searchLicenses
-      .filter(l =>
-        l.name?.toLowerCase().includes(q) ||
-        l.licenseKey?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(l => hits.push({
-        id: `lic-${l.id}`,
-        kind: "License",
-        title: l.name,
-        subtitle: `Expires: ${l.expiryDate || "N/A"}`,
-        href: "/software"
-      }));
+    if (canRead("software")) {
+      searchLicenses
+        .filter(l =>
+          l.name?.toLowerCase().includes(q) ||
+          l.licenseKey?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(l => hits.push({
+          id: `lic-${l.id}`,
+          kind: "License",
+          title: l.name,
+          subtitle: `Expires: ${l.expiryDate || "N/A"}`,
+          href: "/software"
+        }));
+    }
 
-    searchTickets
-      .filter(t =>
-        t.title?.toLowerCase().includes(q) ||
-        t.ticketNumber?.toLowerCase().includes(q) ||
-        t.requesterName?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(t => hits.push({
-        id: `tkt-${t.id}`,
-        kind: "Ticket",
-        title: t.title,
-        subtitle: `${t.ticketNumber || "Ticket"} • ${t.status}`,
-        href: "/tickets"
-      }));
+    if (canRead("tickets")) {
+      searchTickets
+        .filter(t =>
+          t.title?.toLowerCase().includes(q) ||
+          t.ticketNumber?.toLowerCase().includes(q) ||
+          t.requesterName?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(t => hits.push({
+          id: `tkt-${t.id}`,
+          kind: "Ticket",
+          title: t.title,
+          subtitle: `${t.ticketNumber || "Ticket"} • ${t.status}`,
+          href: "/tickets"
+        }));
+    }
 
-    searchEmails
-      .filter(em =>
-        em.email?.toLowerCase().includes(q) ||
-        em.displayName?.toLowerCase().includes(q) ||
-        em.duoDevice?.toLowerCase().includes(q) ||
-        em.hardwareTokenSerial?.toLowerCase().includes(q) ||
-        em.vpnProfile?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(em => hits.push({
-        id: `eml-${em.id}`,
-        kind: "Email",
-        title: em.email,
-        subtitle: `Duo: ${em.duoStatus} • Cynet: ${em.cynetStatus ?? em.signetStatus ?? "Unprotected"} • VPN: ${em.vpnStatus || "Not Enrolled"}`,
-        href: "/emails"
-      }));
+    if (canRead("emails")) {
+      searchEmails
+        .filter(em =>
+          em.email?.toLowerCase().includes(q) ||
+          em.displayName?.toLowerCase().includes(q) ||
+          em.duoDevice?.toLowerCase().includes(q) ||
+          em.hardwareTokenSerial?.toLowerCase().includes(q) ||
+          em.vpnProfile?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(em => hits.push({
+          id: `eml-${em.id}`,
+          kind: "Email",
+          title: em.email,
+          subtitle: `Duo: ${em.duoStatus} • Cynet: ${em.cynetStatus ?? em.signetStatus ?? "Unprotected"} • VPN: ${em.vpnStatus || "Not Enrolled"}`,
+          href: "/emails"
+        }));
+    }
 
-    searchAccessories
-      .filter(acc =>
-        acc.name?.toLowerCase().includes(q) ||
-        acc.sku?.toLowerCase().includes(q) ||
-        acc.category?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(acc => {
-        const available = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
-        hits.push({
-          id: `acc-${acc.id}`,
-          kind: "Accessory",
-          title: acc.name,
-          subtitle: `${acc.category} • ${available} available`,
-          href: "/accessories"
+    if (canRead("accessories")) {
+      searchAccessories
+        .filter(acc =>
+          acc.name?.toLowerCase().includes(q) ||
+          acc.sku?.toLowerCase().includes(q) ||
+          acc.category?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(acc => {
+          const available = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
+          hits.push({
+            id: `acc-${acc.id}`,
+            kind: "Accessory",
+            title: acc.name,
+            subtitle: `${acc.category} • ${available} available`,
+            href: "/accessories"
+          });
         });
-      });
+    }
 
-    searchIsps
-      .filter(isp =>
-        isp.providerName?.toLowerCase().includes(q) ||
-        isp.connectionLabel?.toLowerCase().includes(q) ||
-        isp.location?.toLowerCase().includes(q) ||
-        isp.publicIp?.toLowerCase().includes(q) ||
-        isp.circuitId?.toLowerCase().includes(q) ||
-        isp.routerMac?.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .forEach(isp => {
-        hits.push({
-          id: `isp-${isp.id}`,
-          kind: "ISP",
-          title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
-          subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
-          href: "/internet"
+    if (canRead("internet")) {
+      searchIsps
+        .filter(isp =>
+          isp.providerName?.toLowerCase().includes(q) ||
+          isp.connectionLabel?.toLowerCase().includes(q) ||
+          isp.location?.toLowerCase().includes(q) ||
+          isp.publicIp?.toLowerCase().includes(q) ||
+          isp.circuitId?.toLowerCase().includes(q) ||
+          isp.routerMac?.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach(isp => {
+          hits.push({
+            id: `isp-${isp.id}`,
+            kind: "ISP",
+            title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
+            subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
+            href: "/internet"
+          });
         });
-      });
+    }
 
+    if (canRead("sim_cards")) {
       searchSims
         .filter(sim =>
           sim.mobileNumber?.toLowerCase().includes(q) ||
@@ -595,59 +696,70 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             href: "/sim-cards",
           });
         });
+    }
 
     return hits;
-  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories, searchIsps, searchSims, settings.currency]);
+  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories, searchIsps, searchSims, settings.currency, canRead]);
 
   const allPaletteRecords: SearchHit[] = useMemo(() => {
     const hits: SearchHit[] = [];
-    searchIsps.forEach((isp) =>
-      hits.push({
-        id: `isp-${isp.id}`,
-        kind: "ISP",
-        title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
-        subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
-        href: "/internet",
-      })
-    );
-    searchSims.forEach((sim) =>
-      hits.push({
-        id: `sim-${sim.id}`,
-        kind: "SIM",
-        title: `${sim.mobileNumber}${sim.employeeName ? ` — ${sim.employeeName}` : ""}`,
-        subtitle: `${sim.operator || "SIM"} · Limit: ${(Number(sim.creditLimit) || 0).toLocaleString()} · ${sim.status}`,
-        href: "/sim-cards",
-      })
-    );
-    searchAssets.forEach((a) =>
-      hits.push({
-        id: `asset-${a.id}`,
-        kind: "Asset",
-        title: a.name,
-        subtitle: `SN: ${a.serialNumber || "N/A"}${a.hostName ? ` · Host: ${a.hostName}` : ""} · ${a.status}${a.ipAddress ? ` · ${a.ipAddress}` : ""}`,
-        href: `/assets?search=${encodeURIComponent(a.serialNumber || a.name)}`,
-      })
-    );
-    searchEmployees.forEach((e) =>
-      hits.push({
-        id: `emp-${e.id}`,
-        kind: "Employee",
-        title: e.name,
-        subtitle: `${e.department || "Staff"} · ${e.email}`,
-        href: "/employees",
-      })
-    );
-    searchTickets.forEach((t) =>
-      hits.push({
-        id: `tkt-${t.id}`,
-        kind: "Ticket",
-        title: t.title,
-        subtitle: `${t.ticketNumber || "Ticket"} · ${t.status}`,
-        href: "/tickets",
-      })
-    );
+    if (canRead("internet")) {
+      searchIsps.forEach((isp) =>
+        hits.push({
+          id: `isp-${isp.id}`,
+          kind: "ISP",
+          title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
+          subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
+          href: "/internet",
+        })
+      );
+    }
+    if (canRead("sim_cards")) {
+      searchSims.forEach((sim) =>
+        hits.push({
+          id: `sim-${sim.id}`,
+          kind: "SIM",
+          title: `${sim.mobileNumber}${sim.employeeName ? ` — ${sim.employeeName}` : ""}`,
+          subtitle: `${sim.operator || "SIM"} · Limit: ${(Number(sim.creditLimit) || 0).toLocaleString()} · ${sim.status}`,
+          href: "/sim-cards",
+        })
+      );
+    }
+    if (canRead("assets")) {
+      searchAssets.forEach((a) =>
+        hits.push({
+          id: `asset-${a.id}`,
+          kind: "Asset",
+          title: a.name,
+          subtitle: `SN: ${a.serialNumber || "N/A"}${a.hostName ? ` · Host: ${a.hostName}` : ""} · ${a.status}${a.ipAddress ? ` · ${a.ipAddress}` : ""}`,
+          href: `/assets?search=${encodeURIComponent(a.serialNumber || a.name)}`,
+        })
+      );
+    }
+    if (canRead("employees")) {
+      searchEmployees.forEach((e) =>
+        hits.push({
+          id: `emp-${e.id}`,
+          kind: "Employee",
+          title: e.name,
+          subtitle: `${e.department || "Staff"} · ${e.email}`,
+          href: "/employees",
+        })
+      );
+    }
+    if (canRead("tickets")) {
+      searchTickets.forEach((t) =>
+        hits.push({
+          id: `tkt-${t.id}`,
+          kind: "Ticket",
+          title: t.title,
+          subtitle: `${t.ticketNumber || "Ticket"} · ${t.status}`,
+          href: "/tickets",
+        })
+      );
+    }
     return hits;
-  }, [searchAssets, searchEmployees, searchTickets, searchIsps, searchSims]);
+  }, [searchAssets, searchEmployees, searchTickets, searchIsps, searchSims, canRead]);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -860,9 +972,9 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
             )}
           >
             <Bell size={20} />
-            {alerts.length > 0 && (
+            {unreadAlerts.length > 0 && (
               <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] bg-red-600 text-white font-bold text-[10px] rounded-full flex items-center justify-center px-1 border-2 border-white dark:border-slate-900 shadow-xs tabular-nums">
-                {alerts.length}
+                {unreadAlerts.length > 99 ? "99+" : unreadAlerts.length}
               </span>
             )}
           </button>
@@ -877,72 +989,126 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
               
               {/* Dropdown Menu */}
               <div className="absolute top-full right-0 mt-3 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800 mb-3">
-                  <h4 className="font-bold text-gray-900 dark:text-slate-100 text-sm flex items-center gap-2">
-                    <Bell size={16} className="text-mainetti-800 dark:text-rose-400" /> Action & Expiry Alerts
-                  </h4>
-                  <span className={cn(
-                    "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md tabular-nums",
-                    alerts.length > 0 ? "text-red-700 dark:text-rose-300 bg-red-50 dark:bg-rose-950/50 border border-red-200 dark:border-rose-900" : "text-gray-500 dark:text-slate-400 bg-gray-100 dark:bg-slate-800"
-                  )}>
-                    {alerts.length} Active
-                  </span>
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800 mb-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell size={16} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
+                    <h4 className="font-bold text-gray-900 dark:text-slate-100 text-sm truncate">
+                      Notifications
+                    </h4>
+                    <span className="text-xs font-semibold text-gray-400 dark:text-slate-500 tabular-nums shrink-0">
+                      ({unreadAlerts.length})
+                    </span>
+                  </div>
+
+                  {unreadAlerts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllAlertsRead}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-mainetti-800 dark:text-rose-300 hover:bg-mainetti-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <CheckCheck size={13} />
+                      <span>Mark all read</span>
+                    </button>
+                  )}
                 </div>
 
-                <div className="space-y-2.5 max-h-[320px] overflow-y-auto">
-                  {alerts.length === 0 ? (
-                    <div className="py-8 text-center text-gray-400 space-y-1">
+                <div className="space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
+                  {unreadAlerts.length === 0 ? (
+                    <div className="py-8 text-center text-gray-400 space-y-1.5">
                       <CheckCircle2 size={24} className="mx-auto text-emerald-500 mb-1" />
-                      <p className="text-xs font-bold text-gray-700 dark:text-slate-200">All Systems & Warranties Up to Date</p>
-                      <p className="text-[11px] text-gray-400">No overdue warranties, maintenance, or license alerts.</p>
+                      <p className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                        You&apos;re all caught up
+                      </p>
+                      <p className="text-[11px] text-gray-400 dark:text-slate-500">
+                        No unread alerts or expiry notifications.
+                      </p>
                     </div>
                   ) : (
-                    alerts.map((alert) => (
+                    unreadAlerts.map((alert) => (
                       <div 
                         key={alert.id}
-                        onClick={() => navigateTo(alert.link)}
                         className={cn(
-                          "p-3 rounded-xl transition-all cursor-pointer border space-y-1",
+                          "group relative flex items-start gap-2.5 p-3 rounded-xl transition-all border",
                           alert.urgency === "high"
-                            ? "bg-red-50/60 dark:bg-rose-950/30 hover:bg-red-50 dark:hover:bg-rose-950/50 border-red-200/80 dark:border-rose-900/60"
-                            : "bg-amber-50/60 dark:bg-amber-950/30 hover:bg-amber-50 dark:hover:bg-amber-950/50 border-amber-200/80 dark:border-amber-900/60"
+                            ? "bg-red-50/55 dark:bg-rose-950/30 hover:bg-red-50 dark:hover:bg-rose-950/45 border-red-200/75 dark:border-rose-900/60"
+                            : "bg-amber-50/55 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40 border-amber-200/75 dark:border-amber-900/50"
                         )}
                       >
-                        <p className={cn(
-                          "text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5",
-                          alert.urgency === "high" ? "text-red-700 dark:text-rose-300" : "text-amber-700 dark:text-amber-300"
-                        )}>
-                          {alert.type === "maintenance" ? <Wrench size={13} /> :
-                           alert.type === "ticket" ? <Ticket size={13} /> :
-                           alert.type === "license" ? <ShieldCheck size={13} /> :
-                           alert.type === "email" ? <MailCheck size={13} /> :
-                           alert.type === "accessory" ? <Boxes size={13} /> :
-                           alert.type === "isp" ? <Wifi size={13} /> :
-                           alert.type === "sim" ? <Smartphone size={13} /> :
-                           <AlertTriangle size={13} />}
-                          {alert.title}
-                        </p>
-                        <p className="text-xs text-gray-700 dark:text-slate-300 font-medium">
-                          {alert.description}
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            markAlertRead(alert.id);
+                            navigateTo(alert.link);
+                          }}
+                          className="flex-1 min-w-0 text-left space-y-1 cursor-pointer"
+                        >
+                          <p className={cn(
+                            "text-xs font-semibold flex items-center gap-1.5",
+                            alert.urgency === "high" ? "text-red-700 dark:text-rose-300" : "text-amber-700 dark:text-amber-300"
+                          )}>
+                            {alert.type === "maintenance" ? <Wrench size={13} className="shrink-0" /> :
+                             alert.type === "ticket" ? <Ticket size={13} className="shrink-0" /> :
+                             alert.type === "license" ? <ShieldCheck size={13} className="shrink-0" /> :
+                             alert.type === "email" ? <MailCheck size={13} className="shrink-0" /> :
+                             alert.type === "accessory" ? <Boxes size={13} className="shrink-0" /> :
+                             alert.type === "isp" ? <Wifi size={13} className="shrink-0" /> :
+                             alert.type === "sim" ? <Smartphone size={13} className="shrink-0" /> :
+                             <AlertTriangle size={13} className="shrink-0" />}
+                            <span className="truncate">{alert.title}</span>
+                          </p>
+                          <p className="text-xs text-gray-700 dark:text-slate-300 leading-snug">
+                            {alert.description}
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markAlertRead(alert.id);
+                          }}
+                          title="Mark as read"
+                          aria-label={`Mark "${alert.title}" as read`}
+                          className="p-1.5 rounded-lg text-gray-400 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-white/90 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Check size={14} />
+                        </button>
                       </div>
                     ))
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-gray-100 dark:border-slate-800 mt-3 flex items-center justify-between text-xs font-bold px-1">
-                  <button 
-                    onClick={() => navigateTo("/audit")}
-                    className="text-mainetti-800 dark:text-rose-400 hover:text-mainetti-950 dark:hover:text-rose-300 transition-colors cursor-pointer"
-                  >
-                    Floor Audit →
-                  </button>
-                  <button 
-                    onClick={() => navigateTo("/tickets")}
-                    className="text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    View All Logs
-                  </button>
+                <div className="pt-3 border-t border-gray-100 dark:border-slate-800 mt-3 flex items-center justify-between gap-2 text-xs font-semibold px-1">
+                  <div className="flex items-center gap-3">
+                    {canRead("audit") && (
+                      <button 
+                        type="button"
+                        onClick={() => navigateTo("/audit")}
+                        className="text-mainetti-800 dark:text-rose-400 hover:text-mainetti-950 dark:hover:text-rose-300 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Floor Audit →
+                      </button>
+                    )}
+                    {canRead("tickets") && (
+                      <button 
+                        type="button"
+                        onClick={() => navigateTo("/tickets")}
+                        className="text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Tickets
+                      </button>
+                    )}
+                  </div>
+                  {dismissedActiveCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={restoreReadAlerts}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw size={11} />
+                      <span>Restore ({dismissedActiveCount})</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </>
@@ -971,7 +1137,9 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                 </div>
                 <div className="hidden lg:block text-left pr-1">
                   <p className="text-sm font-bold text-gray-900 dark:text-slate-100 leading-tight">{userDisplayName}</p>
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">{isAdmin ? "Administrator" : "Staff"}</p>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">
+                    {isAdmin ? "Administrator" : userRole || "User"}
+                  </p>
                 </div>
               </button>
 
@@ -987,7 +1155,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                       <p className="text-xs text-gray-400 truncate">{userEmail}</p>
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <span className="inline-block text-[10px] font-bold text-mainetti-800 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md uppercase tracking-wider">
-                          {isAdmin ? "Admin Role" : "User Access"}
+                          {isAdmin ? "Admin Role" : `${userRole || "User"} Role`}
                         </span>
                         {(user as any)?.twoFactorEnabled && (
                           <span className="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 px-2 py-0.5 rounded-md uppercase tracking-wider">

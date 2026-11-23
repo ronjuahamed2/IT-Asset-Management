@@ -26,6 +26,7 @@ import {
 import Card from "@/components/Card";
 import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn, matchesSisterConcern } from "@/lib/utils";
@@ -82,9 +83,12 @@ interface SupportLog {
   createdAt: string;
 }
 
-export default function SupportDeskPage() {
+export default function HelpDeskPage() {
   const { formatDate, settings } = useSettings();
-  const { user } = useAuth();
+  const { user, canRead, canView, canEdit } = useAuth();
+  const canEditHelpDesk = canEdit("help_desk");
+  const canViewHelpDesk = canView("help_desk");
+  const canViewTickets = canRead("tickets");
   const [logs, setLogs] = useState<SupportLog[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -208,6 +212,7 @@ export default function SupportDeskPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditHelpDesk) return;
     setSubmitting(true);
     try {
       const selectedAsset = assets.find(a => a.id === formData.assetId);
@@ -237,6 +242,7 @@ export default function SupportDeskPage() {
   };
 
   const handleUpdateStatus = async (logId: string, newStatus: string) => {
+    if (!canEditHelpDesk) return;
     try {
       await updateDoc(doc(db, "support_logs", logId), {
         status: newStatus,
@@ -253,7 +259,7 @@ export default function SupportDeskPage() {
   };
 
   const handleDeleteLog = async () => {
-    if (!logToDelete) return;
+    if (!logToDelete || !canEditHelpDesk) return;
     setIsDeleting(true);
     try {
       await deleteDoc(doc(db, "support_logs", logToDelete.id));
@@ -338,7 +344,7 @@ export default function SupportDeskPage() {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", `support_report_${data.period}_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute("download", `help_desk_report_${data.period}_${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = "hidden";
     document.body.appendChild(link);
     link.click();
@@ -365,6 +371,8 @@ export default function SupportDeskPage() {
     return matchesSearch && matchesCompany;
   });
 
+  const logsPagination = usePagination(filteredLogs, 25);
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "Resolved": return <Badge variant="success">{status}</Badge>;
@@ -381,73 +389,82 @@ export default function SupportDeskPage() {
   }).length;
 
   return (
-    <div className="space-y-10 pb-20">
+    <div className="space-y-8 pb-20">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <span className="p-2.5 bg-mainetti-50 text-mainetti-800 rounded-2xl">
-              <LifeBuoy size={26} />
+            <span className="p-2.5 bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 rounded-xl border border-mainetti-100 dark:border-rose-900/60">
+              <LifeBuoy size={24} />
             </span>
-            <h1 className="text-4xl font-black text-gray-900 tracking-tight">Support Desk</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Help Desk</h1>
           </div>
-          <p className="text-gray-500 font-bold tracking-tight text-sm">
+          <p className="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-sm">
             Fast resolution of hardware faults, software inquiries, and IT incident logs.
           </p>
         </div>
         
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Report period trigger */}
-          <div className="flex bg-white p-1 rounded-2xl border border-gray-100 shadow-sm">
-            {(["daily", "weekly", "monthly"] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => fetchReport(p)}
-                disabled={generatingReport}
-                className={cn(
-                  "px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all",
-                  reportPeriod === p && isReportModalOpen
-                    ? "bg-mainetti-800 text-white shadow-md shadow-mainetti-950/20"
-                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-50"
-                )}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+          {canViewHelpDesk && (
+            <div className="flex bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+              {(["daily", "weekly", "monthly"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => fetchReport(p)}
+                  disabled={generatingReport}
+                  className={cn(
+                    "px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer",
+                    reportPeriod === p && isReportModalOpen
+                      ? "bg-mainetti-800 text-white shadow-xs"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
+                  )}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
 
-          <Link
-            href="/tickets"
-            className="flex items-center gap-2 px-5 py-3.5 bg-gray-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-black transition-all shadow-md"
-          >
-            <Ticket size={16} />
-            Full Tickets
-          </Link>
+          {canViewTickets && (
+            <Link
+              href="/tickets"
+              className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-xl font-semibold text-xs hover:bg-black dark:hover:bg-slate-700 transition-all shadow-xs"
+            >
+              <Ticket size={15} />
+              Full Tickets
+            </Link>
+          )}
 
-          <button 
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 px-5 py-3.5 bg-mainetti-800 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-lg shadow-mainetti-950/20 cursor-pointer"
-          >
-            <Plus size={16} />
-            Quick Log
-          </button>
+          {canEditHelpDesk && (
+            <button 
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-800 text-white rounded-xl font-semibold text-xs hover:bg-mainetti-900 transition-all shadow-sm cursor-pointer"
+            >
+              <Plus size={15} />
+              Quick Log
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Sister Concern Filter Pills */}
-      <div className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Sister Concern Filter Bar */}
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Building2 size={18} className="text-mainetti-800" />
-          <span className="text-xs font-black uppercase tracking-widest text-gray-700">Company / Sister Concern:</span>
+          <Building2 size={16} className="text-mainetti-800 dark:text-rose-400" />
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Company / Sister Concern:</span>
         </div>
         <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           <button
+            type="button"
             onClick={() => setSelectedCompany("All")}
             className={cn(
-              "px-4 py-2 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer",
+              "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer",
               selectedCompany === "All"
-                ? "bg-mainetti-800 text-white shadow-md shadow-mainetti-950/20"
-                : "bg-gray-50 text-gray-600 hover:bg-gray-100"
+                ? "bg-mainetti-800 text-white shadow-xs"
+                : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
             )}
           >
             All Companies ({logs.length})
@@ -457,18 +474,19 @@ export default function SupportDeskPage() {
             return (
               <button
                 key={sc.id}
+                type="button"
                 onClick={() => setSelectedCompany(sc.name)}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer flex items-center gap-2",
+                  "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer flex items-center gap-2",
                   selectedCompany === sc.name
-                    ? "bg-mainetti-800 text-white shadow-md shadow-mainetti-950/20"
-                    : "bg-gray-50 text-gray-600 hover:bg-gray-100"
+                    ? "bg-mainetti-800 text-white shadow-xs"
+                    : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
                 )}
               >
                 <span>{sc.name}</span>
                 <span className={cn(
-                  "text-[10px] px-1.5 py-0.5 rounded-full",
-                  selectedCompany === sc.name ? "bg-white/20 text-white" : "bg-gray-200 text-gray-700"
+                  "text-[10px] px-1.5 py-0.5 rounded-md tabular-nums",
+                  selectedCompany === sc.name ? "bg-white/20 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                 )}>
                   {count}
                 </span>
@@ -479,153 +497,166 @@ export default function SupportDeskPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="p-7 border-none shadow-sm bg-white rounded-3xl flex items-center gap-5">
-          <div className="w-14 h-14 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center shrink-0">
-            <TrendingUp size={28} />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <Card className="p-6 border border-slate-200/80 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 rounded-2xl flex items-center gap-4">
+          <div className="w-12 h-12 bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 rounded-xl flex items-center justify-center shrink-0">
+            <TrendingUp size={24} />
           </div>
           <div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Logs This Month</p>
-            <h3 className="text-3xl font-black text-gray-900 tracking-tight">{supportsThisMonth}</h3>
-            <p className="text-xs text-gray-400 font-bold mt-0.5">{selectedCompany === "All" ? "Across all concerns" : selectedCompany}</p>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Logs This Month</p>
+            <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight tabular-nums">{supportsThisMonth}</h3>
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{selectedCompany === "All" ? "Across all concerns" : selectedCompany}</p>
           </div>
         </Card>
         
-        <Card className="p-7 border-none shadow-sm bg-white rounded-3xl flex items-center gap-5">
-          <div className="w-14 h-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center shrink-0">
-            <Clock size={28} />
+        <Card className="p-6 border border-slate-200/80 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 rounded-2xl flex items-center gap-4">
+          <div className="w-12 h-12 bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 rounded-xl flex items-center justify-center shrink-0">
+            <Clock size={24} />
           </div>
           <div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Active Unresolved</p>
-            <h3 className="text-3xl font-black text-orange-600 tracking-tight">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Unresolved</p>
+            <h3 className="text-2xl font-bold text-orange-600 dark:text-orange-400 tracking-tight tabular-nums">
               {filteredLogs.filter(l => l.status !== "Resolved").length}
             </h3>
-            <p className="text-xs text-gray-400 font-bold mt-0.5">Open or in-progress</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Open or in-progress</p>
           </div>
         </Card>
 
-        <Card className="p-7 border-none shadow-sm bg-white rounded-3xl flex items-center gap-5">
-          <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
-            <CheckCircle2 size={28} />
+        <Card className="p-6 border border-slate-200/80 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 rounded-2xl flex items-center gap-4">
+          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center shrink-0">
+            <CheckCircle2 size={24} />
           </div>
           <div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Resolution Rate</p>
-            <h3 className="text-3xl font-black text-emerald-600 tracking-tight">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Resolution Rate</p>
+            <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">
               {filteredLogs.length > 0 ? Math.round((filteredLogs.filter(l => l.status === "Resolved").length / filteredLogs.length) * 100) : 0}%
             </h3>
-            <p className="text-xs text-gray-400 font-bold mt-0.5">{filteredLogs.filter(l => l.status === "Resolved").length} of {filteredLogs.length} resolved</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{filteredLogs.filter(l => l.status === "Resolved").length} of {filteredLogs.length} resolved</p>
           </div>
         </Card>
       </div>
 
       {/* Search Bar */}
-      <div className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-3">
-        <Search className="text-gray-400 ml-2" size={20} />
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center gap-3">
+        <Search className="text-slate-400 ml-1" size={18} />
         <input
           type="text"
           placeholder="Search by issue description, employee name, asset model or serial number..."
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-bold text-gray-800 placeholder:text-gray-300 outline-none"
+          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         {search && (
           <button 
+            type="button"
             onClick={() => setSearch("")}
-            className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 cursor-pointer"
           >
             <X size={16} />
           </button>
         )}
       </div>
 
-      {/* Support Logs Table */}
-      <Card className="border-none shadow-sm bg-white rounded-3xl overflow-hidden">
+      {/* Help Desk Logs Table */}
+      <Card className="border border-slate-200/80 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gray-50/70 border-b border-gray-100">
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Company</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Employee</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Hardware / Asset</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Issue Reported</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
+              <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800">
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Date</th>
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Company</th>
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Employee</th>
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Hardware / Asset</th>
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Issue Reported</th>
+                <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400">Status</th>
+                {(canViewHelpDesk || canEditHelpDesk) && (
+                  <th className="px-5 py-3.5 text-xs font-semibold text-slate-500 dark:text-slate-400 text-right">Actions</th>
+                )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 [1, 2, 3].map((i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={7} className="px-6 py-5"><div className="h-4 bg-gray-100 rounded w-full"></div></td>
+                    <td colSpan={7} className="px-5 py-4"><div className="h-4 bg-slate-100 dark:bg-slate-800 rounded w-full"></div></td>
                   </tr>
                 ))
               ) : filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-16 text-center">
-                    <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center text-gray-300 mx-auto mb-3">
-                      <History size={28} />
+                  <td colSpan={7} className="px-5 py-16 text-center">
+                    <div className="w-12 h-12 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 mx-auto mb-3">
+                      <History size={24} />
                     </div>
-                    <p className="text-gray-500 font-bold text-sm">No support logs found.</p>
-                    <p className="text-xs text-gray-400 mt-1">Click &quot;Quick Log&quot; to log a new support incident.</p>
+                    <p className="text-slate-600 dark:text-slate-300 font-semibold text-sm">No help desk logs found.</p>
+                    {canEditHelpDesk && (
+                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Click &quot;Quick Log&quot; to log a new help desk incident.</p>
+                    )}
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="px-6 py-4 text-xs font-bold text-gray-500 whitespace-nowrap">
+                logsPagination.paginatedItems.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {formatDate(log.createdAt)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-xs font-black text-mainetti-800 bg-mainetti-50 px-2.5 py-1 rounded-lg">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className="text-xs font-semibold text-mainetti-800 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/60 px-2.5 py-1 rounded-lg">
                         {log.sisterConcern || defaultCompany}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center text-gray-500 shrink-0">
+                        <div className="w-7 h-7 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
                           <User size={13} />
                         </div>
-                        <span className="text-xs font-black text-gray-900">{log.employeeName}</span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{log.employeeName}</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-5 py-3.5">
                       <div className="flex flex-col">
-                        <span className="text-xs font-black text-gray-900">{log.asset?.name}</span>
-                        <span className="text-[10px] font-bold text-gray-400 tracking-wider">SN: {log.asset?.serialNumber}</span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{log.asset?.name}</span>
+                        <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">SN: {log.asset?.serialNumber}</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 max-w-xs">
-                      <p className="text-xs font-bold text-gray-700 truncate" title={log.issue}>
+                    <td className="px-5 py-3.5 max-w-xs">
+                      <p className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate" title={log.issue}>
                         {log.issue}
                       </p>
                       {log.solution && (
-                        <p className="text-[10px] text-emerald-600 font-bold truncate mt-0.5">
-                          ✓ Fix: {log.solution}
+                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate mt-0.5">
+                          Fix: {log.solution}
                         </p>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       {getStatusBadge(log.status)}
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button 
-                          onClick={() => setActiveLog(log)}
-                          className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg transition-colors cursor-pointer"
-                          title="View Details"
-                        >
-                          <FileText size={16} />
-                        </button>
-                        <button 
-                          onClick={() => setLogToDelete(log)}
-                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Log"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
+                    {(canViewHelpDesk || canEditHelpDesk) && (
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {canViewHelpDesk && (
+                            <button 
+                              type="button"
+                              onClick={() => setActiveLog(log)}
+                              className="p-2 text-slate-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                              title="View Details"
+                            >
+                              <FileText size={16} />
+                            </button>
+                          )}
+                          {canEditHelpDesk && (
+                            <button 
+                              type="button"
+                              onClick={() => setLogToDelete(log)}
+                              className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
+                              title="Delete Log"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -634,28 +665,37 @@ export default function SupportDeskPage() {
         </div>
       </Card>
 
+      <TablePagination
+        totalItems={logsPagination.totalItems}
+        pageSize={logsPagination.pageSize}
+        currentPage={logsPagination.currentPage}
+        onPageChange={logsPagination.setCurrentPage}
+        onPageSizeChange={logsPagination.setPageSize}
+        itemLabel="help desk logs"
+      />
+
       {/* Quick Log Modal */}
       <Modal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && canEditHelpDesk}
         onClose={() => {
           setIsModalOpen(false);
           setAutoFilledNotice(null);
         }}
-        title="Quick Support Incident Log"
+        title="Quick Help Desk Incident Log"
       >
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Select Asset */}
           <div className="space-y-1.5">
-            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Hardware Asset (Device Under Issue)
             </label>
             <div className="relative">
-              <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+              <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <select 
                 required
                 value={formData.assetId}
                 onChange={(e) => handleSelectAsset(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 focus:border-mainetti-800 outline-none transition-all appearance-none"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 focus:border-mainetti-800 outline-none transition-all"
               >
                 <option value="">Select asset with issue...</option>
                 {assets.map(asset => {
@@ -672,8 +712,8 @@ export default function SupportDeskPage() {
 
           {/* Auto-populated notice */}
           {autoFilledNotice && (
-            <div className="p-3 bg-mainetti-50 border border-mainetti-200 rounded-xl flex items-start gap-2.5 text-xs text-mainetti-900 font-bold">
-              <Info size={16} className="text-mainetti-800 shrink-0 mt-0.5" />
+            <div className="p-3 bg-mainetti-50 dark:bg-rose-950/40 border border-mainetti-200 dark:border-rose-900/60 rounded-xl flex items-start gap-2.5 text-xs text-mainetti-900 dark:text-rose-200 font-medium">
+              <Info size={16} className="text-mainetti-800 dark:text-rose-400 shrink-0 mt-0.5" />
               <span>{autoFilledNotice}</span>
             </div>
           )}
@@ -681,13 +721,13 @@ export default function SupportDeskPage() {
           {/* Company & Requester Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Sister Concern</label>
               <div className="relative">
-                <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <select
                   value={formData.sisterConcern}
                   onChange={(e) => setFormData({ ...formData, sisterConcern: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none"
                 >
                   {(settings.sisterConcerns || []).map((sc) => (
                     <option key={sc.id} value={sc.name}>{sc.name}</option>
@@ -700,15 +740,15 @@ export default function SupportDeskPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Employee Name</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Employee Name</label>
               <div className="relative">
-                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <input 
                   required
                   type="text"
                   value={formData.employeeName}
                   onChange={(e) => setFormData({ ...formData, employeeName: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 outline-none transition-all"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none transition-all"
                   placeholder="Who reported this issue?"
                 />
               </div>
@@ -717,15 +757,15 @@ export default function SupportDeskPage() {
 
           {/* Issue Description */}
           <div className="space-y-1.5">
-            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Issue / Fault Description</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Issue / Fault Description</label>
             <div className="relative">
-              <AlertCircle className="absolute left-3.5 top-3.5 text-gray-400" size={17} />
+              <AlertCircle className="absolute left-3.5 top-3 text-slate-400" size={16} />
               <textarea 
                 required
                 rows={3}
                 value={formData.issue}
                 onChange={(e) => setFormData({ ...formData, issue: e.target.value })}
-                className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 outline-none transition-all resize-none"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none transition-all resize-none"
                 placeholder="Describe what went wrong with the equipment..."
               />
             </div>
@@ -734,13 +774,13 @@ export default function SupportDeskPage() {
           {/* Status & Initial Solution */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</label>
               <div className="relative">
-                <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <select 
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none"
                 >
                   <option value="Open">Open</option>
                   <option value="In Progress">In Progress</option>
@@ -750,35 +790,35 @@ export default function SupportDeskPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Solution (Optional)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Solution (Optional)</label>
               <div className="relative">
-                <CheckCircle2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                <CheckCircle2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <input 
                   type="text"
                   value={formData.solution}
                   onChange={(e) => setFormData({ ...formData, solution: e.target.value })}
-                  className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-mainetti-800 outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-mainetti-800/20 outline-none"
                   placeholder="Initial action taken..."
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button 
               type="button"
               onClick={() => {
                 setIsModalOpen(false);
                 setAutoFilledNotice(null);
               }}
-              className="px-5 py-2.5 text-xs font-bold text-gray-500 hover:bg-gray-50 rounded-xl transition-all cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
             >
               Cancel
             </button>
             <button 
               type="submit"
               disabled={submitting}
-              className="px-7 py-2.5 bg-mainetti-800 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 disabled:opacity-50 cursor-pointer"
+              className="px-6 py-2.5 bg-mainetti-800 text-white rounded-xl font-semibold text-xs hover:bg-mainetti-900 transition-all shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "Saving..." : "Save Log"}
             </button>
@@ -787,76 +827,80 @@ export default function SupportDeskPage() {
       </Modal>
 
       {/* Detail / View Log Modal */}
-      {activeLog && (
+      {activeLog && canViewHelpDesk && (
         <Modal
           isOpen={!!activeLog}
           onClose={() => setActiveLog(null)}
-          title="Support Log Details"
+          title="Help Desk Log Details"
         >
-          <div className="space-y-6">
-            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between">
+          <div className="space-y-5">
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/70 dark:border-slate-700 flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Status</span>
                 <div className="mt-1">{getStatusBadge(activeLog.status)}</div>
               </div>
               <div className="text-right">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Company</span>
-                <p className="text-xs font-black text-mainetti-800 mt-1">{activeLog.sisterConcern || defaultCompany}</p>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Company</span>
+                <p className="text-xs font-semibold text-mainetti-800 dark:text-rose-300 mt-1">{activeLog.sisterConcern || defaultCompany}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-white border border-gray-100 rounded-2xl">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Reported By</span>
-                <p className="text-sm font-black text-gray-900 mt-1">{activeLog.employeeName}</p>
-                <span className="text-[10px] text-gray-400">{formatDate(activeLog.createdAt)}</span>
+              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Reported By</span>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white mt-1">{activeLog.employeeName}</p>
+                <span className="text-xs text-slate-400 dark:text-slate-500">{formatDate(activeLog.createdAt)}</span>
               </div>
-              <div className="p-4 bg-white border border-gray-100 rounded-2xl">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Asset Details</span>
-                <p className="text-sm font-black text-gray-900 mt-1">{activeLog.asset?.name}</p>
-                <span className="text-[10px] font-bold text-gray-500">SN: {activeLog.asset?.serialNumber}</span>
+              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Asset Details</span>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white mt-1">{activeLog.asset?.name}</p>
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">SN: {activeLog.asset?.serialNumber}</span>
               </div>
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Issue Description</span>
-              <div className="p-4 bg-gray-50 rounded-2xl text-xs font-bold text-gray-800 whitespace-pre-wrap">
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Issue Description</span>
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
                 {activeLog.issue}
               </div>
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Fix / Resolution Notes</span>
-              <div className="p-4 bg-emerald-50/60 border border-emerald-100 rounded-2xl text-xs font-bold text-emerald-900">
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Fix / Resolution Notes</span>
+              <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60 rounded-2xl text-xs font-medium text-emerald-900 dark:text-emerald-200">
                 {activeLog.solution || "No resolution details logged yet."}
               </div>
             </div>
 
             {/* Quick Status Update Buttons */}
-            <div className="pt-2 border-t border-gray-100">
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Change Status</span>
-              <div className="flex gap-2">
-                {["Open", "In Progress", "Resolved"].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => handleUpdateStatus(activeLog.id, st)}
-                    className={cn(
-                      "flex-1 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
-                      activeLog.status === st
-                        ? "bg-mainetti-800 text-white shadow-md shadow-mainetti-950/20"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                    )}
-                  >
-                    Mark {st}
-                  </button>
-                ))}
+            {canEditHelpDesk && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-2">Change Status</span>
+                <div className="flex gap-2">
+                  {["Open", "In Progress", "Resolved"].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => handleUpdateStatus(activeLog.id, st)}
+                      className={cn(
+                        "flex-1 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer",
+                        activeLog.status === st
+                          ? "bg-mainetti-800 text-white shadow-xs"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                      )}
+                    >
+                      Mark {st}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-end pt-2">
               <button
+                type="button"
                 onClick={() => setActiveLog(null)}
-                className="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold text-xs hover:bg-gray-200 transition-all cursor-pointer"
+                className="px-5 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer"
               >
                 Close
               </button>
@@ -866,21 +910,21 @@ export default function SupportDeskPage() {
       )}
 
       {/* Safe In-App Delete Confirmation Modal */}
-      {logToDelete && (
+      {logToDelete && canEditHelpDesk && (
         <Modal
           isOpen={!!logToDelete}
           onClose={() => setLogToDelete(null)}
-          title="Delete Support Log"
+          title="Delete Help Desk Log"
         >
-          <div className="space-y-6">
-            <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3">
-              <AlertCircle size={22} className="text-red-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-red-900 space-y-1">
-                <p className="font-black text-sm">Are you sure you want to delete this support log?</p>
-                <p>This action cannot be undone. All notes and history for this support entry will be removed.</p>
-                <div className="mt-2 pt-2 border-t border-red-200 font-bold">
-                  <p>Issue: <span className="font-semibold">{logToDelete.issue}</span></p>
-                  <p>Reported by: <span className="font-semibold">{logToDelete.employeeName}</span> ({logToDelete.asset?.name})</p>
+          <div className="space-y-5">
+            <div className="p-4 bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/60 rounded-2xl flex items-start gap-3">
+              <AlertCircle size={20} className="text-red-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-red-900 dark:text-rose-200 space-y-1">
+                <p className="font-bold text-sm">Are you sure you want to delete this help desk log?</p>
+                <p>This action cannot be undone. All notes and history for this help desk entry will be removed.</p>
+                <div className="mt-2 pt-2 border-t border-red-200 dark:border-rose-900/60 font-semibold">
+                  <p>Issue: <span className="font-normal">{logToDelete.issue}</span></p>
+                  <p>Reported by: <span className="font-normal">{logToDelete.employeeName}</span> ({logToDelete.asset?.name})</p>
                 </div>
               </div>
             </div>
@@ -890,7 +934,7 @@ export default function SupportDeskPage() {
                 type="button"
                 onClick={() => setLogToDelete(null)}
                 disabled={isDeleting}
-                className="px-5 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-all cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
               >
                 Cancel
               </button>
@@ -898,7 +942,7 @@ export default function SupportDeskPage() {
                 type="button"
                 onClick={handleDeleteLog}
                 disabled={isDeleting}
-                className="px-6 py-2.5 bg-red-600 text-white rounded-xl font-black text-xs uppercase tracking-wider hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2.5 bg-red-600 text-white rounded-xl font-semibold text-xs hover:bg-red-700 transition-all shadow-sm disabled:opacity-50 cursor-pointer"
               >
                 {isDeleting ? "Deleting..." : "Confirm Delete"}
               </button>
@@ -909,40 +953,40 @@ export default function SupportDeskPage() {
 
       {/* Report Modal */}
       <Modal
-        isOpen={isReportModalOpen}
+        isOpen={isReportModalOpen && canViewHelpDesk}
         onClose={() => setIsReportModalOpen(false)}
-        title={`${reportPeriod.charAt(0).toUpperCase() + reportPeriod.slice(1)} Support Desk Report`}
+        title={`${reportPeriod.charAt(0).toUpperCase() + reportPeriod.slice(1)} Help Desk Report`}
       >
         {reportData && (
           <div className="space-y-6 max-h-[75vh] overflow-y-auto pr-1">
-            <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between text-xs font-bold text-gray-600">
-              <span>Scope: <strong className="text-gray-900">{reportData.company}</strong></span>
-              <span>Generated: <strong className="text-gray-900">{formatDate(new Date())}</strong></span>
+            <div className="p-3 bg-gray-50 dark:bg-slate-800/80 rounded-2xl border border-gray-100 dark:border-slate-700 flex items-center justify-between text-xs font-bold text-gray-600 dark:text-slate-300">
+              <span>Scope: <strong className="text-gray-900 dark:text-white">{reportData.company}</strong></span>
+              <span>Generated: <strong className="text-gray-900 dark:text-white">{formatDate(new Date())}</strong></span>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="p-4 bg-mainetti-50 rounded-2xl border border-mainetti-200">
-                <p className="text-[10px] font-black text-mainetti-800 uppercase tracking-widest mb-1">Total Logs</p>
-                <h4 className="text-2xl font-black text-mainetti-900">{reportData.totalLogs}</h4>
+              <div className="p-4 bg-mainetti-50 dark:bg-rose-950/40 rounded-2xl border border-mainetti-200 dark:border-rose-900/60">
+                <p className="text-[10px] font-black text-mainetti-800 dark:text-rose-400 uppercase tracking-widest mb-1">Total Logs</p>
+                <h4 className="text-2xl font-black text-mainetti-900 dark:text-rose-200">{reportData.totalLogs}</h4>
               </div>
-              <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
-                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1">Resolved</p>
-                <h4 className="text-2xl font-black text-emerald-700">{reportData.resolvedLogs}</h4>
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-100 dark:border-emerald-900/60">
+                <p className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1">Resolved</p>
+                <h4 className="text-2xl font-black text-emerald-700 dark:text-emerald-300">{reportData.resolvedLogs}</h4>
               </div>
-              <div className="p-4 bg-orange-50 rounded-2xl border border-orange-100">
-                <p className="text-[10px] font-black text-orange-600 uppercase tracking-widest mb-1">Resolution Rate</p>
-                <h4 className="text-2xl font-black text-orange-700">{Math.round(reportData.resolutionRate)}%</h4>
+              <div className="p-4 bg-orange-50 dark:bg-amber-950/40 rounded-2xl border border-orange-100 dark:border-amber-900/60">
+                <p className="text-[10px] font-black text-orange-600 dark:text-amber-400 uppercase tracking-widest mb-1">Resolution Rate</p>
+                <h4 className="text-2xl font-black text-orange-700 dark:text-amber-300">{Math.round(reportData.resolutionRate)}%</h4>
               </div>
-              <div className="p-4 bg-purple-50 rounded-2xl border border-purple-100">
-                <p className="text-[10px] font-black text-purple-600 uppercase tracking-widest mb-1">Period</p>
-                <h4 className="text-xs font-black text-purple-700 uppercase tracking-widest">{reportPeriod}</h4>
+              <div className="p-4 bg-purple-50 dark:bg-purple-950/40 rounded-2xl border border-purple-100 dark:border-purple-900/60">
+                <p className="text-[10px] font-black text-purple-600 dark:text-purple-400 uppercase tracking-widest mb-1">Period</p>
+                <h4 className="text-xs font-black text-purple-700 dark:text-purple-300 uppercase tracking-widest">{reportPeriod}</h4>
               </div>
             </div>
 
             {/* Breakdown chart & list */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
               <div>
-                <h5 className="text-xs font-black text-gray-400 uppercase tracking-widest mb-2">Status Breakdown</h5>
+                <h5 className="text-xs font-black text-gray-400 dark:text-slate-400 uppercase tracking-widest mb-2">Status Breakdown</h5>
                 <div className="h-[200px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -959,7 +1003,7 @@ export default function SupportDeskPage() {
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 8px 16px -2px rgb(0 0 0 / 0.1)' }} />
+                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderRadius: '12px', border: '1px solid #334155', color: '#f8fafc', boxShadow: '0 8px 16px -2px rgb(0 0 0 / 0.3)' }} />
                       <Legend verticalAlign="bottom" height={32}/>
                     </PieChart>
                   </ResponsiveContainer>
@@ -967,11 +1011,11 @@ export default function SupportDeskPage() {
               </div>
 
               <div className="space-y-2">
-                <h5 className="text-xs font-black text-gray-400 uppercase tracking-widest mb-2">Summary Count</h5>
+                <h5 className="text-xs font-black text-gray-400 dark:text-slate-400 uppercase tracking-widest mb-2">Summary Count</h5>
                 {Object.entries(reportData.statusBreakdown).map(([status, count]: [string, any]) => (
-                  <div key={status} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                    <span className="text-xs font-bold text-gray-700">{status}</span>
-                    <span className="px-2.5 py-0.5 bg-white border border-gray-200 rounded-lg text-xs font-black text-gray-900">{count}</span>
+                  <div key={status} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-slate-800/60 rounded-xl border border-gray-100 dark:border-slate-700/60">
+                    <span className="text-xs font-bold text-gray-700 dark:text-slate-300">{status}</span>
+                    <span className="px-2.5 py-0.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-black text-gray-900 dark:text-white">{count}</span>
                   </div>
                 ))}
               </div>
@@ -979,14 +1023,16 @@ export default function SupportDeskPage() {
 
             <div className="flex items-center gap-3 pt-3">
               <button 
+                type="button"
                 onClick={() => setIsReportModalOpen(false)}
-                className="px-5 py-3 text-xs font-bold text-gray-500 hover:bg-gray-100 rounded-xl transition-all"
+                className="px-5 py-3 text-xs font-bold text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
               >
                 Close
               </button>
               <button 
+                type="button"
                 onClick={() => exportToCSV(reportData)}
-                className="flex-1 flex items-center justify-center gap-2 px-5 py-3 bg-mainetti-800 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-2 px-5 py-3 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 cursor-pointer"
               >
                 <Download size={16} />
                 Export CSV Report

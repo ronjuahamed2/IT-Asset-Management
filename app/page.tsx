@@ -87,7 +87,7 @@ function parseAnyDate(val: any): Date | null {
 export default function Dashboard() {
   const router = useRouter();
   const { settings, formatDate, formatCurrency, activeSisterConcern, updateSettings } = useSettings();
-  const { user, signIn } = useAuth();
+  const { user, signIn, canEdit } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
 
@@ -660,7 +660,7 @@ export default function Dashboard() {
       bg: "bg-sky-50 dark:bg-sky-950/40",
     },
     {
-      label: "Supports (Month)",
+      label: "Help Desk (Month)",
       value: stats.supportCount,
       badge: `${filteredTickets.filter((t) => t.status !== "Closed" && t.status !== "Resolved").length} Open Tickets`,
       icon: LifeBuoy,
@@ -692,7 +692,7 @@ export default function Dashboard() {
                   ? activeSisterConcern
                   : settings.companyName || "Mainetti IT"}
               </h2>
-              {activeSisterConcern === "All" && (
+              {activeSisterConcern === "All" && canEdit("settings") && (
                 <button
                   type="button"
                   onClick={openBrandModal}
@@ -719,14 +719,16 @@ export default function Dashboard() {
             <QrCode size={15} className="text-mainetti-800 dark:text-rose-400" />
             <span>Scan QR Tag</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setModalType("asset")}
-            className="flex-1 md:flex-none flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl transition-all shadow-sm shadow-mainetti-950/20 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
-          >
-            <Plus size={15} />
-            <span>Add Asset</span>
-          </button>
+          {canEdit("assets") && (
+            <button
+              type="button"
+              onClick={() => setModalType("asset")}
+              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl transition-all shadow-sm shadow-mainetti-950/20 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <Plus size={15} />
+              <span>Add Asset</span>
+            </button>
+          )}
         </div>
       </div>
 

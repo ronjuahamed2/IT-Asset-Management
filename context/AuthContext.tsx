@@ -15,8 +15,18 @@ import {
   query,
   where,
   limit,
+  onSnapshot,
 } from "@/lib/data-client";
 import { verifyTotpCode } from "@/lib/totp";
+import {
+  PermissionAction,
+  PermissionMatrix,
+  PermissionModuleId,
+  createEmptyMatrix,
+  createFullMatrix,
+  parsePermissionMatrix,
+  serializePermissionMatrix,
+} from "@/lib/permissions";
 
 export const GOOGLE_WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/drive",
@@ -36,6 +46,7 @@ export interface CustomAppUser {
   username?: string;
   role?: string;
   status?: string;
+  permissions?: string;
   twoFactorEnabled?: boolean;
 }
 
@@ -45,6 +56,7 @@ export interface Pending2FAState {
   backupCodes: string[];
   sessionUser: CustomAppUser;
   isUserAdmin: boolean;
+  matrix: PermissionMatrix;
 }
 
 export interface CredentialLoginResult {
@@ -85,6 +97,13 @@ interface AuthContextType {
   user: User | CustomAppUser | null;
   loading: boolean;
   isAdmin: boolean;
+  userRole: string;
+  permissionMatrix: PermissionMatrix;
+  hasPermission: (module: PermissionModuleId, action?: PermissionAction) => boolean;
+  canRead: (module: PermissionModuleId) => boolean;
+  canView: (module: PermissionModuleId) => boolean;
+  canEdit: (module: PermissionModuleId) => boolean;
+  refreshUserPermissions: () => Promise<void>;
   accessToken: string | null;
   hasSheetsAccess: boolean;
   authError: string | null;
@@ -129,9 +148,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [userRole, setUserRole] = useState("User");
+  const [permissionMatrix, setPermissionMatrix] = useState<PermissionMatrix>(() => createEmptyMatrix());
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [pending2FAState, setPending2FAState] = useState<Pending2FAState | null>(null);
+
+  const applyResolvedPermissions = useCallback(
+    (rawPerms: unknown, role?: string, email?: string | null, username?: string | null) => {
+      const cleanEmail = (email || "").toLowerCase().trim();
+      const cleanUser = (username || "").toLowerCase().trim();
+      const isSuper =
+        cleanEmail === DEFAULT_ADMIN_EMAIL ||
+        cleanUser === "admin" ||
+        (role || "").trim().toLowerCase() === "admin";
+      const resolvedRole = isSuper ? "Admin" : role || "User";
+      setUserRole(resolvedRole);
+      setIsAdmin(isSuper);
+      setPermissionMatrix(parsePermissionMatrix(rawPerms, resolvedRole, isSuper));
+    },
+    []
+  );
 
   // Auto-seed default Super Admin account in Firestore if not present
   const seedDefaultAdminIfMissing = async () => {
@@ -147,14 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           status: "Active",
           password: "admin123456",
           twoFactorEnabled: false,
-          permissions: JSON.stringify([
-            "Manage Assets",
-            "Manage Software",
-            "Manage Employees",
-            "View Reports",
-            "Manage Users",
-            "System Settings",
-          ]),
+          permissions: serializePermissionMatrix(createFullMatrix()),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -175,12 +205,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(stored);
           if (parsed && parsed.uid) {
             setUser(parsed);
-            setIsAdmin(
-              parsed.role === "Admin" ||
-                parsed.email === DEFAULT_ADMIN_EMAIL ||
-                parsed.username === "admin"
-            );
-            setIsAuthorized(true);
+            applyResolvedPermissions(parsed.permissions, parsed.role, parsed.email, parsed.username);
+            setIsAuthorized(parsed.status !== "Inactive");
             setLoading(false);
             return;
           }
@@ -205,7 +231,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const data = userDoc.data();
             const admin = data.role === "Admin" || isDefaultAdmin;
             const authorized = admin || data.status === "Active";
-            setIsAdmin(admin);
+            applyResolvedPermissions(data.permissions, data.role, currentUser.email, data.username);
             setIsAuthorized(authorized);
           } else {
             // Check if an admin-created doc already exists for this email
@@ -216,38 +242,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const data = byEmailSnap.docs[0].data();
               const admin = data.role === "Admin" || isDefaultAdmin;
               const authorized = admin || data.status === "Active";
-              setIsAdmin(admin);
+              applyResolvedPermissions(data.permissions, data.role, currentUser.email, data.username);
               setIsAuthorized(authorized);
             } else {
+              const initialRole = isDefaultAdmin ? "Admin" : "User";
+              const initialMatrix = parsePermissionMatrix(null, initialRole, isDefaultAdmin);
               const userData = {
                 name: currentUser.displayName || (isDefaultAdmin ? "Ronju Ahamed" : "IT Specialist"),
                 email: currentUser.email || "",
                 username: email.split("@")[0].toLowerCase(),
-                role: isDefaultAdmin ? "Admin" : "User",
+                role: initialRole,
                 status: "Active",
                 twoFactorEnabled: false,
-                permissions: JSON.stringify([
-                  "Manage Assets",
-                  "Manage Software",
-                  "Manage Employees",
-                  "View Reports",
-                  "Manage Users",
-                  "System Settings",
-                ]),
+                permissions: serializePermissionMatrix(initialMatrix),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               };
               await setDoc(userDocRef, userData);
-              setIsAdmin(isDefaultAdmin);
+              applyResolvedPermissions(userData.permissions, initialRole, currentUser.email, userData.username);
               setIsAuthorized(true);
             }
           }
         } catch (err) {
           console.warn("User profile record notice:", err);
           if (isDefaultAdmin) {
-            setIsAdmin(true);
+            applyResolvedPermissions(null, "Admin", currentUser.email, "admin");
             setIsAuthorized(true);
           } else {
+            applyResolvedPermissions(null, "User", currentUser.email, null);
             setIsAuthorized(true);
           }
         }
@@ -256,6 +278,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           inMemoryAccessToken = null;
           setAccessToken(null);
           setIsAdmin(false);
+          setUserRole("User");
+          setPermissionMatrix(createEmptyMatrix());
           setIsAuthorized(false);
           setUser(null);
         }
@@ -265,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [applyResolvedPermissions]);
 
   const clearAuthError = () => {
     setAuthError(null);
@@ -318,10 +342,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const finalizeSession = (sessionUser: CustomAppUser, adminFlag: boolean) => {
+  const finalizeSession = (
+    sessionUser: CustomAppUser,
+    adminFlag: boolean,
+    matrix?: PermissionMatrix
+  ) => {
     setUser(sessionUser);
     setIsAdmin(adminFlag);
-    setIsAuthorized(true);
+    setUserRole(adminFlag ? "Admin" : sessionUser.role || "User");
+    setPermissionMatrix(
+      matrix ||
+        parsePermissionMatrix(
+          sessionUser.permissions,
+          sessionUser.role,
+          adminFlag
+        )
+    );
+    setIsAuthorized(sessionUser.status !== "Inactive");
     setPending2FAState(null);
     if (typeof window !== "undefined") {
       localStorage.setItem("mainetti_auth_session", JSON.stringify(sessionUser));
@@ -374,6 +411,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           (userData.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL ||
           cleanId === "admin";
 
+        const resolvedMatrix = parsePermissionMatrix(
+          userData.permissions,
+          userData.role,
+          isUserAdmin
+        );
+
         const sessionUser: CustomAppUser = {
           uid: found.id,
           email: userData.email || `${cleanId}@mainetti.com`,
@@ -381,6 +424,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           username: userData.username || cleanId,
           role: userData.role || "User",
           status: userData.status || "Active",
+          permissions: serializePermissionMatrix(resolvedMatrix),
           twoFactorEnabled: Boolean(userData.twoFactorEnabled),
         };
 
@@ -394,6 +438,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               : [],
             sessionUser,
             isUserAdmin,
+            matrix: resolvedMatrix,
           });
           return {
             success: false,
@@ -402,7 +447,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        finalizeSession(sessionUser, isUserAdmin);
+        finalizeSession(sessionUser, isUserAdmin, resolvedMatrix);
         return { success: true };
       }
 
@@ -411,6 +456,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (cleanId === "admin" || cleanId === "admin@mainetti.com" || cleanId === DEFAULT_ADMIN_EMAIL) &&
         (cleanPass === "admin123456" || cleanPass === "mainetti@2026")
       ) {
+        const fullMatrix = createFullMatrix();
         const adminSession: CustomAppUser = {
           uid: "admin_super",
           email: DEFAULT_ADMIN_EMAIL,
@@ -418,9 +464,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           username: "admin",
           role: "Admin",
           status: "Active",
+          permissions: serializePermissionMatrix(fullMatrix),
           twoFactorEnabled: false,
         };
-        finalizeSession(adminSession, true);
+        finalizeSession(adminSession, true, fullMatrix);
         return { success: true };
       }
 
@@ -452,7 +499,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const isTotpValid = await verifyTotpCode(pending2FAState.secret, clean, 1);
       if (isTotpValid) {
-        finalizeSession(pending2FAState.sessionUser, pending2FAState.isUserAdmin);
+        finalizeSession(
+          pending2FAState.sessionUser,
+          pending2FAState.isUserAdmin,
+          pending2FAState.matrix
+        );
         return true;
       }
 
@@ -472,7 +523,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (err) {
           console.warn("Could not consume backup code in Firestore:", err);
         }
-        finalizeSession(pending2FAState.sessionUser, pending2FAState.isUserAdmin);
+        finalizeSession(
+          pending2FAState.sessionUser,
+          pending2FAState.isUserAdmin,
+          pending2FAState.matrix
+        );
         return true;
       }
 
@@ -955,6 +1010,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshUserPermissions = useCallback(async () => {
+    if (!user) return;
+    try {
+      const found = await findUserDoc(
+        (user as CustomAppUser).username || undefined,
+        user.uid,
+        user.email
+      );
+      if (found) {
+        const d = found.data;
+        const isSuper =
+          d.role === "Admin" ||
+          (d.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL ||
+          (d.username || "").toLowerCase() === "admin";
+        applyResolvedPermissions(d.permissions, d.role, d.email || user.email, d.username);
+        setIsAuthorized(isSuper || d.status !== "Inactive");
+      }
+    } catch (err) {
+      console.warn("Could not refresh user permissions:", err);
+    }
+  }, [user, findUserDoc, applyResolvedPermissions]);
+
+  // Real-time permission listener so admin edits to Read/View/Edit reflect immediately
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(collection(db, "users"), (snapshot) => {
+      const targetUid = user.uid === "super_admin_ronju" ? "admin_super" : user.uid;
+      const targetUsername = ((user as CustomAppUser).username || "").toLowerCase().trim();
+      const targetEmail = (user.email || "").toLowerCase().trim();
+
+      const matched = snapshot.docs.find((d) => {
+        if (d.id === targetUid) return true;
+        const data = d.data();
+        const uName = (data.username || "").toLowerCase().trim();
+        const uEmail = (data.email || "").toLowerCase().trim();
+        return (targetUsername && uName === targetUsername) || (targetEmail && uEmail === targetEmail);
+      });
+
+      if (matched) {
+        const d = matched.data();
+        const isSuper =
+          d.role === "Admin" ||
+          (d.email || "").toLowerCase() === DEFAULT_ADMIN_EMAIL ||
+          (d.username || "").toLowerCase() === "admin";
+        applyResolvedPermissions(d.permissions, d.role, d.email || user.email, d.username);
+        setIsAuthorized(isSuper || d.status !== "Inactive");
+      }
+    });
+    return () => unsub();
+  }, [user, applyResolvedPermissions]);
+
+  const hasPermission = useCallback(
+    (module: PermissionModuleId, action: PermissionAction = "read"): boolean => {
+      if (isAdmin) return true;
+      const perm = permissionMatrix[module];
+      if (!perm) return false;
+      if (action === "edit") return Boolean(perm.edit);
+      if (action === "view") return Boolean(perm.view || perm.edit);
+      return Boolean(perm.read || perm.view || perm.edit);
+    },
+    [isAdmin, permissionMatrix]
+  );
+
+  const canRead = useCallback(
+    (module: PermissionModuleId) => hasPermission(module, "read"),
+    [hasPermission]
+  );
+
+  const canView = useCallback(
+    (module: PermissionModuleId) => hasPermission(module, "view"),
+    [hasPermission]
+  );
+
+  const canEdit = useCallback(
+    (module: PermissionModuleId) => hasPermission(module, "edit"),
+    [hasPermission]
+  );
+
   const logout = async () => {
     try {
       if (typeof window !== "undefined") {
@@ -966,6 +1099,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPending2FAState(null);
       setUser(null);
       setIsAdmin(false);
+      setUserRole("User");
+      setPermissionMatrix(createEmptyMatrix());
       setIsAuthorized(false);
     } catch (error) {
       console.error("Error signing out:", error);
@@ -982,6 +1117,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         isAdmin,
+        userRole,
+        permissionMatrix,
+        hasPermission,
+        canRead,
+        canView,
+        canEdit,
+        refreshUserPermissions,
         isAuthorized,
         accessToken,
         hasSheetsAccess: Boolean(accessToken),

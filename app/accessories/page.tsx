@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
+import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -233,6 +234,9 @@ export default function AccessoriesStockPage() {
       return true;
     });
   }, [enrichedItems, viewTab, search]);
+
+  const itemsPagination = usePagination(filteredItems, 25);
+  const logsPagination = usePagination(logs, 25);
 
   // Real-time per-employee accessories summary computed from movement logs
   const employeeHoldings = useMemo(() => {
@@ -969,46 +973,56 @@ export default function AccessoriesStockPage() {
               No issue, return, or restock movements logged yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-gray-100 text-[11px] font-black uppercase tracking-wider text-gray-400">
-                    <th className="py-3 px-3">Action</th>
-                    <th className="py-3 px-3">Item</th>
-                    <th className="py-3 px-3">Qty</th>
-                    <th className="py-3 px-3">Issued To / Source</th>
-                    <th className="py-3 px-3">Notes</th>
-                    <th className="py-3 px-3">Performed By</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {logs.slice(0, 100).map((log) => (
-                    <tr key={log.id} className="hover:bg-gray-50">
-                      <td className="py-3 px-3">
-                        <span
-                          className={cn(
-                            "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase",
-                            log.action === "Issue"
-                              ? "bg-sky-50 text-sky-700"
-                              : log.action === "Restock"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-amber-50 text-amber-700"
-                          )}
-                        >
-                          {log.action}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-bold text-gray-900">{log.accessoryName}</td>
-                      <td className="py-3 px-3 font-black">{log.quantity}</td>
-                      <td className="py-3 px-3 font-medium text-gray-700">{log.issuedTo || "—"}</td>
-                      <td className="py-3 px-3 text-gray-500">{log.notes || "—"}</td>
-                      <td className="py-3 px-3 text-gray-500">
-                        {log.performedBy} • {log.createdAt ? formatDate(log.createdAt) : "Now"}
-                      </td>
+            <div className="space-y-4">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-100 text-[11px] font-black uppercase tracking-wider text-gray-400">
+                      <th className="py-3 px-3">Action</th>
+                      <th className="py-3 px-3">Item</th>
+                      <th className="py-3 px-3">Qty</th>
+                      <th className="py-3 px-3">Issued To / Source</th>
+                      <th className="py-3 px-3">Notes</th>
+                      <th className="py-3 px-3">Performed By</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {logsPagination.paginatedItems.map((log) => (
+                      <tr key={log.id} className="hover:bg-gray-50">
+                        <td className="py-3 px-3">
+                          <span
+                            className={cn(
+                              "px-2.5 py-1 rounded-xl text-[10px] font-black uppercase",
+                              log.action === "Issue"
+                                ? "bg-sky-50 text-sky-700"
+                                : log.action === "Restock"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-amber-50 text-amber-700"
+                            )}
+                          >
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 font-bold text-gray-900">{log.accessoryName}</td>
+                        <td className="py-3 px-3 font-black">{log.quantity}</td>
+                        <td className="py-3 px-3 font-medium text-gray-700">{log.issuedTo || "—"}</td>
+                        <td className="py-3 px-3 text-gray-500">{log.notes || "—"}</td>
+                        <td className="py-3 px-3 text-gray-500">
+                          {log.performedBy} • {log.createdAt ? formatDate(log.createdAt) : "Now"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                totalItems={logsPagination.totalItems}
+                pageSize={logsPagination.pageSize}
+                currentPage={logsPagination.currentPage}
+                onPageChange={logsPagination.setCurrentPage}
+                onPageSizeChange={logsPagination.setPageSize}
+                itemLabel="movement logs"
+              />
             </div>
           )
         ) : filteredItems.length === 0 ? (
@@ -1022,20 +1036,21 @@ export default function AccessoriesStockPage() {
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-gray-100 text-[11px] font-black uppercase tracking-wider text-gray-400">
-                  <th className="py-3.5 px-3">Accessory Item</th>
-                  <th className="py-3.5 px-3">Category &amp; Store</th>
-                  <th className="py-3.5 px-3">Total / Issued</th>
-                  <th className="py-3.5 px-3">Available Stock</th>
-                  <th className="py-3.5 px-3">Quick Stock Actions</th>
-                  <th className="py-3.5 px-3 text-right">Edit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
-                {filteredItems.map((item) => (
+          <div className="space-y-4">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-100 text-[11px] font-black uppercase tracking-wider text-gray-400">
+                    <th className="py-3.5 px-3">Accessory Item</th>
+                    <th className="py-3.5 px-3">Category &amp; Store</th>
+                    <th className="py-3.5 px-3">Total / Issued</th>
+                    <th className="py-3.5 px-3">Available Stock</th>
+                    <th className="py-3.5 px-3">Quick Stock Actions</th>
+                    <th className="py-3.5 px-3 text-right">Edit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-xs">
+                  {itemsPagination.paginatedItems.map((item) => (
                   <tr
                     key={item.id}
                     className={cn(
@@ -1134,6 +1149,15 @@ export default function AccessoriesStockPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <TablePagination
+            totalItems={itemsPagination.totalItems}
+            pageSize={itemsPagination.pageSize}
+            currentPage={itemsPagination.currentPage}
+            onPageChange={itemsPagination.setCurrentPage}
+            onPageSizeChange={itemsPagination.setPageSize}
+            itemLabel="accessories"
+          />
           </div>
         )}
       </Card>

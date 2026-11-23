@@ -108,6 +108,7 @@ export default function BulkImportModal({
     { key: "phone", label: "Mobile / Phone Number", required: false },
     { key: "department", label: "Department", required: false },
     { key: "designation", label: "Designation / Role", required: false },
+    { key: "lineManagerName", label: "Line Manager / Reporting Line", required: false },
     { key: "sisterConcern", label: "Sister Concern / Company", required: false },
     { key: "location", label: "Office Location", required: false },
     { key: "status", label: "Status (Active, On Leave)", required: false },
@@ -165,6 +166,15 @@ export default function BulkImportModal({
       }
       if (cleanHeader.includes("designation") || cleanHeader.includes("position") || cleanHeader.includes("role") || cleanHeader.includes("title")) {
         mapping["designation"] = header;
+      }
+      if (
+        cleanHeader.includes("linemanager") ||
+        cleanHeader.includes("reportingline") ||
+        cleanHeader.includes("reportsto") ||
+        cleanHeader === "manager" ||
+        cleanHeader === "supervisor"
+      ) {
+        mapping["lineManagerName"] = header;
       }
       if (cleanHeader === "hostname" || cleanHeader === "host" || cleanHeader.includes("computername") || cleanHeader.includes("pcname")) {
         mapping["hostName"] = header;
@@ -314,6 +324,7 @@ export default function BulkImportModal({
               "Employee ID",
               "Department",
               "Designation",
+              "Line Manager",
               "Sister Concern",
               "Location",
               "Phone",
@@ -325,6 +336,7 @@ export default function BulkImportModal({
               "MPS-0113",
               "Sales & Marketing",
               "Deputy Manager",
+              "Tariqul Islam",
               defaultCompany,
               "BR-Baridhara-Sales",
               "+8801841000000",
@@ -336,6 +348,7 @@ export default function BulkImportModal({
               "MPS-0114",
               "Human Resources",
               "HR Executive",
+              "Farhana Rahman",
               defaultCompany,
               "Dhaka HQ",
               "01711000000",
@@ -346,20 +359,21 @@ export default function BulkImportModal({
     const worksheet = XLSX.utils.aoa_to_sheet(aoa);
 
     if (importType === "employees") {
-      // Force Phone column (col index 7 = H) cells as Text format (@) so Excel never converts to 8.80E+12
+      // Force Phone column (col index 8 = I) cells as Text format (@) so Excel never converts to 8.80E+12
       worksheet["!cols"] = [
         { wch: 24 },
         { wch: 28 },
         { wch: 14 },
         { wch: 20 },
         { wch: 20 },
+        { wch: 22 },
         { wch: 32 },
         { wch: 20 },
         { wch: 18 },
         { wch: 12 },
       ];
       for (let r = 1; r <= 200; r++) {
-        const addr = XLSX.utils.encode_cell({ r, c: 7 });
+        const addr = XLSX.utils.encode_cell({ r, c: 8 });
         if (worksheet[addr]) {
           worksheet[addr].t = "s";
           worksheet[addr].z = "@";
@@ -688,6 +702,7 @@ export default function BulkImportModal({
             const formattedPhone = getMappedPhonePreview(row);
             const rawDepartment = String(row[columnMap["department"] || ""] ?? "").trim();
             const rawDesignation = String(row[columnMap["designation"] || ""] ?? "").trim();
+            const rawLineManager = String(row[columnMap["lineManagerName"] || ""] ?? "").trim();
             const rawCompany = String(row[columnMap["sisterConcern"] || ""] ?? "").trim();
             const rawLocation = String(row[columnMap["location"] || ""] ?? "").trim();
             const rawStatus = String(row[columnMap["status"] || ""] ?? "").trim();
@@ -713,6 +728,7 @@ export default function BulkImportModal({
               }
               if (rawDepartment) updatePayload.department = rawDepartment;
               if (rawDesignation) updatePayload.designation = rawDesignation;
+              if (rawLineManager) updatePayload.lineManagerName = rawLineManager;
               if (rawCompany) {
                 updatePayload.sisterConcern = resolveCanonicalSisterConcern(
                   rawCompany,
@@ -761,6 +777,8 @@ export default function BulkImportModal({
                 employeeId: finalEmpId,
                 department: rawDepartment || "Operations",
                 designation: rawDesignation || "Staff",
+                lineManagerName: rawLineManager,
+                lineManagerId: null,
                 sisterConcern,
                 location: rawLocation || "Dhaka Office",
                 phone: formattedPhone,
