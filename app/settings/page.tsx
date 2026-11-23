@@ -661,7 +661,7 @@ function SettingsContent() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="sticky-page-header-contained flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
             Settings
@@ -747,7 +747,7 @@ function SettingsContent() {
       {/* Main Two-Column Settings Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-7 items-start">
         {/* Sticky Left Navigation Sidebar (Desktop) */}
-        <aside className="hidden lg:block lg:sticky lg:top-24 space-y-5">
+        <aside className="hidden lg:block lg:sticky lg:top-28 space-y-5">
           <nav
             aria-label="Settings sections"
             className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 space-y-5"

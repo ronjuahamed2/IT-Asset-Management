@@ -703,7 +703,7 @@ function TicketingSystemContent() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] p-7 sm:p-8 rounded-3xl text-white shadow-xl relative overflow-hidden">
+      <div className="sticky -top-4 sm:-top-6 lg:-top-8 z-20 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] px-5 sm:px-7 py-4 sm:py-5 rounded-3xl text-white shadow-xl overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 opacity-10 pointer-events-none flex items-center pr-8">
           <Ticket size={240} />
         </div>

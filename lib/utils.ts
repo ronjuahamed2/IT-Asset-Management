@@ -31,17 +31,32 @@ export function normalizeCompanyKey(value?: string | null): string {
 export function matchesSisterConcern(
   recordConcern: string | undefined | null,
   targetConcern: string,
-  defaultCompany?: string
+  defaultCompany?: string,
+  sisterConcerns?: Array<{ name: string; code?: string; previousNames?: string[] }>
 ): boolean {
   if (!targetConcern || targetConcern === "All") return true;
   const effective = (recordConcern || "").trim() || (defaultCompany || "").trim();
   if (!effective) return false;
-  return normalizeCompanyKey(effective) === normalizeCompanyKey(targetConcern);
+  const effectiveKey = normalizeCompanyKey(effective);
+  const targetKey = normalizeCompanyKey(targetConcern);
+  if (effectiveKey === targetKey) return true;
+
+  if (sisterConcerns && sisterConcerns.length > 0) {
+    const targetItem = sisterConcerns.find(
+      (sc) => normalizeCompanyKey(sc.name) === targetKey
+    );
+    if (targetItem?.previousNames?.length) {
+      return targetItem.previousNames.some(
+        (prev) => normalizeCompanyKey(prev) === effectiveKey
+      );
+    }
+  }
+  return false;
 }
 
 export function resolveCanonicalSisterConcern(
   rawConcern: string | undefined | null,
-  sisterConcerns?: Array<{ name: string; code?: string }>,
+  sisterConcerns?: Array<{ name: string; code?: string; previousNames?: string[] }>,
   fallbackCompany?: string
 ): string {
   const trimmed = (rawConcern || "").trim();
@@ -50,6 +65,12 @@ export function resolveCanonicalSisterConcern(
   const match = (sisterConcerns || []).find((sc) => {
     if (normalizeCompanyKey(sc.name) === key) return true;
     if (sc.code && sc.code.trim().toLowerCase() === trimmed.toLowerCase()) return true;
+    if (
+      Array.isArray(sc.previousNames) &&
+      sc.previousNames.some((prev) => normalizeCompanyKey(prev) === key)
+    ) {
+      return true;
+    }
     return false;
   });
   return match ? match.name : trimmed;

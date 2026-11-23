@@ -1,10 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { db } from "@/lib/firebase";
-import { doc, onSnapshot, setDoc, updateDoc } from "@/lib/data-client";
+import { doc, onSnapshot, setDoc } from "@/lib/data-client";
 import { useAuth } from "@/context/AuthContext";
-import { formatPortalSubtitle } from "@/lib/utils";
+import { formatPortalSubtitle, normalizeCompanyKey } from "@/lib/utils";
+import {
+  cascadeRenameSisterConcern,
+  SisterConcernSyncResult,
+} from "@/lib/sister-concern-sync";
 
 export interface SisterConcernItem {
   id: string;
@@ -13,6 +17,7 @@ export interface SisterConcernItem {
   location: string;
   industry?: string;
   isDefault?: boolean;
+  previousNames?: string[];
 }
 
 export interface CategoryItem {
@@ -48,7 +53,14 @@ interface SettingsContextType {
   setActiveSisterConcern: (company: string) => void;
   updateSettings: (newSettings: Partial<Settings>) => Promise<void>;
   addSisterConcern: (item: Omit<SisterConcernItem, "id">) => Promise<void>;
-  updateSisterConcern: (id: string, item: Partial<SisterConcernItem>) => Promise<void>;
+  updateSisterConcern: (
+    idOrName: string,
+    item: Partial<SisterConcernItem>
+  ) => Promise<SisterConcernSyncResult | null>;
+  syncLegacySisterConcernName: (
+    oldName: string,
+    targetName: string
+  ) => Promise<SisterConcernSyncResult>;
   deleteSisterConcern: (id: string) => Promise<void>;
   addCategory: (item: Omit<CategoryItem, "id">) => Promise<void>;
   updateCategory: (id: string, item: Partial<CategoryItem>) => Promise<void>;
@@ -100,29 +112,46 @@ const SettingsContext = createContext<SettingsContextType | undefined>(undefined
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
+  const settingsRef = useRef<Settings>(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [activeSisterConcern, setActiveSisterConcernState] = useState<string>("All");
+  const activeSisterConcernRef = useRef<string>("All");
   const { user } = useAuth();
+
+  const applySettingsState = (next: Settings) => {
+    settingsRef.current = next;
+    setSettings(next);
+  };
+
+  const setActiveSisterConcern = (company: string) => {
+    activeSisterConcernRef.current = company;
+    setActiveSisterConcernState(company);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("mainetti_active_sister_concern", company);
+    }
+  };
 
   useEffect(() => {
     // Read saved active sister concern & cached brand name from localStorage
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("mainetti_active_sister_concern");
       if (saved) {
+        activeSisterConcernRef.current = saved;
         setActiveSisterConcernState(saved);
       }
       try {
         const cachedBrand = localStorage.getItem("itam_brand_cache");
         if (cachedBrand) {
           const parsed = JSON.parse(cachedBrand);
-          setSettings(prev => ({
-            ...prev,
-            companyName: parsed.companyName || prev.companyName,
-            portalSubtitle: formatPortalSubtitle(parsed.portalSubtitle || prev.portalSubtitle),
-            divisionName: parsed.divisionName || prev.divisionName,
-            logoDataUrl: parsed.logoDataUrl ?? prev.logoDataUrl,
-            sidebarTheme: parsed.sidebarTheme || prev.sidebarTheme,
-          }));
+          const merged = {
+            ...settingsRef.current,
+            companyName: parsed.companyName || settingsRef.current.companyName,
+            portalSubtitle: formatPortalSubtitle(parsed.portalSubtitle || settingsRef.current.portalSubtitle),
+            divisionName: parsed.divisionName || settingsRef.current.divisionName,
+            logoDataUrl: parsed.logoDataUrl ?? settingsRef.current.logoDataUrl,
+            sidebarTheme: parsed.sidebarTheme || settingsRef.current.sidebarTheme,
+          };
+          applySettingsState(merged);
         }
       } catch {}
     }
@@ -131,19 +160,51 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onSnapshot(settingsDoc, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data() as any;
+        const normalizedConcerns: SisterConcernItem[] =
+          Array.isArray(data.sisterConcerns) && data.sisterConcerns.length > 0
+            ? data.sisterConcerns.map((sc: any, idx: number) => ({
+                ...sc,
+                id: sc.id || `sc_${idx + 1}_${normalizeCompanyKey(sc.name).replace(/\s+/g, "_")}`,
+              }))
+            : DEFAULT_SISTER_CONCERNS;
+
         const normalized: Settings = {
           ...defaultSettings,
           ...data,
           companyName: data.companyName && data.companyName !== "ITAM Pro" ? data.companyName : "Mainetti IT",
           portalSubtitle: formatPortalSubtitle(data.portalSubtitle || "IT Portal"),
-          sisterConcerns: Array.isArray(data.sisterConcerns) && data.sisterConcerns.length > 0 
-            ? data.sisterConcerns 
-            : DEFAULT_SISTER_CONCERNS,
+          sisterConcerns: normalizedConcerns,
           categories: Array.isArray(data.categories) && data.categories.length > 0
             ? data.categories
             : DEFAULT_CATEGORIES,
         };
-        setSettings(normalized);
+        applySettingsState(normalized);
+
+        // Keep activeSisterConcern synced if another tab/user renamed the selected company
+        const currentActive = activeSisterConcernRef.current;
+        if (currentActive && currentActive !== "All") {
+          const activeKey = normalizeCompanyKey(currentActive);
+          const exactMatch = normalizedConcerns.find(
+            (sc) => normalizeCompanyKey(sc.name) === activeKey
+          );
+          if (exactMatch) {
+            if (exactMatch.name !== currentActive) {
+              setActiveSisterConcern(exactMatch.name);
+            }
+          } else {
+            const renamedMatch = normalizedConcerns.find((sc) =>
+              (sc.previousNames || []).some(
+                (prev) => normalizeCompanyKey(prev) === activeKey
+              )
+            );
+            if (renamedMatch) {
+              setActiveSisterConcern(renamedMatch.name);
+            } else {
+              setActiveSisterConcern("All");
+            }
+          }
+        }
+
         if (typeof window !== "undefined") {
           try {
             localStorage.setItem("itam_brand_cache", JSON.stringify({
@@ -174,13 +235,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [settings.companyName]);
 
-  const setActiveSisterConcern = (company: string) => {
-    setActiveSisterConcernState(company);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("mainetti_active_sister_concern", company);
-    }
-  };
-
   const updateSettings = async (newSettings: Partial<Settings>) => {
     const normalizedPatch: Partial<Settings> = {
       ...newSettings,
@@ -188,8 +242,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         ? { portalSubtitle: formatPortalSubtitle(newSettings.portalSubtitle) }
         : {}),
     };
-    const updated = { ...settings, ...normalizedPatch, updatedAt: new Date().toISOString() };
-    setSettings(updated);
+    // Always merge against latest ref to prevent stale-closure overwrites
+    const updated: Settings = {
+      ...settingsRef.current,
+      ...normalizedPatch,
+      updatedAt: new Date().toISOString(),
+    };
+    applySettingsState(updated);
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("itam_brand_cache", JSON.stringify({
@@ -212,34 +271,150 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const addSisterConcern = async (item: Omit<SisterConcernItem, "id">) => {
     const newItem: SisterConcernItem = {
       ...item,
+      name: item.name.trim(),
       id: `sc_${Date.now()}`,
     };
-    const updatedList = [...(settings.sisterConcerns || []), newItem];
-    await updateSettings({ sisterConcerns: updatedList });
+    const currentList = settingsRef.current.sisterConcerns || [];
+    const baseList = newItem.isDefault
+      ? currentList.map((sc) => ({ ...sc, isDefault: false }))
+      : currentList;
+    const updatedList = [...baseList, newItem];
+    await updateSettings({
+      sisterConcerns: updatedList,
+      ...(newItem.isDefault ? { companyName: newItem.name } : {}),
+    });
   };
 
-  const updateSisterConcern = async (id: string, updatedFields: Partial<SisterConcernItem>) => {
-    const updatedList = (settings.sisterConcerns || []).map(sc => 
-      sc.id === id ? { ...sc, ...updatedFields } : sc
+  const updateSisterConcern = async (
+    idOrName: string,
+    updatedFields: Partial<SisterConcernItem>
+  ): Promise<SisterConcernSyncResult | null> => {
+    const currentSettings = settingsRef.current;
+    const currentList = currentSettings.sisterConcerns || [];
+    const targetIndex = currentList.findIndex(
+      (sc) => sc.id === idOrName || sc.name === idOrName
     );
-    await updateSettings({ sisterConcerns: updatedList });
+    if (targetIndex === -1) return null;
+
+    const existing = currentList[targetIndex];
+    const oldName = (existing.name || "").trim();
+    const newName = (updatedFields.name ?? existing.name ?? "").trim();
+    const nameChanged = Boolean(oldName && newName && oldName !== newName);
+
+    // Track previous names so aliases/old bookmarks/other tabs resolve seamlessly
+    const mergedPreviousNames = Array.from(
+      new Set([
+        ...(existing.previousNames || []),
+        ...(nameChanged ? [oldName] : []),
+      ])
+    ).filter((n) => n && normalizeCompanyKey(n) !== normalizeCompanyKey(newName));
+
+    const nextIsDefault =
+      updatedFields.isDefault !== undefined ? updatedFields.isDefault : existing.isDefault;
+
+    const updatedList: SisterConcernItem[] = currentList.map((sc, idx) => {
+      if (idx === targetIndex) {
+        return {
+          ...sc,
+          ...updatedFields,
+          name: newName,
+          isDefault: Boolean(nextIsDefault),
+          ...(mergedPreviousNames.length > 0 ? { previousNames: mergedPreviousNames } : {}),
+        };
+      }
+      // Ensure only one sister concern holds isDefault=true when promoted
+      return nextIsDefault ? { ...sc, isDefault: false } : sc;
+    });
+
+    // Atomically sync companyName if this concern is default or previously matched companyName
+    const shouldSyncCompanyName =
+      Boolean(nextIsDefault) ||
+      Boolean(existing.isDefault) ||
+      (nameChanged &&
+        normalizeCompanyKey(currentSettings.companyName) === normalizeCompanyKey(oldName));
+
+    await updateSettings({
+      sisterConcerns: updatedList,
+      ...(shouldSyncCompanyName && newName ? { companyName: newName } : {}),
+    });
+
+    // Immediately sync the active header filter if it was pointing to the old name
+    if (
+      nameChanged &&
+      activeSisterConcernRef.current &&
+      normalizeCompanyKey(activeSisterConcernRef.current) === normalizeCompanyKey(oldName)
+    ) {
+      setActiveSisterConcern(newName);
+    }
+
+    // Cascade rename across ALL 17 collections in Firestore / MS SQL
+    if (nameChanged) {
+      const namesToCascade = Array.from(new Set([oldName, ...mergedPreviousNames]));
+      return await cascadeRenameSisterConcern(namesToCascade, newName);
+    }
+
+    return { totalUpdated: 0, perCollection: [], errors: [] };
+  };
+
+  const syncLegacySisterConcernName = async (
+    oldName: string,
+    targetName: string
+  ): Promise<SisterConcernSyncResult> => {
+    const cleanOld = (oldName || "").trim();
+    const cleanTarget = (targetName || "").trim();
+    if (!cleanOld || !cleanTarget) {
+      return { totalUpdated: 0, perCollection: [], errors: [] };
+    }
+
+    const result = await cascadeRenameSisterConcern([cleanOld], cleanTarget);
+
+    // Record oldName in target concern's previousNames so future imports/tabs stay synced
+    const currentList = settingsRef.current.sisterConcerns || [];
+    const targetIdx = currentList.findIndex(
+      (sc) => normalizeCompanyKey(sc.name) === normalizeCompanyKey(cleanTarget)
+    );
+    if (targetIdx !== -1) {
+      const targetItem = currentList[targetIdx];
+      const existingPrev = targetItem.previousNames || [];
+      if (
+        normalizeCompanyKey(cleanOld) !== normalizeCompanyKey(cleanTarget) &&
+        !existingPrev.some((p) => normalizeCompanyKey(p) === normalizeCompanyKey(cleanOld))
+      ) {
+        const updatedList = currentList.map((sc, idx) =>
+          idx === targetIdx
+            ? { ...sc, previousNames: [...existingPrev, cleanOld] }
+            : sc
+        );
+        await updateSettings({ sisterConcerns: updatedList });
+      }
+    }
+
+    if (
+      activeSisterConcernRef.current &&
+      normalizeCompanyKey(activeSisterConcernRef.current) === normalizeCompanyKey(cleanOld)
+    ) {
+      setActiveSisterConcern(cleanTarget);
+    }
+
+    return result;
   };
 
   const deleteSisterConcern = async (idOrName: string) => {
-    const currentList = settings.sisterConcerns || [];
+    const currentSettings = settingsRef.current;
+    const currentList = currentSettings.sisterConcerns || [];
     const updatedList = currentList.filter(sc => sc.id !== idOrName && sc.name !== idOrName);
     
     // If the deleted sister concern was active or default, update cleanly
-    let newCompanyName = settings.companyName;
+    let newCompanyName = currentSettings.companyName;
     const deletedItem = currentList.find(sc => sc.id === idOrName || sc.name === idOrName);
     if (deletedItem) {
-      if (settings.companyName === deletedItem.name || deletedItem.isDefault) {
+      if (currentSettings.companyName === deletedItem.name || deletedItem.isDefault) {
         newCompanyName = updatedList[0]?.name || "Mainetti IT";
         if (updatedList[0]) {
-          updatedList[0].isDefault = true;
+          updatedList[0] = { ...updatedList[0], isDefault: true };
         }
       }
-      if (activeSisterConcern === deletedItem.name || activeSisterConcern === idOrName) {
+      if (activeSisterConcernRef.current === deletedItem.name || activeSisterConcernRef.current === idOrName) {
         setActiveSisterConcern("All");
       }
     }
@@ -255,19 +430,19 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ...item,
       id: `cat_${Date.now()}`,
     };
-    const updatedList = [...(settings.categories || []), newItem];
+    const updatedList = [...(settingsRef.current.categories || []), newItem];
     await updateSettings({ categories: updatedList });
   };
 
   const updateCategory = async (id: string, updatedFields: Partial<CategoryItem>) => {
-    const updatedList = (settings.categories || []).map(cat => 
+    const updatedList = (settingsRef.current.categories || []).map(cat => 
       cat.id === id ? { ...cat, ...updatedFields } : cat
     );
     await updateSettings({ categories: updatedList });
   };
 
   const deleteCategory = async (idOrName: string) => {
-    const currentList = settings.categories || [];
+    const currentList = settingsRef.current.categories || [];
     const updatedList = currentList.filter(cat => cat.id !== idOrName && cat.name !== idOrName);
     await updateSettings({ categories: updatedList });
   };
@@ -317,6 +492,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         updateSettings,
         addSisterConcern,
         updateSisterConcern,
+        syncLegacySisterConcernName,
         deleteSisterConcern,
         addCategory,
         updateCategory,

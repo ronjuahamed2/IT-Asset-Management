@@ -671,7 +671,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-12">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200/75 dark:border-slate-800/80">
+      <div className="sticky-page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
           <div className="w-11 h-11 sm:w-14 sm:h-14 flex items-center justify-center shrink-0 overflow-hidden bg-transparent">
             <BrandLogo size={48} tone="auto" className="w-10 h-10 sm:w-12 sm:h-12" />
@@ -709,26 +709,6 @@ export default function Dashboard() {
                 "Real-time IT asset performance, inventory & distribution."}
             </p>
           </div>
-        </div>
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 w-full md:w-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => router.push("/assets/scan")}
-            className="flex-1 md:flex-none flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 hover:text-mainetti-800 hover:border-mainetti-200 hover:bg-mainetti-50/40 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
-          >
-            <QrCode size={15} className="text-mainetti-800 dark:text-rose-400" />
-            <span>Scan QR Tag</span>
-          </button>
-          {canEdit("assets") && (
-            <button
-              type="button"
-              onClick={() => setModalType("asset")}
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl transition-all shadow-sm shadow-mainetti-950/20 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
-            >
-              <Plus size={15} />
-              <span>Add Asset</span>
-            </button>
-          )}
         </div>
       </div>
 

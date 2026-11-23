@@ -391,7 +391,7 @@ export default function HelpDeskPage() {
   return (
     <div className="space-y-8 pb-20">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="sticky-page-header flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
             <span className="p-2.5 bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 rounded-xl border border-mainetti-100 dark:border-rose-900/60">

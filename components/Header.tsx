@@ -89,7 +89,10 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   }, []);
 
   const defaultCompany =
-    settings.sisterConcerns?.[0]?.name || settings.companyName || "Mainetti Bangladesh Ltd.";
+    settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
+    settings.sisterConcerns?.[0]?.name ||
+    settings.companyName ||
+    "Mainetti Bangladesh Ltd.";
   const currencyCode = settings.currency || "BDT";
 
   const readStorageKey = useMemo(() => {

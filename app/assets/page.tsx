@@ -530,7 +530,7 @@ function AssetListContent() {
   return (
     <div className="space-y-6">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">Assets Inventory</h1>
           <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise</p>

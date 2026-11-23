@@ -826,19 +826,19 @@ export default function GoogleSheetsSyncPage() {
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-16">
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+      <div className="sticky-page-header-contained flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-black mb-2 border border-emerald-200">
-            <Sparkles size={13} className="text-emerald-600" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded-full text-xs font-black mb-2 border border-emerald-200 dark:border-emerald-800/60">
+            <Sparkles size={13} className="text-emerald-600 dark:text-emerald-400" />
             <span>Google Workspace & Firestore Sync</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-3">
             <span className="p-2.5 bg-emerald-600 text-white rounded-2xl shadow-md shadow-emerald-700/20">
               <FileSpreadsheet size={26} />
             </span>
             <span>Google Sheets Integration</span>
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
             Export, import, and sync your {brandName} assets, staff, email/VPN security, accessories, and licenses with Google Sheets.
           </p>
         </div>

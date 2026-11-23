@@ -181,13 +181,13 @@ export default function SoftwareLicenses() {
   return (
     <div className="space-y-8">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-2">
-            <FileText size={24} className="text-mainetti-800" />
+          <h2 className="text-2xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
+            <FileText size={24} className="text-mainetti-800 dark:text-rose-400" />
             <span>Software &amp; Device Licenses</span>
           </h2>
-          <p className="text-xs text-gray-500 font-medium mt-1">
+          <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-1">
             Track company-wise subscriptions, license keys, seat allocations, and user or hardware device assignments (Firewall, Server, PC).
           </p>
         </div>

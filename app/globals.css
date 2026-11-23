@@ -79,3 +79,80 @@ html.dark table tbody tr:hover {
     color: #000000 !important;
   }
 }
+
+/* Frozen sticky page action header bar flush at top of scrollable <main> */
+.sticky-page-header {
+  position: sticky;
+  top: -1rem;
+  z-index: 25;
+  margin-top: -1rem;
+  margin-left: -1rem;
+  margin-right: -1rem;
+  padding: 0.875rem 1rem;
+  background-color: rgba(248, 250, 252, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+}
+
+.sticky-page-header-contained {
+  position: sticky;
+  top: -1rem;
+  z-index: 25;
+  margin-top: -1rem;
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+  background-color: rgba(248, 250, 252, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+}
+
+@media (min-width: 640px) {
+  .sticky-page-header {
+    top: -1.5rem;
+    margin-top: -1.5rem;
+    margin-left: -1.5rem;
+    margin-right: -1.5rem;
+    padding: 1rem 1.5rem;
+  }
+  .sticky-page-header-contained {
+    top: -1.5rem;
+    margin-top: -1.5rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sticky-page-header {
+    top: -2rem;
+    margin-top: -2rem;
+    margin-left: -2rem;
+    margin-right: -2rem;
+    padding: 1rem 2rem;
+  }
+  .sticky-page-header-contained {
+    top: -2rem;
+    margin-top: -2rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+}
+
+html.dark .sticky-page-header,
+html.dark .sticky-page-header-contained {
+  background-color: rgba(9, 13, 22, 0.92);
+  border-bottom-color: rgba(30, 41, 59, 0.9);
+}
+
+@media print {
+  .sticky-page-header,
+  .sticky-page-header-contained {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+}

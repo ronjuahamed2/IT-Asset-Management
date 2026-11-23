@@ -305,15 +305,15 @@ export default function PhysicalAuditPage() {
   return (
     <div className="space-y-8 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-black text-gray-900 tracking-tight">Physical Asset Audit</h1>
-            <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            <h1 className="text-3xl font-black text-gray-900 dark:text-white tracking-tight">Physical Asset Audit</h1>
+            <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-full">
               Live Floor Mode
             </span>
           </div>
-          <p className="text-gray-500 font-medium mt-1">
+          <p className="text-gray-500 dark:text-slate-400 font-medium mt-1">
             Scan physical QR tags or barcodes to verify assets, record condition, and track missing equipment.
           </p>
         </div>

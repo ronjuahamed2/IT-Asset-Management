@@ -187,7 +187,7 @@ export default function CategoryManagement() {
   return (
     <div className="space-y-6">
       {/* Header and Add Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky top-[4.5rem] sm:top-[5rem] z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2.5 -mx-1 px-1 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800/70">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">

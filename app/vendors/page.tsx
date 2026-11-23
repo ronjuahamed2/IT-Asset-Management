@@ -113,13 +113,13 @@ export default function VendorsPage() {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight flex items-center gap-2.5">
-            <Building2 className="text-mainetti-800" size={28} />
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
+            <Building2 className="text-mainetti-800 dark:text-rose-400" size={28} />
             <span>Vendors & Suppliers Directory</span>
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
             Manage your hardware suppliers, authorized service providers, and procurement contacts.
           </p>
         </div>

@@ -427,10 +427,10 @@ export default function EmployeeList() {
   return (
     <div className="space-y-8">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Employees Directory</h2>
-          <p className="text-gray-500">Manage company-wise staff, departments, and assigned IT resources.</p>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Employees Directory</h2>
+          <p className="text-gray-500 dark:text-slate-400 text-xs sm:text-sm">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {canViewEmployees && (

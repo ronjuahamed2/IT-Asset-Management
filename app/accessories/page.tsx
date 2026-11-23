@@ -696,17 +696,17 @@ export default function AccessoriesStockPage() {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="sticky-page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
               Accessories &amp; Consumables Stock
             </h2>
-            <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 text-mainetti-800 border border-mainetti-200 px-2.5 py-1 rounded-full">
+            <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-300 border border-mainetti-200 dark:border-rose-900/60 px-2.5 py-1 rounded-full">
               Patch Cords • SFP • Chargers • Peripherals
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-gray-500 font-bold mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-bold mt-1">
             Quantity-based stock control for non-serialized network cables, SFP transceivers, PoE injectors, mice, and chargers.
           </p>
         </div>
