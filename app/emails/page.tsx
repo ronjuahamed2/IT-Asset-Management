@@ -24,6 +24,7 @@ import {
   Lock,
   GlobeLock,
   KeyRound,
+  Server,
 } from "lucide-react";
 import Card from "@/components/Card";
 import Modal from "@/components/Modal";
@@ -64,6 +65,8 @@ interface EmailAccount {
   department?: string | null;
   linkedAssetId?: string | null;
   linkedAssetName?: string | null;
+  hostName?: string | null;
+  resolvedHostName?: string | null;
   duoStatus: string;
   duoMethod?: string;
   duoDevice?: string;
@@ -103,6 +106,7 @@ const emptyForm = {
   sisterConcern: "",
   employeeId: "",
   linkedAssetId: "",
+  hostName: "",
   duoStatus: "Enrolled",
   duoMethod: "Duo Push App",
   duoDevice: "",
@@ -272,6 +276,7 @@ export default function EmailSecurityInventory() {
         resolvedAssetLabel: liveAsset
           ? formatAssetLabel(liveAsset)
           : acc.linkedAssetName || null,
+        resolvedHostName: liveAsset?.hostName || acc.hostName || null,
         isOffboardedWaste,
         isDuoMissing,
         isCynetMissing,
@@ -421,6 +426,7 @@ export default function EmailSecurityInventory() {
       sisterConcern: acc.sisterConcern || defaultCompany,
       employeeId: acc.employeeId || emp?.id || "",
       linkedAssetId: acc.linkedAssetId || autoAsset?.id || "",
+      hostName: acc.hostName || autoAsset?.hostName || "",
       duoStatus: acc.duoStatus || "Not Enrolled",
       duoMethod: acc.duoMethod || "Duo Push App",
       duoDevice: acc.duoDevice || "",
@@ -457,6 +463,7 @@ export default function EmailSecurityInventory() {
         displayName: shouldReplaceName ? (emp?.name || "") : prev.displayName,
         sisterConcern: emp?.sisterConcern || prev.sisterConcern,
         linkedAssetId: emp ? (primaryAsset?.id || "") : "",
+        hostName: primaryAsset?.hostName || prev.hostName || "",
       };
     });
   };
@@ -489,6 +496,7 @@ export default function EmailSecurityInventory() {
         linkedAssetName: asset
           ? `${asset.name}${asset.serialNumber ? ` (${asset.serialNumber})` : asset.assetTag ? ` (${asset.assetTag})` : ""}`
           : null,
+        hostName: formData.hostName.trim() || asset?.hostName || null,
         duoStatus: formData.duoStatus,
         duoMethod: formData.duoMethod,
         duoDevice: formData.duoDevice.trim(),
@@ -562,6 +570,7 @@ export default function EmailSecurityInventory() {
             linkedAssetName: empAsset
               ? formatAssetLabel(empAsset)
               : acc.linkedAssetName || null,
+            hostName: empAsset?.hostName || acc.hostName || null,
             updatedAt: serverTimestamp(),
           });
           linkedCount++;
@@ -971,6 +980,12 @@ export default function EmailSecurityInventory() {
                           {acc.resolvedAssetLabel || "No linked hardware"}
                         </span>
                       </div>
+                      {acc.resolvedHostName && (
+                        <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-mono font-semibold">
+                          <Server size={11} className="text-emerald-600 shrink-0" />
+                          <span>Host: {acc.resolvedHostName}</span>
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 space-y-1">
@@ -1162,7 +1177,15 @@ export default function EmailSecurityInventory() {
               </div>
               <select
                 value={formData.linkedAssetId}
-                onChange={(e) => setFormData({ ...formData, linkedAssetId: e.target.value })}
+                onChange={(e) => {
+                  const assetId = e.target.value;
+                  const selAsset = assets.find((a) => a.id === assetId);
+                  setFormData({
+                    ...formData,
+                    linkedAssetId: assetId,
+                    hostName: selAsset?.hostName || formData.hostName,
+                  });
+                }}
                 className={cn(
                   "w-full h-[38px] px-3 border rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800",
                   selectedEmployeeAssets.some((a) => a.id === formData.linkedAssetId)
@@ -1200,6 +1223,17 @@ export default function EmailSecurityInventory() {
                   </optgroup>
                 )}
               </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">Host / Computer Name</label>
+              <input
+                type="text"
+                placeholder="e.g. PC-DHAKA-01 or Laptop-IT"
+                value={formData.hostName}
+                onChange={(e) => setFormData({ ...formData, hostName: e.target.value })}
+                className="w-full h-[38px] px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-mainetti-800"
+              />
             </div>
 
             <div>

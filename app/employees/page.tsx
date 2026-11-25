@@ -34,6 +34,8 @@ import EmployeeDeviceModal from "@/components/EmployeeDeviceModal";
 import BulkImportModal from "@/components/BulkImportModal";
 import ExportContactsModal from "@/components/ExportContactsModal";
 import TablePagination, { usePagination } from "@/components/TablePagination";
+import EmployeeAvatar from "@/components/EmployeeAvatar";
+import SimOperatorLogo from "@/components/SimOperatorLogo";
 import { downloadVCardFile, isScientificPhoneNotation, normalizePhoneNumber } from "@/lib/vcard";
 import { cn, matchesSisterConcern } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -47,6 +49,7 @@ interface Employee {
   id: string;
   employeeId?: string;
   name: string;
+  photoUrl?: string;
   email: string;
   phone?: string;
   designation?: string;
@@ -829,16 +832,19 @@ export default function EmployeeList() {
                           className={cn("flex items-center gap-3", canViewEmployees && "cursor-pointer")}
                           title={canViewEmployees ? "Click to view assigned hardware devices" : undefined}
                         >
-                          <div className="w-10 h-10 bg-mainetti-50 text-mainetti-800 rounded-2xl flex items-center justify-center font-black text-sm group-hover:bg-mainetti-800 group-hover:text-white transition-colors border border-mainetti-100/60 shadow-2xs shrink-0">
-                            {employee.name.charAt(0)}
-                          </div>
-                          <div>
-                            <p className="font-bold text-gray-900 text-sm group-hover:text-mainetti-800 transition-colors">
+                          <EmployeeAvatar
+                            name={employee.name}
+                            photoUrl={employee.photoUrl}
+                            size="md"
+                            className="group-hover:border-mainetti-400 transition-colors"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 dark:text-white text-sm group-hover:text-mainetti-800 dark:group-hover:text-rose-400 transition-colors truncate">
                               {employee.name}
                             </p>
-                            <div className="flex items-center gap-1.5 text-[11px] text-gray-400 font-medium">
-                              <Mail size={12} />
-                              <span>{employee.email}</span>
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                              <Mail size={12} className="shrink-0" />
+                              <span className="truncate">{employee.email}</span>
                             </div>
                             {(empSims.length > 0 || employee.phone) && (
                               <div
@@ -849,11 +855,11 @@ export default function EmployeeList() {
                                   <a
                                     key={sim.id}
                                     href={`tel:${normalizePhoneNumber(sim.mobileNumber)}`}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-mono font-bold tabular-nums transition-colors"
+                                    className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-mono font-bold tabular-nums transition-colors"
                                     title={`Call ${sim.mobileNumber} (${sim.operator || "SIM"} · Limit: ${settings.currency || "BDT"} ${(Number(sim.creditLimit) || 0).toLocaleString()})`}
                                   >
-                                    <Smartphone size={10} />
-                                    {sim.mobileNumber}
+                                    <SimOperatorLogo operator={sim.operator} variant="icon" size="xs" />
+                                    <span>{sim.mobileNumber}</span>
                                   </a>
                                 ))}
                                 {employee.phone && !empSims.some((s) => s.mobileNumber === employee.phone) && (

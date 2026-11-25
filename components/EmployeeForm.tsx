@@ -16,6 +16,8 @@ import {
   CreditCard,
   ChevronDown,
   Check,
+  Camera,
+  X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -26,6 +28,8 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import LineManagerInput, { LineManagerCandidate } from "@/components/LineManagerInput";
+import EmployeeAvatar, { compressAvatarImage } from "@/components/EmployeeAvatar";
+import SimOperatorLogo, { BdSimOperator } from "@/components/SimOperatorLogo";
 
 export interface SavedEmployeeSummary {
   name: string;
@@ -79,6 +83,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   );
   const [badgeId, setBadgeId] = useState<string>(initialData?.employeeId || "");
   const [fullName, setFullName] = useState<string>(initialData?.name || "");
+  const [photoUrl, setPhotoUrl] = useState<string>(initialData?.photoUrl || "");
+  const [uploadingPhoto, setUploadingPhoto] = useState<boolean>(false);
   const [email, setEmail] = useState<string>(initialData?.email || "");
   const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
   const [designation, setDesignation] = useState<string>(initialData?.designation || "");
@@ -93,10 +99,26 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
 
   const [trackCorporateSim, setTrackCorporateSim] = useState<boolean>(false);
   const [linkedSimId, setLinkedSimId] = useState<string | null>(null);
-  const [simOperator, setSimOperator] = useState<"Grameenphone" | "Robi" | "Banglalink" | "Airtel" | "Teletalk">(
+  const [simOperator, setSimOperator] = useState<BdSimOperator>(
     detectBdOperator(initialData?.phone)
   );
   const [simCreditLimit, setSimCreditLimit] = useState<string>("1000");
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setError("");
+    try {
+      const compressed = await compressAvatarImage(file, 200);
+      setPhotoUrl(compressed);
+    } catch (err: any) {
+      setError(err?.message || "Could not process selected photo.");
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
+  };
 
   useEffect(() => {
     if (!employeeId && !initialData?.sisterConcern) {
@@ -211,6 +233,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       const employeeData = {
         employeeId: trimmedEmployeeId,
         name: trimmedName,
+        photoUrl: photoUrl || "",
         email: trimmedEmail,
         phone: trimmedPhone,
         designation: designation.trim() || "Staff Member",
@@ -312,12 +335,38 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Live Employee Profile Preview Strip */}
-      <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+      {/* Live Employee Profile Preview + Photo Upload Strip */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-4 py-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-mainetti-800 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
-            {initials}
+          <div className="relative group shrink-0">
+            <label
+              htmlFor="employee-photo-upload"
+              title="Upload or change employee profile picture"
+              className="block relative cursor-pointer"
+            >
+              <EmployeeAvatar
+                name={fullName || initials}
+                photoUrl={photoUrl}
+                size="lg"
+                className="ring-2 ring-white dark:ring-slate-900"
+              />
+              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-mainetti-800 text-white flex items-center justify-center shadow-sm border border-white dark:border-slate-900 group-hover:scale-105 transition-transform">
+                {uploadingPhoto ? (
+                  <Loader2 size={10} className="animate-spin" />
+                ) : (
+                  <Camera size={10} />
+                )}
+              </span>
+            </label>
+            <input
+              id="employee-photo-upload"
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoUpload}
+              className="hidden"
+            />
           </div>
+
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               {fullName.trim() || "New Employee Profile"}
@@ -338,9 +387,31 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
               <span aria-hidden="true">·</span>
               <span className="truncate">{selectedConcern}</span>
             </div>
+            <div className="flex items-center gap-2 mt-1.5">
+              <label
+                htmlFor="employee-photo-upload"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-mainetti-800 dark:text-rose-400 hover:underline cursor-pointer"
+              >
+                <Camera size={11} />
+                <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
+              </label>
+              {photoUrl && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-600 text-[10px]">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrl("")}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 cursor-pointer"
+                  >
+                    <X size={11} />
+                    <span>Remove</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <div className="text-right shrink-0">
+        <div className="sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end justify-between border-t sm:border-t-0 border-slate-200/70 dark:border-slate-700/70 pt-2 sm:pt-0">
           <p
             className={`text-xs font-semibold ${
               statusValue === "Active"
@@ -479,15 +550,18 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
 
                 {trackCorporateSim && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block">
                         Telecom Operator
                       </label>
-                      <div className="relative">
+                      <div className="relative flex items-center">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                          <SimOperatorLogo operator={simOperator} variant="icon" size="sm" />
+                        </span>
                         <select
                           value={simOperator}
-                          onChange={(e) => setSimOperator(e.target.value as any)}
-                          className="w-full h-9 px-3 pr-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none appearance-none cursor-pointer"
+                          onChange={(e) => setSimOperator(e.target.value as BdSimOperator)}
+                          className="w-full h-9 pl-9 pr-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none appearance-none cursor-pointer"
                         >
                           <option value="Grameenphone">Grameenphone</option>
                           <option value="Robi">Robi</option>

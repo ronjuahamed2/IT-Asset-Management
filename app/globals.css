@@ -80,79 +80,108 @@ html.dark table tbody tr:hover {
   }
 }
 
-/* Frozen sticky page action header bar flush at top of scrollable <main> */
-.sticky-page-header {
-  position: sticky;
-  top: -1rem;
-  z-index: 25;
-  margin-top: -1rem;
-  margin-left: -1rem;
-  margin-right: -1rem;
-  padding: 0.875rem 1rem;
-  background-color: rgba(248, 250, 252, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+/* Unified Dark Navy ITSM Portal Page Header Banner across all pages */
+.sticky-page-header,
+.sticky-page-header-contained,
+.itsm-hero-banner {
+  position: relative;
+  z-index: 20;
+  border-radius: 1rem;
+  padding: 1.25rem 1.25rem 1.25rem 1.5rem;
+  background-color: #0b2239;
+  background-image:
+    linear-gradient(
+      90deg,
+      #081a2c 0%,
+      rgba(11, 34, 57, 0.95) 55%,
+      rgba(11, 34, 57, 0.35) 100%
+    ),
+    url("/images/itsm_portal_hero_banner.jpg");
+  background-size: cover;
+  background-position: right center;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 28px -8px rgba(2, 6, 23, 0.28);
+  overflow: hidden;
 }
 
-.sticky-page-header-contained {
-  position: sticky;
-  top: -1rem;
-  z-index: 25;
-  margin-top: -1rem;
-  padding-top: 0.875rem;
-  padding-bottom: 0.875rem;
-  background-color: rgba(248, 250, 252, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+.sticky-page-header::before,
+.sticky-page-header-contained::before,
+.itsm-hero-banner::before {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  top: 1.15rem;
+  bottom: 1.15rem;
+  width: 4px;
+  border-radius: 9999px;
+  background-color: #c81e4a;
+  pointer-events: none;
 }
 
 @media (min-width: 640px) {
-  .sticky-page-header {
-    top: -1.5rem;
-    margin-top: -1.5rem;
-    margin-left: -1.5rem;
-    margin-right: -1.5rem;
-    padding: 1rem 1.5rem;
+  .sticky-page-header,
+  .sticky-page-header-contained,
+  .itsm-hero-banner {
+    padding: 1.5rem 1.75rem 1.5rem 2.35rem;
   }
-  .sticky-page-header-contained {
-    top: -1.5rem;
-    margin-top: -1.5rem;
-    padding-top: 1rem;
-    padding-bottom: 1rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .sticky-page-header {
-    top: -2rem;
-    margin-top: -2rem;
-    margin-left: -2rem;
-    margin-right: -2rem;
-    padding: 1rem 2rem;
-  }
-  .sticky-page-header-contained {
-    top: -2rem;
-    margin-top: -2rem;
-    padding-top: 1rem;
-    padding-bottom: 1rem;
+  .sticky-page-header::before,
+  .sticky-page-header-contained::before,
+  .itsm-hero-banner::before {
+    left: 1.25rem;
+    top: 1.35rem;
+    bottom: 1.35rem;
   }
 }
 
-html.dark .sticky-page-header,
-html.dark .sticky-page-header-contained {
-  background-color: rgba(9, 13, 22, 0.92);
-  border-bottom-color: rgba(30, 41, 59, 0.9);
+.sticky-page-header h1,
+.sticky-page-header h2,
+.sticky-page-header h3,
+.sticky-page-header-contained h1,
+.sticky-page-header-contained h2,
+.sticky-page-header-contained h3,
+.itsm-hero-banner h1,
+.itsm-hero-banner h2,
+.itsm-hero-banner h3 {
+  color: #ffffff !important;
+}
+
+.sticky-page-header h1 > svg,
+.sticky-page-header h2 > svg,
+.sticky-page-header-contained h1 > svg,
+.sticky-page-header-contained h2 > svg {
+  color: #fb7185 !important;
+}
+
+.sticky-page-header p,
+.sticky-page-header-contained p {
+  color: rgba(203, 213, 225, 0.92) !important;
 }
 
 @media print {
   .sticky-page-header,
-  .sticky-page-header-contained {
+  .sticky-page-header-contained,
+  .itsm-hero-banner {
     position: static;
     margin: 0;
     padding: 0;
-    background: transparent;
-    border: none;
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #000000 !important;
+  }
+  .sticky-page-header::before,
+  .sticky-page-header-contained::before,
+  .itsm-hero-banner::before {
+    display: none;
+  }
+  .sticky-page-header h1,
+  .sticky-page-header h2,
+  .sticky-page-header p,
+  .sticky-page-header-contained h1,
+  .sticky-page-header-contained h2,
+  .sticky-page-header-contained p {
+    color: #000000 !important;
   }
 }

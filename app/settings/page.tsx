@@ -660,38 +660,37 @@ function SettingsContent() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20">
-      {/* Page Header */}
-      <div className="sticky-page-header-contained flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Settings
+      {/* Unified Dark Navy Hero Banner */}
+      <div className="itsm-hero-banner flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div className="relative z-10 space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-rose-300">
+            <SettingsIcon size={13} />
+            <span>Workspace Control Center</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Settings &amp; Administration
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Configure organization branding, access permissions, security, backups, and system guides.
+          <p className="text-xs sm:text-sm text-slate-300/90 max-w-xl leading-relaxed">
+            Manage organization branding, sister concerns, hardware categories, roles &amp; permissions, database backups, and security.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-          <span>
-            Role: <strong className="font-semibold text-slate-800 dark:text-slate-200">{userRole || (isAdmin ? "Admin" : "User")}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Engine:{" "}
-            <strong className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-              {dbHealth?.mode === "mssql" ? "MS SQL" : "Firestore"}
-            </strong>
-          </span>
+        <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
+          <div className="px-3.5 py-2 bg-white/10 backdrop-blur-md border border-white/15 rounded-xl text-xs space-y-0.5">
+            <p className="text-[10px] text-slate-300 font-semibold uppercase tracking-wider">Active Role</p>
+            <p className="font-bold text-white">{userRole || (isAdmin ? "Admin" : "User")}</p>
+          </div>
+          <div className="px-3.5 py-2 bg-white/10 backdrop-blur-md border border-white/15 rounded-xl text-xs space-y-0.5">
+            <p className="text-[10px] text-slate-300 font-semibold uppercase tracking-wider">Database Engine</p>
+            <p className="font-mono font-bold text-emerald-300">{dbHealth?.mode === "mssql" ? "MS SQL" : "Firestore Cloud"}</p>
+          </div>
           {canViewSettingsData && (
-            <>
-              <span aria-hidden="true">·</span>
-              <a
-                href="/api/database/export"
-                className="inline-flex items-center gap-1 font-semibold text-mainetti-800 dark:text-rose-400 hover:underline whitespace-nowrap"
-              >
-                <Download size={13} />
-                <span>JSON Backup</span>
-              </a>
-            </>
+            <a
+              href="/api/database/export"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl text-xs font-bold shadow-lg transition-all active:scale-95"
+            >
+              <Download size={14} />
+              <span>JSON Backup</span>
+            </a>
           )}
         </div>
       </div>

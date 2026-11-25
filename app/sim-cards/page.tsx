@@ -51,6 +51,7 @@ import {
   normalizePhoneNumber,
 } from "@/lib/vcard";
 import { cn, matchesSisterConcern } from "@/lib/utils";
+import SimOperatorLogo from "@/components/SimOperatorLogo";
 
 interface SimCard {
   id: string;
@@ -1567,14 +1568,7 @@ export default function SimCardsPage() {
                       {/* Operator & Plan */}
                       <td className="px-4 py-3.5">
                         <div className="flex flex-col items-start gap-1">
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 rounded-md border text-[11px] font-bold",
-                              getOperatorBadgeClass(sim.operator)
-                            )}
-                          >
-                            {sim.operator}
-                          </span>
+                          <SimOperatorLogo operator={sim.operator} variant="badge" size="sm" />
                           <span className="text-[11px] text-gray-500 dark:text-slate-400">
                             {sim.planType}
                             {sim.packageName ? ` · ${sim.packageName}` : ""}
@@ -1800,7 +1794,9 @@ export default function SimCardsPage() {
                           <span>{bill.mobileNumber}</span>
                         </a>
                         {bill.operator && (
-                          <p className="text-[11px] text-gray-500">{bill.operator}</p>
+                          <div className="mt-1">
+                            <SimOperatorLogo operator={bill.operator} variant="badge" size="xs" />
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5">

@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "motion/react";
 import {
   Package,
   Users,
@@ -10,7 +13,6 @@ import {
   LifeBuoy,
   CheckCircle2,
   FileSpreadsheet,
-  AlertTriangle,
   Wrench,
   ClipboardCheck,
   ArrowRight,
@@ -24,16 +26,30 @@ import {
   QrCode,
   Wifi,
   WifiOff,
-  Banknote,
   TrendingUp,
+  Smartphone,
+  Search,
+  X,
+  Headphones,
+  Laptop,
+  LayoutGrid,
+  Network,
+  Layers,
+  Ticket,
+  BarChart3,
+  Activity,
+  ListChecks,
+  Calendar,
+  Megaphone,
+  BookOpen,
+  Info,
+  Upload,
+  Pin,
 } from "lucide-react";
-import Card from "@/components/Card";
 import Modal from "@/components/Modal";
 import AssetForm from "@/components/AssetForm";
 import LicenseForm from "@/components/LicenseForm";
-import BrandLogo from "@/components/BrandLogo";
-import { formatPortalSubtitle, matchesSisterConcern } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+import { formatPortalSubtitle, matchesSisterConcern, cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -41,6 +57,8 @@ import { useToast } from "@/context/ToastContext";
 import {
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -62,12 +80,19 @@ import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
 
 const CATEGORY_COLORS = [
   "#851435",
-  "#0f172a",
+  "#2563eb",
   "#059669",
-  "#0284c7",
   "#d97706",
-  "#64748b",
+  "#7c3aed",
+  "#475569",
 ];
+
+const TICKET_STATUS_COLORS = {
+  open: "#b91c1c",
+  inProgress: "#2563eb",
+  onHold: "#d97706",
+  resolved: "#15803d",
+};
 
 function parseAnyDate(val: any): Date | null {
   if (!val) return null;
@@ -84,13 +109,67 @@ function parseAnyDate(val: any): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
+interface SearchResultItem {
+  id: string;
+  label: string;
+  detail: string;
+  group: "Asset" | "Ticket" | "License" | "Email" | "ISP" | "Tutorial" | "Module";
+  href: string;
+}
+
+function CustomGrowthTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: any[];
+  label?: string;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+
+  return (
+    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 shadow-xl text-xs min-w-[155px]">
+      <p className="font-bold text-slate-900 dark:text-white mb-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+        {label} Snapshot
+      </p>
+      <div className="space-y-1.5">
+        {payload.map((entry: any) => (
+          <div
+            key={entry.dataKey}
+            className="flex items-center justify-between gap-4 tabular-nums"
+          >
+            <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: entry.color }}
+              />
+              {entry.name}
+            </span>
+            <span className="font-bold text-slate-900 dark:text-white">
+              {Number(entry.value || 0).toLocaleString("en-US")}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const router = useRouter();
-  const { settings, formatDate, formatCurrency, activeSisterConcern, updateSettings } = useSettings();
+  const {
+    settings,
+    formatDate,
+    formatCurrency,
+    activeSisterConcern,
+    updateSettings,
+  } = useSettings();
   const { user, signIn, canEdit } = useAuth();
   const { theme } = useTheme();
   const { toast } = useToast();
 
+  // Live Firestore collections
   const [assetsList, setAssetsList] = useState<any[]>([]);
   const [licensesList, setLicensesList] = useState<any[]>([]);
   const [maintenanceList, setMaintenanceList] = useState<any[]>([]);
@@ -102,8 +181,24 @@ export default function Dashboard() {
   const [accessoriesList, setAccessoriesList] = useState<any[]>([]);
   const [ispList, setIspList] = useState<any[]>([]);
   const [ispDowntimeList, setIspDowntimeList] = useState<any[]>([]);
+  const [knowledgeList, setKnowledgeList] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Interactive Dashboard Controls
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  const [counterMode, setCounterMode] = useState<"tickets" | "assets">("tickets");
+  const [donutMode, setDonutMode] = useState<"tickets" | "assets">("tickets");
+  const [hoveredDonutIdx, setHoveredDonutIdx] = useState<number | null>(null);
+
+  const [growthChartType, setGrowthChartType] = useState<"area" | "bar">("area");
+  const [showAssets, setShowAssets] = useState(true);
+  const [showLicenses, setShowLicenses] = useState(true);
+
+  const [recentTab, setRecentTab] = useState<"tickets" | "activity">("tickets");
   const [modalType, setModalType] = useState<"asset" | "license" | null>(null);
 
   // Quick Brand Rename Modal
@@ -116,8 +211,23 @@ export default function Dashboard() {
   const defaultCompany =
     settings.sisterConcerns?.[0]?.name ||
     settings.companyName ||
-    "Mainetti Bangladesh Ltd.";
+    "Mainetti Bangladesh Pvt. Ltd.";
 
+  // Close search dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Live Firestore subscriptions
   useEffect(() => {
     setLoading(true);
 
@@ -130,7 +240,9 @@ export default function Dashboard() {
     const unsubscribeActivities = onSnapshot(
       activityQuery,
       (snapshot) => {
-        setActivities(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setActivities(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => handleFirestoreError(error, OperationType.GET, "asset_history")
     );
@@ -138,7 +250,9 @@ export default function Dashboard() {
     const unsubscribeAssets = onSnapshot(
       collection(db, "assets"),
       (snapshot) => {
-        setAssetsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setAssetsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
         setLoading(false);
       },
       (error) => handleFirestoreError(error, OperationType.GET, "assets")
@@ -147,7 +261,9 @@ export default function Dashboard() {
     const unsubscribeLicenses = onSnapshot(
       collection(db, "licenses"),
       (snapshot) => {
-        setLicensesList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setLicensesList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => handleFirestoreError(error, OperationType.GET, "licenses")
     );
@@ -155,7 +271,9 @@ export default function Dashboard() {
     const unsubscribeMaintenance = onSnapshot(
       collection(db, "maintenance"),
       (snapshot) => {
-        setMaintenanceList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setMaintenanceList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => handleFirestoreError(error, OperationType.GET, "maintenance")
     );
@@ -163,7 +281,9 @@ export default function Dashboard() {
     const unsubscribeTickets = onSnapshot(
       collection(db, "tickets"),
       (snapshot) => {
-        setTicketsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setTicketsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => handleFirestoreError(error, OperationType.GET, "tickets")
     );
@@ -171,7 +291,9 @@ export default function Dashboard() {
     const unsubscribeSupport = onSnapshot(
       collection(db, "support_logs"),
       (snapshot) => {
-        setSupportLogsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setSupportLogsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => handleFirestoreError(error, OperationType.GET, "support_logs")
     );
@@ -179,7 +301,9 @@ export default function Dashboard() {
     const unsubscribeAudits = onSnapshot(
       collection(db, "asset_audits"),
       (snapshot) => {
-        setAuditsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setAuditsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => console.warn("asset_audits listener:", error)
     );
@@ -187,7 +311,9 @@ export default function Dashboard() {
     const unsubscribeSlips = onSnapshot(
       collection(db, "handover_slips"),
       (snapshot) => {
-        setSlipsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setSlipsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => console.warn("handover_slips listener:", error)
     );
@@ -195,7 +321,9 @@ export default function Dashboard() {
     const unsubscribeEmails = onSnapshot(
       collection(db, "email_accounts"),
       (snapshot) => {
-        setEmailsList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setEmailsList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => console.warn("email_accounts listener:", error)
     );
@@ -203,7 +331,9 @@ export default function Dashboard() {
     const unsubscribeAccessories = onSnapshot(
       collection(db, "accessories"),
       (snapshot) => {
-        setAccessoriesList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setAccessoriesList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => console.warn("accessories listener:", error)
     );
@@ -219,9 +349,21 @@ export default function Dashboard() {
     const unsubscribeIspDowntime = onSnapshot(
       collection(db, "isp_downtime_logs"),
       (snapshot) => {
-        setIspDowntimeList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setIspDowntimeList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
       },
       (error) => console.warn("isp_downtime_logs listener:", error)
+    );
+
+    const unsubscribeKnowledge = onSnapshot(
+      collection(db, "knowledge_base"),
+      (snapshot) => {
+        setKnowledgeList(
+          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+        );
+      },
+      (error) => console.warn("knowledge_base listener:", error)
     );
 
     return () => {
@@ -237,11 +379,16 @@ export default function Dashboard() {
       unsubscribeAccessories();
       unsubscribeIsp();
       unsubscribeIspDowntime();
+      unsubscribeKnowledge();
     };
   }, []);
 
   const matchesConcern = (itemSisterConcern?: string) => {
-    return matchesSisterConcern(itemSisterConcern, activeSisterConcern, defaultCompany);
+    return matchesSisterConcern(
+      itemSisterConcern,
+      activeSisterConcern,
+      defaultCompany
+    );
   };
 
   const filteredAssets = useMemo(
@@ -286,6 +433,28 @@ export default function Dashboard() {
     [ispDowntimeList, activeSisterConcern, defaultCompany]
   );
 
+  const filteredKnowledge = useMemo(() => {
+    return knowledgeList
+      .filter((k) => matchesConcern(k.sisterConcern))
+      .sort((a, b) => {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+          return a.isPinned ? -1 : 1;
+        }
+        const da = parseAnyDate(a.createdAt)?.getTime() || 0;
+        const dbTime = parseAnyDate(b.createdAt)?.getTime() || 0;
+        return dbTime - da;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [knowledgeList, activeSisterConcern, defaultCompany]);
+
+  const recentKnowledgeCount = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return filteredKnowledge.filter((k) => {
+      const dt = parseAnyDate(k.createdAt);
+      return dt ? dt.getTime() >= sevenDaysAgo : false;
+    }).length;
+  }, [filteredKnowledge]);
+
   const filteredMaintenance = useMemo(() => {
     const assetIds = new Set(filteredAssets.map((a) => a.id));
     return maintenanceList.filter(
@@ -297,13 +466,22 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maintenanceList, filteredAssets, activeSisterConcern, defaultCompany]);
 
+  // Core statistics
   const stats = useMemo(() => {
     const now = new Date();
     const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const assignedCount = filteredAssets.filter((a) => a.status === "Deployed").length;
-    const repairCount = filteredAssets.filter((a) => a.status === "In Repair").length;
+    const assignedCount = filteredAssets.filter(
+      (a) => a.status === "Deployed"
+    ).length;
+    const repairCount = filteredAssets.filter(
+      (a) => a.status === "In Repair"
+    ).length;
     const totalSeatsUsed = filteredLicenses.reduce(
-      (sum, l) => sum + (Array.isArray(l.assignedUsers) ? l.assignedUsers.length : Number(l.installations || 0)),
+      (sum, l) =>
+        sum +
+        (Array.isArray(l.assignedUsers)
+          ? l.assignedUsers.length
+          : Number(l.installations || 0)),
       0
     );
     const supportThisMonth = supportLogsList.filter((s) => {
@@ -321,10 +499,14 @@ export default function Dashboard() {
       (e) => e.accountStatus === "Active" && e.accountType === "User Mailbox"
     );
     const duoSecuredCount = activeMailboxes.filter(
-      (e) => e.duoStatus === "Enrolled" && (e.cynetStatus ?? e.signetStatus) === "Protected"
+      (e) =>
+        e.duoStatus === "Enrolled" &&
+        (e.cynetStatus ?? e.signetStatus) === "Protected"
     ).length;
 
-    const ispActiveCount = filteredIsps.filter((i) => i.status === "Active").length;
+    const ispActiveCount = filteredIsps.filter(
+      (i) => i.status === "Active"
+    ).length;
     const ispDownCount = filteredIsps.filter((i) => i.status === "Down").length;
     const ispMonthlySpend = filteredIsps
       .filter((i) => i.status !== "Disconnected")
@@ -340,25 +522,44 @@ export default function Dashboard() {
           .reduce((sum, l) => {
             const st = new Date(l.startedAt || 0).getTime();
             if (isNaN(st) || st < thirtyDaysAgoMs) return sum;
-            const mins = l.status === "Resolved" && l.durationMinutes > 0
-              ? Number(l.durationMinutes)
-              : Math.max(0, Math.round(((l.restoredAt ? new Date(l.restoredAt).getTime() : Date.now()) - st) / 60000));
+            const mins =
+              l.status === "Resolved" && l.durationMinutes > 0
+                ? Number(l.durationMinutes)
+                : Math.max(
+                    0,
+                    Math.round(
+                      ((l.restoredAt
+                        ? new Date(l.restoredAt).getTime()
+                        : Date.now()) -
+                        st) /
+                        60000
+                    )
+                  );
             return sum + mins;
           }, 0);
-        return ((total30dMins - Math.min(total30dMins, downMins)) / total30dMins) * 100;
+        return (
+          ((total30dMins - Math.min(total30dMins, downMins)) / total30dMins) *
+          100
+        );
       });
-      ispAvgUptime = Number((perLine.reduce((a, b) => a + b, 0) / perLine.length).toFixed(2));
+      ispAvgUptime = Number(
+        (perLine.reduce((a, b) => a + b, 0) / perLine.length).toFixed(2)
+      );
     }
 
     const hardwarePortfolioValue = filteredAssets
       .filter((a) => a.status !== "Archived")
       .reduce((acc, a) => acc + (Number(a.purchaseCost) || 0), 0);
 
-    const annualLicenseSpend = filteredLicenses.reduce((acc, l) => acc + (Number(l.cost) || 0), 0);
+    const annualLicenseSpend = filteredLicenses.reduce(
+      (acc, l) => acc + (Number(l.cost) || 0),
+      0
+    );
     const monthlyEmailSpend = filteredEmails
       .filter((e) => e.accountStatus === "Active")
       .reduce((acc, e) => acc + (Number(e.monthlyCost) || 0), 0);
-    const monthlySoftwareAndMailOpEx = monthlyEmailSpend + annualLicenseSpend / 12;
+    const monthlySoftwareAndMailOpEx =
+      monthlyEmailSpend + annualLicenseSpend / 12;
     const totalMonthlyOpEx = ispMonthlySpend + monthlySoftwareAndMailOpEx;
 
     return {
@@ -384,7 +585,71 @@ export default function Dashboard() {
       monthlySoftwareAndMailOpEx,
       totalMonthlyOpEx,
     };
-  }, [filteredAssets, filteredLicenses, filteredEmails, filteredIsps, filteredIspLogs, supportLogsList, slipsList.length, auditsList.length]);
+  }, [
+    filteredAssets,
+    filteredLicenses,
+    filteredEmails,
+    filteredIsps,
+    filteredIspLogs,
+    supportLogsList,
+    slipsList.length,
+    auditsList.length,
+  ]);
+
+  // Live Ticket Breakdown
+  const ticketStats = useMemo(() => {
+    let open = 0;
+    let inProgress = 0;
+    let onHold = 0;
+    let resolved = 0;
+
+    filteredTickets.forEach((t) => {
+      const s = (t.status || "Open").trim();
+      if (s === "Open") open += 1;
+      else if (s === "In Progress") inProgress += 1;
+      else if (s === "On Hold" || s === "Pending") onHold += 1;
+      else if (s === "Resolved" || s === "Closed") resolved += 1;
+      else open += 1;
+    });
+
+    return {
+      open,
+      inProgress,
+      onHold,
+      resolved,
+      total: filteredTickets.length,
+      active: open + inProgress + onHold,
+    };
+  }, [filteredTickets]);
+
+  // Sorted recent tickets (latest 5)
+  const recentTickets = useMemo(() => {
+    return [...filteredTickets]
+      .sort((a, b) => {
+        const da =
+          parseAnyDate(a.updatedAt)?.getTime() ||
+          parseAnyDate(a.createdAt)?.getTime() ||
+          0;
+        const dbTime =
+          parseAnyDate(b.updatedAt)?.getTime() ||
+          parseAnyDate(b.createdAt)?.getTime() ||
+          0;
+        return dbTime - da;
+      })
+      .slice(0, 5);
+  }, [filteredTickets]);
+
+  // Upcoming / active maintenance schedules
+  const plannedMaintenance = useMemo(() => {
+    return [...filteredMaintenance]
+      .filter((m) => m.status !== "Completed" && m.status !== "Cancelled")
+      .sort((a, b) => {
+        const da = parseAnyDate(a.scheduledDate)?.getTime() || Number.MAX_SAFE_INTEGER;
+        const dbTime = parseAnyDate(b.scheduledDate)?.getTime() || Number.MAX_SAFE_INTEGER;
+        return da - dbTime;
+      })
+      .slice(0, 3);
+  }, [filteredMaintenance]);
 
   // Real cumulative 6-month growth analytics
   const chartData = useMemo(() => {
@@ -392,7 +657,15 @@ export default function Dashboard() {
     const now = new Date();
     for (let i = 5; i >= 0; i--) {
       const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const endOfMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0, 23, 59, 59, 999);
+      const endOfMonth = new Date(
+        monthDate.getFullYear(),
+        monthDate.getMonth() + 1,
+        0,
+        23,
+        59,
+        59,
+        999
+      );
       months.push({
         label: monthDate.toLocaleDateString("en-US", { month: "short" }),
         endOfMonth,
@@ -418,7 +691,7 @@ export default function Dashboard() {
     });
   }, [filteredAssets, filteredLicenses]);
 
-  // Real category distribution
+  // Asset Category Distribution
   const distributionData = useMemo(() => {
     const counts: Record<string, number> = {};
     filteredAssets.forEach((asset) => {
@@ -434,20 +707,66 @@ export default function Dashboard() {
         color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
       }));
 
-    if (sorted.length <= 5) return sorted;
+    if (sorted.length <= 4) return sorted;
 
-    const topFour = sorted.slice(0, 4);
-    const otherTotal = sorted.slice(4).reduce((sum, item) => sum + item.value, 0);
-    return [...topFour, { name: "Other", value: otherTotal, color: CATEGORY_COLORS[4] }];
+    const topFour = sorted.slice(0, 3);
+    const otherTotal = sorted
+      .slice(3)
+      .reduce((sum, item) => sum + item.value, 0);
+    return [
+      ...topFour,
+      { name: "Other", value: otherTotal, color: CATEGORY_COLORS[3] },
+    ];
   }, [filteredAssets]);
 
-  // Live Action & Expiry Alert Buckets
+  // Ticket Donut Data
+  const ticketDonutData = useMemo(() => {
+    const rows = [
+      { name: "Open", value: ticketStats.open, color: TICKET_STATUS_COLORS.open },
+      {
+        name: "In Progress",
+        value: ticketStats.inProgress,
+        color: TICKET_STATUS_COLORS.inProgress,
+      },
+      {
+        name: "On Hold",
+        value: ticketStats.onHold,
+        color: TICKET_STATUS_COLORS.onHold,
+      },
+      {
+        name: "Resolved",
+        value: ticketStats.resolved,
+        color: TICKET_STATUS_COLORS.resolved,
+      },
+    ];
+    return rows.filter((r) => r.value > 0);
+  }, [ticketStats]);
+
+  // Active Donut Dataset (auto-fallback to Asset Categories if no tickets exist and user hasn't toggled)
+  const effectiveDonutMode =
+    donutMode === "tickets" && ticketStats.total === 0 && distributionData.length > 0
+      ? "assets"
+      : donutMode;
+
+  const activeDonutData =
+    effectiveDonutMode === "tickets" ? ticketDonutData : distributionData;
+  const activeDonutTotal =
+    effectiveDonutMode === "tickets" ? ticketStats.total : stats.assetCount;
+
+  // Live Action & Expiry Alerts (Announcements Rail)
   const actionAlerts = useMemo(() => {
     const now = new Date();
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const list: {
       id: string;
-      category: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp";
+      category:
+        | "warranty"
+        | "license"
+        | "maintenance"
+        | "ticket"
+        | "email"
+        | "accessory"
+        | "isp";
       severity: "critical" | "warning";
       title: string;
       subtitle: string;
@@ -460,20 +779,23 @@ export default function Dashboard() {
           id: `isp-down-${isp.id}`,
           category: "isp",
           severity: "critical",
-          title: `ISP Link Down: ${isp.providerName} (${isp.location})`,
+          title: `ISP Down: ${isp.providerName} (${isp.location})`,
           subtitle: `${isp.role || "Primary"} · ${isp.publicIp || isp.bandwidth || "Check outage log"}`,
           href: "/internet",
         });
       } else if (isp.contractExpiry) {
         const exp = parseAnyDate(isp.contractExpiry);
         if (exp && exp <= in30Days) {
-          const daysLeft = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          const daysLeft = Math.ceil(
+            (exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+          );
           list.push({
             id: `isp-exp-${isp.id}`,
             category: "isp",
             severity: daysLeft <= 0 ? "critical" : "warning",
-            title: `ISP Contract: ${isp.providerName} (${isp.location})`,
-            subtitle: daysLeft <= 0 ? "Contract expired" : `Renews in ${daysLeft}d`,
+            title: `ISP Contract: ${isp.providerName}`,
+            subtitle:
+              daysLeft <= 0 ? "Contract expired" : `Renews in ${daysLeft}d`,
             href: "/internet",
           });
         }
@@ -482,14 +804,24 @@ export default function Dashboard() {
 
     filteredAssets.forEach((a) => {
       const wDate = parseAnyDate(a.warrantyExpiry);
-      if (wDate && wDate <= in30Days && a.status !== "Archived" && a.status !== "Damaged / Store") {
-        const daysLeft = Math.ceil((wDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      if (
+        wDate &&
+        wDate <= in30Days &&
+        a.status !== "Archived" &&
+        a.status !== "Damaged / Store"
+      ) {
+        const daysLeft = Math.ceil(
+          (wDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+        );
         list.push({
           id: `war-${a.id}`,
           category: "warranty",
           severity: daysLeft <= 0 ? "critical" : "warning",
           title: `${a.name} (${a.serialNumber || "No S/N"})`,
-          subtitle: daysLeft <= 0 ? `Warranty expired ${Math.abs(daysLeft)}d ago` : `Warranty expires in ${daysLeft}d`,
+          subtitle:
+            daysLeft <= 0
+              ? `Warranty expired ${Math.abs(daysLeft)}d ago`
+              : `Warranty expires in ${daysLeft}d`,
           href: "/assets",
         });
       }
@@ -498,16 +830,23 @@ export default function Dashboard() {
     filteredLicenses.forEach((l) => {
       const exp = parseAnyDate(l.expiryDate);
       const maxSeats = Number(l.maxInstallations || 0);
-      const usedSeats = Array.isArray(l.assignedUsers) ? l.assignedUsers.length : Number(l.installations || 0);
+      const usedSeats = Array.isArray(l.assignedUsers)
+        ? l.assignedUsers.length
+        : Number(l.installations || 0);
 
       if (exp && exp <= in30Days) {
-        const daysLeft = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+        const daysLeft = Math.ceil(
+          (exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+        );
         list.push({
           id: `lic-exp-${l.id}`,
           category: "license",
           severity: daysLeft <= 0 ? "critical" : "warning",
           title: l.name,
-          subtitle: daysLeft <= 0 ? "Software license expired" : `License expires in ${daysLeft}d`,
+          subtitle:
+            daysLeft <= 0
+              ? "Software license expired"
+              : `License expires in ${daysLeft}d`,
           href: "/software",
         });
       } else if (maxSeats > 0 && usedSeats / maxSeats >= 0.9) {
@@ -539,13 +878,17 @@ export default function Dashboard() {
     });
 
     filteredTickets.forEach((t) => {
-      if ((t.priority === "Urgent" || t.priority === "High") && t.status !== "Resolved" && t.status !== "Closed") {
+      if (
+        (t.priority === "Urgent" || t.priority === "High") &&
+        t.status !== "Resolved" &&
+        t.status !== "Closed"
+      ) {
         list.push({
           id: `tkt-${t.id}`,
           category: "ticket",
           severity: t.priority === "Urgent" ? "critical" : "warning",
           title: `${t.ticketNumber || "Ticket"}: ${t.title}`,
-          subtitle: `${t.priority} priority • ${t.status}`,
+          subtitle: `${t.priority} priority · ${t.status}`,
           href: "/tickets",
         });
       }
@@ -588,19 +931,165 @@ export default function Dashboard() {
           category: "accessory",
           severity: available === 0 ? "critical" : "warning",
           title: `${acc.name} (${acc.sku || acc.category})`,
-          subtitle: available === 0 ? "Out of stock — restock needed" : `Low stock: ${available} left (min ${minStock})`,
+          subtitle:
+            available === 0
+              ? "Out of stock — restock needed"
+              : `Low stock: ${available} left (min ${minStock})`,
           href: "/accessories",
         });
       }
     });
 
-    return list.sort((a, b) => (a.severity === "critical" && b.severity !== "critical" ? -1 : 1));
-  }, [filteredAssets, filteredLicenses, filteredMaintenance, filteredTickets, filteredEmails, filteredAccessories, filteredIsps, formatDate]);
+    return list.sort((a, b) =>
+      a.severity === "critical" && b.severity !== "critical" ? -1 : 1
+    );
+  }, [
+    filteredAssets,
+    filteredLicenses,
+    filteredMaintenance,
+    filteredTickets,
+    filteredEmails,
+    filteredAccessories,
+    filteredIsps,
+    formatDate,
+  ]);
+
+  // Live Portal Search across all real Firestore entities & system modules
+  const searchResults = useMemo<SearchResultItem[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const results: SearchResultItem[] = [];
+
+    const moduleShortcuts: SearchResultItem[] = [
+      { id: "mod-assets", label: "Hardware Assets Inventory", detail: "Manage laptops, desktops, printers & serials", group: "Module", href: "/assets" },
+      { id: "mod-tickets", label: "IT Support & Ticketing", detail: "Track incident tickets & SLA resolution", group: "Module", href: "/tickets" },
+      { id: "mod-software", label: "Software Licenses", detail: "Manage seats, keys & renewals", group: "Module", href: "/software" },
+      { id: "mod-emails", label: "Email & Security (Duo / Cynet)", detail: "User mailboxes, hostnames & endpoint status", group: "Module", href: "/emails" },
+      { id: "mod-network", label: "Network & IPAM", detail: "Subnets, static IPs, routers & VLANs", group: "Module", href: "/network" },
+      { id: "mod-internet", label: "ISP & Internet Lines", detail: "Branch WAN circuits & uptime monitor", group: "Module", href: "/internet" },
+      { id: "mod-audit", label: "Physical Asset Audit", detail: "QR/barcode floor verification scans", group: "Module", href: "/audit" },
+      { id: "mod-employees", label: "Employees & Handover Slips", detail: "Staff directory & IT clearance certificates", group: "Module", href: "/employees" },
+      { id: "mod-maintenance", label: "Planned Maintenance", detail: "Service windows & hardware repairs", group: "Module", href: "/maintenance" },
+      { id: "mod-sim", label: "SIM & Telecom", detail: "Corporate mobile numbers & data plans", group: "Module", href: "/sim-cards" },
+      { id: "mod-kb", label: "Knowledge Base & Tutorials", detail: "PDF manuals, Word docs & IT SOP guides", group: "Module", href: "/knowledge-base" },
+    ];
+
+    moduleShortcuts.forEach((m) => {
+      if (
+        m.label.toLowerCase().includes(q) ||
+        m.detail.toLowerCase().includes(q)
+      ) {
+        results.push(m);
+      }
+    });
+
+    filteredAssets.forEach((a) => {
+      const hay = `${a.name || ""} ${a.serialNumber || ""} ${a.assetTag || ""} ${a.category || ""} ${a.assignedToName || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-a-${a.id}`,
+          label: a.name || "Hardware Asset",
+          detail: `${a.assetTag || a.serialNumber || "No Tag"} · ${a.status || "Active"}`,
+          group: "Asset",
+          href: "/assets",
+        });
+      }
+    });
+
+    filteredTickets.forEach((t) => {
+      const hay = `${t.ticketNumber || ""} ${t.title || ""} ${t.category || ""} ${t.status || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-t-${t.id}`,
+          label: `${t.ticketNumber || "Ticket"} — ${t.title}`,
+          detail: `${t.category || "Support"} · ${t.status || "Open"}`,
+          group: "Ticket",
+          href: "/tickets",
+        });
+      }
+    });
+
+    filteredLicenses.forEach((l) => {
+      const hay = `${l.name || ""} ${l.vendor || ""} ${l.category || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-l-${l.id}`,
+          label: l.name || "Software License",
+          detail: `${l.vendor || "License"} · ${l.maxInstallations || 0} Seats`,
+          group: "License",
+          href: "/software",
+        });
+      }
+    });
+
+    filteredEmails.forEach((e) => {
+      const hay = `${e.email || ""} ${e.employeeName || ""} ${e.hostName || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-e-${e.id}`,
+          label: e.email || "Email Account",
+          detail: `${e.employeeName || "Mailbox"} · Duo: ${e.duoStatus || "N/A"}`,
+          group: "Email",
+          href: "/emails",
+        });
+      }
+    });
+
+    filteredIsps.forEach((isp) => {
+      const hay = `${isp.providerName || ""} ${isp.location || ""} ${isp.publicIp || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-isp-${isp.id}`,
+          label: `${isp.providerName} (${isp.location})`,
+          detail: `${isp.status || "Active"} · ${isp.bandwidth || isp.publicIp || "WAN"}`,
+          group: "ISP",
+          href: "/internet",
+        });
+      }
+    });
+
+    filteredKnowledge.forEach((kb) => {
+      const hay = `${kb.title || ""} ${kb.category || ""} ${kb.fileName || ""} ${kb.description || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `sr-kb-${kb.id}`,
+          label: kb.title || "Tutorial",
+          detail: `${kb.fileExtension || "Guide"} · ${kb.category || "Knowledge Base"}`,
+          group: "Tutorial",
+          href: `/knowledge-base?open=${kb.id}`,
+        });
+      }
+    });
+
+    return results.slice(0, 8);
+  }, [
+    searchQuery,
+    filteredAssets,
+    filteredTickets,
+    filteredLicenses,
+    filteredEmails,
+    filteredIsps,
+    filteredKnowledge,
+  ]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchResults.length > 0) {
+      setSearchOpen(false);
+      router.push(searchResults[0].href);
+    } else if (searchQuery.trim()) {
+      setSearchOpen(true);
+    }
+  };
 
   const openBrandModal = () => {
-    setBrandNameInput(settings.companyName || "Mainetti IT");
+    setBrandNameInput(settings.companyName || "Mainetti Bangladesh Pvt. Ltd.");
     setBrandSubtitleInput(formatPortalSubtitle(settings.portalSubtitle));
-    setBrandTaglineInput(settings.divisionName || "Enterprise Technology & Infrastructure");
+    setBrandTaglineInput(
+      settings.divisionName ||
+        "Manage hardware assets, track IT tickets, software licenses, and infrastructure."
+    );
     setIsBrandModalOpen(true);
   };
 
@@ -612,7 +1101,9 @@ export default function Dashboard() {
       await updateSettings({
         companyName: brandNameInput.trim(),
         portalSubtitle: formatPortalSubtitle(brandSubtitleInput),
-        divisionName: brandTaglineInput.trim() || "Enterprise Technology & Infrastructure",
+        divisionName:
+          brandTaglineInput.trim() ||
+          "Manage hardware assets, track IT tickets, software licenses, and infrastructure.",
       });
       toast.success("Portal brand name updated");
       setIsBrandModalOpen(false);
@@ -622,115 +1113,392 @@ export default function Dashboard() {
   };
 
   const utilizationPct =
-    stats.assetCount > 0 ? Math.round((stats.assignedCount / stats.assetCount) * 100) : 0;
+    stats.assetCount > 0
+      ? Math.round((stats.assignedCount / stats.assetCount) * 100)
+      : 0;
   const auditCoveragePct =
-    stats.assetCount > 0 ? Math.round((stats.auditedLast30 / stats.assetCount) * 100) : 0;
+    stats.assetCount > 0
+      ? Math.round((stats.auditedLast30 / stats.assetCount) * 100)
+      : 0;
+  const emailSecurityPct =
+    stats.activeMailboxCount > 0
+      ? Math.round(
+          (stats.duoCynetCompliantCount / stats.activeMailboxCount) * 100
+        )
+      : 100;
 
-  const statCards = [
+  // 10 Pastel Service Tiles (matching Mainetti ITSM Portal 2x5 layout)
+  const serviceTiles = [
     {
-      label: "Total Assets",
-      value: stats.assetCount,
-      badge: `${distributionData.length} Categories`,
+      label: "IT Support",
+      sub: "Incidents & Tickets",
+      icon: Headphones,
+      tileBg:
+        "bg-[#FDF2F4] hover:bg-[#FCE7EB] dark:bg-rose-950/35 dark:hover:bg-rose-950/55 border-rose-200/60 dark:border-rose-900/40",
+      iconColor: "text-[#851435] dark:text-rose-400",
+      onClick: () => router.push("/tickets"),
+    },
+    {
+      label: "New Hardware",
+      sub: "Register Asset",
+      icon: Laptop,
+      tileBg:
+        "bg-[#F0F7FF] hover:bg-[#E1F0FF] dark:bg-sky-950/35 dark:hover:bg-sky-950/55 border-sky-200/60 dark:border-sky-900/40",
+      iconColor: "text-sky-600 dark:text-sky-400",
+      onClick: () =>
+        canEdit("assets") ? setModalType("asset") : router.push("/assets"),
+    },
+    {
+      label: "Software",
+      sub: `${stats.licenseCount} Licenses`,
+      icon: LayoutGrid,
+      tileBg:
+        "bg-[#F4F3FF] hover:bg-[#EAE7FF] dark:bg-indigo-950/35 dark:hover:bg-indigo-950/55 border-indigo-200/60 dark:border-indigo-900/40",
+      iconColor: "text-indigo-600 dark:text-indigo-400",
+      onClick: () => router.push("/software"),
+    },
+    {
+      label: "Email & Security",
+      sub: "M365 · Duo · Cynet",
+      icon: MailCheck,
+      tileBg:
+        "bg-[#ECFDF5] hover:bg-[#DDFBE9] dark:bg-emerald-950/35 dark:hover:bg-emerald-950/55 border-emerald-200/60 dark:border-emerald-900/40",
+      iconColor: "text-emerald-600 dark:text-emerald-400",
+      onClick: () => router.push("/emails"),
+    },
+    {
+      label: "Assets Inventory",
+      sub: `${stats.assetCount} Hardware`,
       icon: Package,
-      color: "text-mainetti-800 dark:text-rose-400",
-      bg: "bg-mainetti-50 dark:bg-rose-950/40",
+      tileBg:
+        "bg-[#EFF6FF] hover:bg-[#E0EEFF] dark:bg-blue-950/35 dark:hover:bg-blue-950/55 border-blue-200/60 dark:border-blue-900/40",
+      iconColor: "text-blue-600 dark:text-blue-400",
+      onClick: () => router.push("/assets"),
     },
     {
-      label: "Assigned",
-      value: stats.assignedCount,
-      badge: `${utilizationPct}% Deployed`,
+      label: "Network & IPAM",
+      sub: "Subnets & VLANs",
+      icon: Network,
+      tileBg:
+        "bg-[#F5F3FF] hover:bg-[#ECE8FF] dark:bg-violet-950/35 dark:hover:bg-violet-950/55 border-violet-200/60 dark:border-violet-900/40",
+      iconColor: "text-violet-600 dark:text-violet-400",
+      onClick: () => router.push("/network"),
+    },
+    {
+      label: "ISP & Internet",
+      sub: `${stats.ispActiveCount}/${stats.ispTotalCount} Links Up`,
+      icon: Wifi,
+      tileBg:
+        "bg-[#F0FDF4] hover:bg-[#E1FBE9] dark:bg-green-950/35 dark:hover:bg-green-950/55 border-green-200/60 dark:border-green-900/40",
+      iconColor: "text-green-600 dark:text-green-400",
+      onClick: () => router.push("/internet"),
+    },
+    {
+      label: "Accessories",
+      sub: "Store & Stock",
+      icon: Boxes,
+      tileBg:
+        "bg-[#FFFBEB] hover:bg-[#FEF3C7] dark:bg-amber-950/35 dark:hover:bg-amber-950/55 border-amber-200/60 dark:border-amber-900/40",
+      iconColor: "text-amber-600 dark:text-amber-400",
+      onClick: () => router.push("/accessories"),
+    },
+    {
+      label: "Employees",
+      sub: "Custody & Handover",
       icon: Users,
-      color: "text-emerald-600 dark:text-emerald-400",
-      bg: "bg-emerald-50 dark:bg-emerald-950/40",
+      tileBg:
+        "bg-[#ECFEFF] hover:bg-[#D9FAFD] dark:bg-cyan-950/35 dark:hover:bg-cyan-950/55 border-cyan-200/60 dark:border-cyan-900/40",
+      iconColor: "text-cyan-600 dark:text-cyan-400",
+      onClick: () => router.push("/employees"),
     },
     {
-      label: "In Repair",
-      value: stats.repairCount,
-      badge: stats.repairCount === 0 ? "All Clear" : "Active Servicing",
-      icon: AlertCircle,
-      color: "text-amber-600 dark:text-amber-400",
-      bg: "bg-amber-50 dark:bg-amber-950/40",
-    },
-    {
-      label: "Software Licenses",
-      value: stats.licenseCount,
-      badge: `${stats.totalSeatsUsed} Seats Used`,
-      icon: FileText,
-      color: "text-sky-600 dark:text-sky-400",
-      bg: "bg-sky-50 dark:bg-sky-950/40",
-    },
-    {
-      label: "Help Desk (Month)",
-      value: stats.supportCount,
-      badge: `${filteredTickets.filter((t) => t.status !== "Closed" && t.status !== "Resolved").length} Open Tickets`,
-      icon: LifeBuoy,
-      color: "text-orange-600 dark:text-orange-400",
-      bg: "bg-orange-50 dark:bg-orange-950/40",
+      label: "Physical Audit",
+      sub: `${auditCoveragePct}% Verified`,
+      icon: ClipboardCheck,
+      tileBg:
+        "bg-[#F8FAFC] hover:bg-[#EEF2F6] dark:bg-slate-800/70 dark:hover:bg-slate-800 border-slate-200/80 dark:border-slate-700/60",
+      iconColor: "text-slate-700 dark:text-slate-300",
+      onClick: () => router.push("/audit"),
     },
   ];
 
+  // Live System Status Rows (5 live Firestore health indicators)
+  const systemHealthRows = [
+    {
+      name: "Network & Branch ISPs",
+      meta:
+        stats.ispTotalCount > 0
+          ? `${stats.ispActiveCount}/${stats.ispTotalCount} Up · ${stats.ispAvgUptime}%`
+          : "No ISP lines added",
+      healthy: stats.ispDownCount === 0,
+      href: "/internet",
+    },
+    {
+      name: "Email, Duo MFA & Cynet",
+      meta:
+        stats.activeMailboxCount > 0
+          ? `${stats.duoCynetCompliantCount}/${stats.activeMailboxCount} Protected`
+          : `${stats.emailTotalCount} Accounts`,
+      healthy: emailSecurityPct >= 90,
+      href: "/emails",
+    },
+    {
+      name: "Hardware Fleet",
+      meta: `${utilizationPct}% Deployed · ${stats.repairCount} In Repair`,
+      healthy: stats.repairCount === 0,
+      href: "/assets",
+    },
+    {
+      name: "Software Licenses",
+      meta: `${stats.licenseCount} Apps · ${stats.totalSeatsUsed} Seats`,
+      healthy: true,
+      href: "/software",
+    },
+    {
+      name: "30-Day Physical Audit",
+      meta: `${stats.auditedLast30}/${stats.assetCount} Verified (${auditCoveragePct}%)`,
+      healthy: auditCoveragePct >= 50 || stats.assetCount === 0,
+      href: "/audit",
+    },
+  ];
+
+  // Operational Tools (Knowledge Base / Workflows rail)
+  const operationalTools = [
+    {
+      label: "Rapid Physical Audit Mode",
+      icon: QrCode,
+      onClick: () => router.push("/audit"),
+    },
+    {
+      label: "Bulk Excel / CSV Importer",
+      icon: FileSpreadsheet,
+      onClick: () => router.push("/assets"),
+    },
+    {
+      label: "Digital Handover & Clearance",
+      icon: FileSignature,
+      onClick: () => router.push("/employees"),
+    },
+    {
+      label: "Add Software License",
+      icon: Plus,
+      onClick: () =>
+        canEdit("software")
+          ? setModalType("license")
+          : router.push("/software"),
+    },
+    {
+      label: "SIM & Telecom Directory",
+      icon: Smartphone,
+      onClick: () => router.push("/sim-cards"),
+    },
+    {
+      label: "Executive Reports & Exports",
+      icon: FileText,
+      onClick: () => router.push("/reporting"),
+    },
+  ];
+
+  const activeHoveredSlice =
+    hoveredDonutIdx !== null ? activeDonutData[hoveredDonutIdx] : null;
+
+  const getTicketStatusStyle = (status?: string) => {
+    const s = (status || "Open").trim();
+    if (s === "Resolved" || s === "Closed") {
+      return "text-emerald-700 dark:text-emerald-400";
+    }
+    if (s === "In Progress") {
+      return "text-blue-700 dark:text-blue-400";
+    }
+    if (s === "On Hold" || s === "Pending") {
+      return "text-amber-700 dark:text-amber-400";
+    }
+    return "text-[#851435] dark:text-rose-400";
+  };
+
+  const getTicketStatusDot = (status?: string) => {
+    const s = (status || "Open").trim();
+    if (s === "Resolved" || s === "Closed") return "bg-emerald-500";
+    if (s === "In Progress") return "bg-blue-500";
+    if (s === "On Hold" || s === "Pending") return "bg-amber-500";
+    return "bg-[#851435] dark:bg-rose-400";
+  };
+
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12">
-      <div className="sticky-page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-          <div className="w-11 h-11 sm:w-14 sm:h-14 flex items-center justify-center shrink-0 overflow-hidden bg-transparent">
-            <BrandLogo size={48} tone="auto" className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] text-mainetti-700 dark:text-rose-400">
-              <span>
-                {activeSisterConcern !== "All" ? "Sister Concern Scope" : "Enterprise Portal"}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-500 dark:text-slate-400 font-medium tracking-wider">
-                IT Operations
-              </span>
+    <div className="space-y-5 pb-10">
+      {/* HERO BANNER — Dark Navy ITSM Portal Banner */}
+      <motion.section
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        className="relative z-20 rounded-2xl bg-[#0B2239] text-white shadow-lg shadow-slate-950/15"
+      >
+        {/* Background corporate workstation imagery + smooth navy scrim */}
+        <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
+          <Image
+            src="/images/itsm_portal_hero_banner.jpg"
+            alt="IT Service Portal Workstation"
+            fill
+            priority
+            sizes="100vw"
+            referrerPolicy="no-referrer"
+            className="object-cover object-right opacity-80"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#081A2C] via-[#0B2239]/95 via-55% to-[#0B2239]/30" />
+        </div>
+
+        <div className="relative z-10 px-5 sm:px-7 py-6 sm:py-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          {/* Left Identity */}
+          <div className="flex items-start gap-3.5 max-w-xl min-w-0">
+            <div className="w-1 self-stretch rounded-full bg-[#C81E4A] shrink-0 hidden sm:block" />
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-semibold text-slate-200 tracking-wide">
+                  {activeSisterConcern !== "All"
+                    ? activeSisterConcern
+                    : settings.companyName || "Mainetti Bangladesh"}
+                </span>
+                {activeSisterConcern === "All" && canEdit("settings") && (
+                  <button
+                    type="button"
+                    onClick={openBrandModal}
+                    title="Customize Company Name & Portal Subtitle"
+                    aria-label="Customize Company Name and Portal Subtitle"
+                    className="p-1 text-slate-300/80 hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                )}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
+                {formatPortalSubtitle(settings.portalSubtitle) ||
+                  "IT Service Portal"}
+              </h1>
+              <p className="text-xs sm:text-[13px] text-slate-300/90 leading-relaxed max-w-md">
+                {settings.divisionName ||
+                  "Manage hardware assets, track IT tickets, software licenses, and infrastructure."}
+              </p>
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-              <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white tracking-tight break-words sm:truncate">
-                {activeSisterConcern !== "All"
-                  ? activeSisterConcern
-                  : settings.companyName || "Mainetti IT"}
-              </h2>
-              {activeSisterConcern === "All" && canEdit("settings") && (
+          </div>
+
+          {/* Center-Right Live Search Bar */}
+          <div
+            ref={searchBoxRef}
+            className="relative w-full lg:w-[440px] xl:w-[490px] shrink-0"
+          >
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center bg-white dark:bg-slate-900 rounded-xl p-1.5 shadow-xl shadow-slate-950/30 border border-white/20 dark:border-slate-700"
+            >
+              <Search
+                size={18}
+                className="text-slate-400 ml-2.5 mr-2 shrink-0"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Search assets, tickets, software, email, ISP..."
+                className="w-full bg-transparent border-0 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-0 py-1.5"
+              />
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={openBrandModal}
-                  title="Customize Company Name & Subtitle"
-                  aria-label="Customize Company Name and Subtitle"
-                  className="p-1.5 text-slate-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50/80 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchOpen(false);
+                  }}
+                  aria-label="Clear search"
+                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  <Pencil size={14} />
+                  <X size={15} />
                 </button>
               )}
-            </div>
-            <p className="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-[13px] tracking-[0.01em] truncate">
-              {settings.divisionName ||
-                "Real-time IT asset performance, inventory & distribution."}
-            </p>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-[#851435] hover:bg-[#6d102b] text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Search
+              </button>
+            </form>
+
+            {/* Instant Search Results Dropdown */}
+            <AnimatePresence>
+              {searchOpen && searchQuery.trim().length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.16 }}
+                  className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden z-50"
+                >
+                  {searchResults.length > 0 ? (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                      {searchResults.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            setSearchQuery("");
+                            router.push(item.href);
+                          }}
+                          className="w-full px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {item.label}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {item.detail}
+                            </p>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#851435] dark:text-rose-400 whitespace-nowrap shrink-0">
+                            {item.group}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No matching assets, tickets, or services found for &ldquo;
+                      {searchQuery}&rdquo;.
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
-      </div>
+      </motion.section>
 
+      {/* Unauthenticated Sign-In Callout */}
       {!user && (
-        <Card className="p-6 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] text-white rounded-2xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-4 border-none">
+        <div className="p-5 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] text-white rounded-2xl shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="space-y-1 text-center md:text-left">
-            <h3 className="text-lg font-bold tracking-tight">
+            <h3 className="text-base font-bold tracking-tight">
               Sign In to Synchronize Company Assets
             </h3>
-            <p className="text-xs text-rose-100/80 font-medium">
-              Sign in with Google to audit equipment, record digital handover signatures, and manage licenses with full attribution.
+            <p className="text-xs text-rose-100/85 font-medium">
+              Sign in with Google to audit equipment, record digital handover
+              signatures, and manage licenses with full attribution.
             </p>
           </div>
           <button
+            type="button"
             onClick={signIn}
-            className="px-6 py-3 bg-white hover:bg-rose-50 text-mainetti-900 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-mainetti-950/20 shrink-0 cursor-pointer"
+            className="px-5 py-2.5 bg-white hover:bg-rose-50 text-[#851435] rounded-xl font-bold text-xs uppercase tracking-wider transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Sign In with Google
           </button>
-        </Card>
+        </div>
       )}
 
+      {/* Existing Modals */}
       <Modal
         isOpen={modalType === "asset"}
         onClose={() => setModalType(null)}
@@ -767,7 +1535,7 @@ export default function Dashboard() {
       >
         <form onSubmit={handleSaveBrand} className="space-y-4">
           <div>
-            <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1">
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
               Company / Portal Name *
             </label>
             <input
@@ -775,34 +1543,34 @@ export default function Dashboard() {
               type="text"
               value={brandNameInput}
               onChange={(e) => setBrandNameInput(e.target.value)}
-              placeholder="e.g. Mainetti IT or Your Company Name"
-              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800"
+              placeholder="e.g. Mainetti Bangladesh Pvt. Ltd."
+              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#851435]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1">
-              Sidebar Subtitle Badge
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+              Portal Title / Subtitle
             </label>
             <input
               type="text"
               value={brandSubtitleInput}
               onChange={(e) => setBrandSubtitleInput(e.target.value)}
-              placeholder="e.g. IT Portal"
-              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800"
+              placeholder="e.g. IT Service Portal"
+              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#851435]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1">
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
               Dashboard Tagline
             </label>
             <input
               type="text"
               value={brandTaglineInput}
               onChange={(e) => setBrandTaglineInput(e.target.value)}
-              placeholder="e.g. Enterprise Technology & Infrastructure"
-              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-mainetti-800"
+              placeholder="e.g. Manage hardware assets, track IT tickets, software licenses, and infrastructure."
+              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#851435]"
             />
           </div>
 
@@ -813,7 +1581,7 @@ export default function Dashboard() {
                 setIsBrandModalOpen(false);
                 router.push("/settings?tab=general");
               }}
-              className="text-xs font-bold text-mainetti-800 hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#851435] hover:underline cursor-pointer"
             >
               Open Full Settings →
             </button>
@@ -829,7 +1597,7 @@ export default function Dashboard() {
               <button
                 type="submit"
                 disabled={savingBrand}
-                className="px-5 py-2.5 rounded-xl bg-mainetti-800 hover:bg-mainetti-900 text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-[#851435] hover:bg-[#6d102b] text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {savingBrand && <Loader2 size={14} className="animate-spin" />}
                 <span>Save Name</span>
@@ -839,602 +1607,1351 @@ export default function Dashboard() {
         </form>
       </Modal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        {statCards.map((stat) => (
-          <Card
-            key={stat.label}
-            className="p-5 hover:shadow-md transition-all duration-200 group overflow-hidden relative"
+      {/* MAIN 12-COLUMN ITSM PORTAL WORKSPACE */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT PRIMARY CONTENT (9 COLS) */}
+        <div className="xl:col-span-9 space-y-5 min-w-0">
+          {/* ROW 1: IT Operations & Services (10 Pastel Icon Tiles) */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.05 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
           >
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-3.5 gap-2">
-                <div className={`p-2.5 rounded-xl ${stat.bg} ${stat.color}`}>
-                  <stat.icon size={20} />
-                </div>
-                <span className="text-[11px] font-semibold text-gray-500 dark:text-slate-400 truncate tabular-nums">
-                  {stat.badge}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-slate-400 font-semibold">
-                {stat.label}
-              </p>
-              {loading ? (
-                <div className="h-9 w-20 bg-gray-100 dark:bg-slate-800 rounded-lg animate-pulse mt-1.5" />
-              ) : (
-                <h3 className="text-3xl font-bold text-gray-900 dark:text-white mt-1.5 tracking-tight tabular-nums">
-                  {stat.value?.toLocaleString("en-US") || "0"}
-                </h3>
-              )}
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {/* IT Portfolio Valuation & Monthly Recurring OpEx Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              Hardware Portfolio Value
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
-              {loading ? "—" : formatCurrency(stats.hardwarePortfolioValue)}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-mainetti-50 dark:bg-rose-950/40 text-mainetti-800 dark:text-rose-400 flex items-center justify-center shrink-0">
-            <Banknote size={19} />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              Software &amp; M365 / Mo
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
-              {loading ? "—" : formatCurrency(Math.round(stats.monthlySoftwareAndMailOpEx))}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-            <FileText size={19} />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              Branch ISP Links / Mo
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mt-0.5 tabular-nums truncate">
-              {loading ? "—" : formatCurrency(stats.ispMonthlySpend)}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <Wifi size={19} />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between gap-3 bg-slate-900 dark:bg-slate-900 border-slate-800 text-white">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Total IT OpEx Run-Rate / Mo
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-white mt-0.5 tabular-nums truncate">
-              {loading ? "—" : formatCurrency(Math.round(stats.totalMonthlyOpEx))}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-white/10 text-emerald-300 flex items-center justify-center shrink-0">
-            <TrendingUp size={19} />
-          </div>
-        </Card>
-      </div>
-
-      {/* Rapid Operational Action Hub (Harmonized Executive Palette) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div
-          onClick={() => router.push("/audit")}
-          className="p-5 bg-gradient-to-br from-[#851435] to-[#560b21] text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-rose-900/50 space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-200 tabular-nums">
-              Floor Verification ({auditCoveragePct}% Verified)
-            </span>
-            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
-              <CheckCircle2 size={16} />
-            </span>
-          </div>
-          <h4 className="text-base font-bold">Rapid Physical Audit Mode</h4>
-          <p className="text-xs text-rose-100/80 font-medium">
-            Scan physical asset tags, verify location, &amp; print variance reports.
-          </p>
-        </div>
-
-        <div
-          onClick={() => router.push("/assets")}
-          className="p-5 bg-gradient-to-br from-slate-800 to-slate-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-slate-700/70 space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
-              Spreadsheet Batching
-            </span>
-            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
-              <FileSpreadsheet size={16} />
-            </span>
-          </div>
-          <h4 className="text-base font-bold">Bulk Excel/CSV Importer</h4>
-          <p className="text-xs text-slate-300/80 font-medium">
-            Upload CSVs or paste tabular records to batch-create inventory &amp; staff.
-          </p>
-        </div>
-
-        <div
-          onClick={() => router.push("/employees")}
-          className="p-5 bg-gradient-to-br from-emerald-900 to-emerald-950 text-white rounded-2xl cursor-pointer hover:shadow-lg transition-all group border border-emerald-800/70 space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300 tabular-nums">
-              {stats.signedSlipsCount} Signed Handover Slips
-            </span>
-            <span className="p-1.5 rounded-xl bg-white/10 group-hover:scale-110 transition-transform">
-              <FileSignature size={16} />
-            </span>
-          </div>
-          <h4 className="text-base font-bold">Digital Sign-off &amp; Clearance</h4>
-          <p className="text-xs text-emerald-100/80 font-medium">
-            Capture handover signatures, manage seats &amp; print IT clearance certificates.
-          </p>
-        </div>
-      </div>
-
-      {/* Live Action Required & Expiry Alerts Widget */}
-      <Card className="p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-3">
-            <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center ${
-                actionAlerts.length > 0
-                  ? "bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400"
-                  : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {actionAlerts.length > 0 ? <AlertTriangle size={21} /> : <ShieldCheck size={21} />}
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
-                Action Required &amp; Expiry Alerts
-              </h3>
-              <p className="text-xs text-gray-400 font-medium">
-                Live monitoring for ISP outages, warranties, software quotas, overdue maintenance &amp; urgent tickets.
-              </p>
-            </div>
-          </div>
-          <span
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider self-start sm:self-center tabular-nums ${
-              actionAlerts.length > 0
-                ? "bg-rose-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-300 border border-rose-200 dark:border-rose-900"
-                : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900"
-            }`}
-          >
-            {actionAlerts.length > 0 ? `${actionAlerts.length} Active Alerts` : "All Systems Compliant"}
-          </span>
-        </div>
-
-        {actionAlerts.length === 0 ? (
-          <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/50 rounded-xl flex items-center gap-3 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-            <CheckCircle2 size={19} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>
-              No ISP outages, expiring warranties, license overages, overdue maintenance, or urgent open tickets found for this scope.
-            </span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {actionAlerts.slice(0, 6).map((item) => (
-              <button
-                key={item.id}
-                onClick={() => router.push(item.href)}
-                className={`p-3.5 rounded-xl border text-left transition-all hover:shadow-sm flex items-start gap-3 cursor-pointer ${
-                  item.severity === "critical"
-                    ? "bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                    : "bg-amber-50/50 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/50 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                }`}
-              >
-                <div
-                  className={`p-2 rounded-lg shrink-0 ${
-                    item.severity === "critical"
-                      ? "bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300"
-                      : "bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"
-                  }`}
-                >
-                  {item.category === "warranty" && <Clock size={15} />}
-                  {item.category === "license" && <FileText size={15} />}
-                  {item.category === "maintenance" && <Wrench size={15} />}
-                  {item.category === "ticket" && <LifeBuoy size={15} />}
-                  {item.category === "email" && <MailCheck size={15} />}
-                  {item.category === "accessory" && <Boxes size={15} />}
-                  {item.category === "isp" && (item.severity === "critical" ? <WifiOff size={15} /> : <Wifi size={15} />)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.title}</p>
-                  <p className="text-[11px] font-medium text-gray-600 dark:text-slate-300 mt-0.5 truncate">{item.subtitle}</p>
-                </div>
-                <ArrowRight size={14} className="text-gray-400 shrink-0 mt-1" />
-              </button>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      {/* Real-Time Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-6 overflow-hidden">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
-                Growth Analytics
-              </h3>
-              <p className="text-xs text-gray-400 font-medium">
-                Live cumulative Asset &amp; License acquisition (last 6 months).
-              </p>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 bg-mainetti-800 rounded-full" />
-                <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Assets</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 bg-sky-600 rounded-full" />
-                <span className="text-xs font-bold text-gray-600 dark:text-slate-300">Licenses</span>
-              </div>
-            </div>
-          </div>
-          <div className="h-[320px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id="colorAssets" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#851435" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#851435" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="colorLicenses" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#0284c7" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke={theme === "dark" ? "#1e293b" : "#f1f5f9"}
-                />
-                <XAxis
-                  dataKey="name"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 600 }}
-                  dy={10}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94a3b8", fontSize: 12, fontWeight: 600 }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: theme === "dark" ? "#0f172a" : "#ffffff",
-                    color: theme === "dark" ? "#f8fafc" : "#0f172a",
-                    borderRadius: "14px",
-                    border: theme === "dark" ? "1px solid #1e293b" : "1px solid #e2e8f0",
-                    boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.12)",
-                  }}
-                  itemStyle={{ fontWeight: 700 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="assets"
-                  stroke="#851435"
-                  strokeWidth={3.5}
-                  fillOpacity={1}
-                  fill="url(#colorAssets)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="licenses"
-                  stroke="#0284c7"
-                  strokeWidth={3.5}
-                  fillOpacity={1}
-                  fill="url(#colorLicenses)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card className="p-6">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight mb-1">
-            Distribution
-          </h3>
-          <p className="text-xs text-gray-400 font-medium mb-5">
-            Live asset categories breakdown.
-          </p>
-          <div className="h-[220px] w-full relative">
-            {distributionData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={distributionData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={58}
-                    outerRadius={90}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {distributionData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: theme === "dark" ? "#0f172a" : "#ffffff",
-                      color: theme === "dark" ? "#f8fafc" : "#0f172a",
-                      borderRadius: "12px",
-                      border: theme === "dark" ? "1px solid #1e293b" : "1px solid #e2e8f0",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-xs font-bold text-gray-400">
-                No assets in this scope
-              </div>
-            )}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-              <p className="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">
-                {stats.assetCount.toLocaleString("en-US")}
-              </p>
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                Total
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 space-y-2">
-            {distributionData.map((item) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800/70 rounded-xl"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-xs font-semibold text-gray-700 dark:text-slate-200 truncate">
-                    {item.name}
-                  </span>
-                </div>
-                <span className="text-xs font-bold text-gray-900 dark:text-white tabular-nums">
-                  {item.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      {/* Recent Activity, ISP Health & Compliance Snapshot */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-6">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
-                Recent Activity
-              </h3>
-              <p className="text-xs text-gray-400 font-medium">
-                Latest check-ins and check-outs.
-              </p>
-            </div>
-            <button
-              onClick={() => router.push("/reporting")}
-              className="px-4 py-2 bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded-xl text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-700 transition-all cursor-pointer"
-            >
-              View All Logs
-            </button>
-          </div>
-          <div className="space-y-3">
-            {loading ? (
-              [1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-18 bg-gray-50 dark:bg-slate-800 rounded-xl animate-pulse" />
-              ))
-            ) : activities.length > 0 ? (
-              activities.map((activity) => {
-                const activityDate = parseAnyDate(activity.timestamp);
-                return (
-                  <div
-                    key={activity.id}
-                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-all border border-transparent hover:border-gray-100 dark:hover:border-slate-800 group"
-                  >
-                    <div
-                      className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all shadow-xs ${
-                        activity.action === "Check-out"
-                          ? "bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400"
-                          : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
-                      }`}
-                    >
-                      <Package size={22} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-gray-900 dark:text-white truncate tracking-tight">
-                        {activity.asset?.name || "Unknown Asset"}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-0.5">
-                        {activity.action} by{" "}
-                        <span className="text-mainetti-800 dark:text-rose-400 font-bold">
-                          {activity.employee?.name || "Unknown Employee"}
-                        </span>{" "}
-                        •{" "}
-                        <span className="text-gray-400 font-mono">
-                          {activity.asset?.serialNumber || "N/A"}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white tracking-tight">
-                        {activityDate ? formatDate(activityDate) : "N/A"}
-                      </p>
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mt-0.5">
-                        {activityDate
-                          ? activityDate.toLocaleTimeString("en-US", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                          : ""}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="py-16 text-center border-2 border-dashed border-gray-100 dark:border-slate-800 rounded-2xl">
-                <Package size={40} className="mx-auto text-gray-200 dark:text-slate-700 mb-3" />
-                <p className="text-gray-400 font-bold text-xs uppercase tracking-widest">
-                  No activity recorded yet
-                </p>
-              </div>
-            )}
-          </div>
-        </Card>
-
-        <div className="space-y-6">
-          {/* Internet & ISP Connectivity Health Widget */}
-          <Card
-            onClick={() => router.push("/internet")}
-            className="p-5 cursor-pointer hover:border-mainetti-200 dark:hover:border-rose-900 transition-all group"
-          >
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                  stats.ispDownCount > 0
-                    ? "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400"
-                    : "bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400"
-                }`}>
-                  {stats.ispDownCount > 0 ? <WifiOff size={18} /> : <Wifi size={18} />}
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">ISP Information</h3>
-                  <p className="text-[11px] text-gray-400">Live branch WAN monitor</p>
-                </div>
+                <Layers size={18} className="text-[#851435] dark:text-rose-400" />
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                  IT Operations &amp; Services
+                </h2>
               </div>
-              <ArrowRight size={15} className="text-gray-400 group-hover:translate-x-0.5 transition-transform" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
-              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70">
-                <p className="text-[10px] font-semibold uppercase text-gray-400">Active Links</p>
-                <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
-                  {stats.ispActiveCount}/{stats.ispTotalCount}
-                </p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70">
-                <p className="text-[10px] font-semibold uppercase text-gray-400">30d Uptime</p>
-                <p className={`text-base font-bold mt-0.5 ${
-                  stats.ispAvgUptime >= 99.5 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-                }`}>
-                  {stats.ispAvgUptime}%
-                </p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800/70 col-span-2 flex items-center justify-between">
-                <span className="text-[11px] font-medium text-gray-500 dark:text-slate-400">Monthly ISP OpEx</span>
-                <span className="font-mono font-bold text-gray-900 dark:text-white">{formatCurrency(stats.ispMonthlySpend)}</span>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight mb-5">
-              Compliance Snapshot
-            </h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center">
-                    <ClipboardCheck size={20} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-gray-900 dark:text-white">30-Day Audit Coverage</p>
-                    <p className="text-[11px] text-gray-400 font-medium tabular-nums">
-                      {stats.auditedLast30} of {stats.assetCount} verified
-                    </p>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{auditCoveragePct}%</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 bg-mainetti-50 dark:bg-rose-950/50 text-mainetti-800 dark:text-rose-400 rounded-xl flex items-center justify-center">
-                    <FileSignature size={20} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-gray-900 dark:text-white">Signed Handovers</p>
-                    <p className="text-[11px] text-gray-400 font-medium">Digital custody receipts</p>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-mainetti-800 dark:text-rose-400 tabular-nums">
-                  {stats.signedSlipsCount}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 rounded-xl flex items-center justify-center">
-                    <ShieldCheck size={20} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-gray-900 dark:text-white">Audit Records Logged</p>
-                    <p className="text-[11px] text-gray-400 font-medium">Floor verification scans</p>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-purple-600 dark:text-purple-400 tabular-nums">
-                  {stats.auditEventsCount}
-                </span>
-              </div>
-              <div
-                onClick={() => router.push("/emails")}
-                className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-slate-800 cursor-pointer hover:opacity-80"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center">
-                    <MailCheck size={20} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-gray-900 dark:text-white">Duo + Cynet Protected</p>
-                    <p className="text-[11px] text-gray-400 font-medium tabular-nums">
-                      {stats.duoCynetCompliantCount} of {stats.activeMailboxCount} user mailboxes
-                    </p>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                  {stats.activeMailboxCount > 0
-                    ? Math.round((stats.duoCynetCompliantCount / stats.activeMailboxCount) * 100)
-                    : 0}%
-                </span>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6 border-none shadow-sm bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] rounded-2xl text-white relative overflow-hidden group">
-            <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full group-hover:scale-150 transition-transform duration-700" />
-            <div className="relative z-10">
-              <h3 className="text-xl font-bold tracking-tight mb-1.5">Need Help?</h3>
-              <p className="text-rose-100/90 text-xs font-medium mb-5">
-                Check our knowledge base or contact the IT Help Desk.
-              </p>
               <button
-                onClick={() => router.push("/tickets")}
-                className="w-full py-3 bg-white text-mainetti-900 rounded-xl font-bold text-xs hover:bg-mainetti-50 transition-all shadow-xl shadow-mainetti-950/20 cursor-pointer"
+                type="button"
+                onClick={() => router.push("/assets")}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Open Support Center
+                <span>View All Assets</span>
+                <ArrowRight size={13} />
               </button>
             </div>
-          </Card>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              {serviceTiles.map((tile) => (
+                <motion.button
+                  key={tile.label}
+                  type="button"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={tile.onClick}
+                  className={cn(
+                    "flex flex-col items-center justify-center text-center px-3 py-4 rounded-xl border transition-colors cursor-pointer group",
+                    tile.tileBg
+                  )}
+                >
+                  <tile.icon
+                    size={22}
+                    strokeWidth={1.9}
+                    className={cn(
+                      "mb-2 transition-transform group-hover:scale-110",
+                      tile.iconColor
+                    )}
+                  />
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                    {tile.label}
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-full tabular-nums">
+                    {tile.sub}
+                  </span>
+                </motion.button>
+              ))}
+            </div>
+          </motion.section>
+
+          {/* ROW 2: 3-CARD OPERATIONAL ROW (Counters | Animated Donut | System Status) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+            {/* Card A: Tickets / Fleet Counters */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.1 }}
+              className="md:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Ticket
+                    size={17}
+                    className="text-[#851435] dark:text-rose-400 shrink-0"
+                  />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {counterMode === "tickets" ? "My Tickets" : "Asset Fleet"}
+                  </h3>
+                </div>
+                <div className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCounterMode("tickets")}
+                    className={cn(
+                      "px-2 py-1 rounded-md transition-colors cursor-pointer",
+                      counterMode === "tickets"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Tickets
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCounterMode("assets")}
+                    className={cn(
+                      "px-2 py-1 rounded-md transition-colors cursor-pointer",
+                      counterMode === "assets"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Assets
+                  </button>
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="grid grid-cols-4 gap-2 py-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-14 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : counterMode === "tickets" ? (
+                <div className="grid grid-cols-4 divide-x divide-slate-100 dark:divide-slate-800 text-center py-2">
+                  <button
+                    type="button"
+                    onClick={() => router.push("/tickets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-[#b91c1c] dark:text-rose-400 tabular-nums">
+                      {ticketStats.open}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      Open
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/tickets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+                      {ticketStats.inProgress}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      In Progress
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/tickets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {ticketStats.onHold}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      On Hold
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/tickets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {ticketStats.resolved}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      Resolved
+                    </p>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 divide-x divide-slate-100 dark:divide-slate-800 text-center py-2">
+                  <button
+                    type="button"
+                    onClick={() => router.push("/assets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-[#851435] dark:text-rose-400 tabular-nums">
+                      {stats.assetCount}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      Total
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/assets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {stats.assignedCount}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      Deployed
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/assets")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {stats.repairCount}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      In Repair
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/software")}
+                    className="px-1 hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+                      {stats.licenseCount}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 leading-tight">
+                      Licenses
+                    </p>
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>Help Desk (Month): {stats.supportCount}</span>
+                <span>{utilizationPct}% Utilized</span>
+              </div>
+            </motion.section>
+
+            {/* Card B: Interactive Animated Donut Summary */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.14 }}
+              className="md:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BarChart3
+                    size={17}
+                    className="text-[#851435] dark:text-rose-400 shrink-0"
+                  />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {effectiveDonutMode === "tickets"
+                      ? "Ticket Summary"
+                      : "Asset Breakdown"}
+                  </h3>
+                </div>
+                <div className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDonutMode("tickets");
+                      setHoveredDonutIdx(null);
+                    }}
+                    className={cn(
+                      "px-2 py-1 rounded-md transition-colors cursor-pointer",
+                      effectiveDonutMode === "tickets"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Tickets
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDonutMode("assets");
+                      setHoveredDonutIdx(null);
+                    }}
+                    className={cn(
+                      "px-2 py-1 rounded-md transition-colors cursor-pointer",
+                      effectiveDonutMode === "assets"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Assets
+                  </button>
+                </div>
+              </div>
+
+              {activeDonutData.length > 0 ? (
+                <div className="flex items-center gap-3">
+                  <div className="w-[132px] h-[132px] relative shrink-0">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          key={effectiveDonutMode}
+                          data={activeDonutData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={40}
+                          outerRadius={58}
+                          paddingAngle={3}
+                          dataKey="value"
+                          stroke="none"
+                          isAnimationActive={true}
+                          animationDuration={900}
+                          animationEasing="ease-out"
+                          onMouseEnter={(_, index) => setHoveredDonutIdx(index)}
+                          onMouseLeave={() => setHoveredDonutIdx(null)}
+                        >
+                          {activeDonutData.map((entry, index) => (
+                            <Cell
+                              key={`donut-${entry.name}`}
+                              fill={entry.color}
+                              fillOpacity={
+                                hoveredDonutIdx === null ||
+                                hoveredDonutIdx === index
+                                  ? 1
+                                  : 0.35
+                              }
+                              style={{
+                                transition: "fill-opacity 200ms ease",
+                                cursor: "pointer",
+                              }}
+                            />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
+                      <span className="text-xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        {activeHoveredSlice
+                          ? activeHoveredSlice.value
+                          : activeDonutTotal}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1 truncate max-w-[74px]">
+                        {activeHoveredSlice
+                          ? activeHoveredSlice.name
+                          : effectiveDonutMode === "tickets"
+                            ? "Total Tickets"
+                            : "Total Assets"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    {activeDonutData.map((item, idx) => {
+                      const pct =
+                        activeDonutTotal > 0
+                          ? Math.round((item.value / activeDonutTotal) * 100)
+                          : 0;
+                      const isHighlighted = hoveredDonutIdx === idx;
+                      return (
+                        <div
+                          key={item.name}
+                          onMouseEnter={() => setHoveredDonutIdx(idx)}
+                          onMouseLeave={() => setHoveredDonutIdx(null)}
+                          className={cn(
+                            "flex items-center justify-between gap-2 text-xs rounded-md px-1.5 py-0.5 transition-colors cursor-default",
+                            isHighlighted
+                              ? "bg-slate-100 dark:bg-slate-800"
+                              : ""
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: item.color }}
+                            />
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                              {item.name}
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap shrink-0">
+                            {item.value}{" "}
+                            <span className="font-medium text-slate-400">
+                              ({pct}%)
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="h-[132px] flex flex-col items-center justify-center text-center text-xs text-slate-400">
+                  <p className="font-semibold">No records in this scope</p>
+                </div>
+              )}
+            </motion.section>
+
+            {/* Card C: Live System Status */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.18 }}
+              className="md:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Activity
+                    size={17}
+                    className="text-[#851435] dark:text-rose-400 shrink-0"
+                  />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    System Status
+                  </h3>
+                </div>
+                <span
+                  className={cn(
+                    "text-[11px] font-bold whitespace-nowrap shrink-0 tabular-nums",
+                    stats.ispDownCount > 0
+                      ? "text-[#b91c1c] dark:text-rose-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {stats.ispDownCount > 0
+                    ? `${stats.ispDownCount} Link Down`
+                    : "All Operational"}
+                </span>
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {systemHealthRows.map((row) => (
+                  <button
+                    key={row.name}
+                    type="button"
+                    onClick={() => router.push(row.href)}
+                    className="w-full py-1.5 flex items-center justify-between gap-2 text-left hover:opacity-80 transition-opacity cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {row.healthy ? (
+                        <CheckCircle2
+                          size={14}
+                          className="text-emerald-600 dark:text-emerald-400 shrink-0"
+                        />
+                      ) : (
+                        <AlertCircle
+                          size={14}
+                          className="text-amber-600 dark:text-amber-400 shrink-0"
+                        />
+                      )}
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                        {row.name}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                      {row.meta}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </motion.section>
+          </div>
+
+          {/* ROW 3: UPGRADED ANIMATED GROWTH ANALYTICS & IT VALUATION STRIP */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.22 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <TrendingUp
+                    size={17}
+                    className="text-[#851435] dark:text-rose-400"
+                  />
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                    Growth Analytics &amp; Portfolio Spend
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Cumulative 6-month hardware &amp; software license trajectory.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Area / Bar animated switcher */}
+                <div className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setGrowthChartType("area")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                      growthChartType === "area"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Area
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGrowthChartType("bar")}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                      growthChartType === "bar"
+                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    )}
+                  >
+                    Bar
+                  </button>
+                </div>
+
+                {/* Series Toggles */}
+                <button
+                  type="button"
+                  onClick={() => setShowAssets(!showAssets)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap",
+                    showAssets
+                      ? "bg-rose-50/70 dark:bg-rose-950/40 text-[#851435] dark:text-rose-300 border-rose-200 dark:border-rose-900"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 line-through"
+                  )}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#851435]" />
+                  <span>Assets</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLicenses(!showLicenses)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap",
+                    showLicenses
+                      ? "bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 line-through"
+                  )}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#2563eb]" />
+                  <span>Licenses</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="h-[245px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                {growthChartType === "area" ? (
+                  <AreaChart
+                    data={chartData}
+                    margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient
+                        id="itsmAssetsGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#851435"
+                          stopOpacity={0.34}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#851435"
+                          stopOpacity={0.01}
+                        />
+                      </linearGradient>
+                      <linearGradient
+                        id="itsmLicensesGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#2563eb"
+                          stopOpacity={0.26}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#2563eb"
+                          stopOpacity={0.01}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke={theme === "dark" ? "#1e293b" : "#f1f5f9"}
+                    />
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 600 }}
+                      dy={8}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 600 }}
+                    />
+                    <Tooltip content={<CustomGrowthTooltip />} />
+                    {showAssets && (
+                      <Area
+                        type="monotone"
+                        dataKey="assets"
+                        name="Hardware Assets"
+                        stroke="#851435"
+                        strokeWidth={3}
+                        fillOpacity={1}
+                        fill="url(#itsmAssetsGrad)"
+                        dot={{ r: 3.5, fill: "#851435", strokeWidth: 0 }}
+                        activeDot={{
+                          r: 6,
+                          fill: "#851435",
+                          stroke: "#ffffff",
+                          strokeWidth: 2,
+                        }}
+                        isAnimationActive={true}
+                        animationDuration={1100}
+                        animationEasing="ease-out"
+                      />
+                    )}
+                    {showLicenses && (
+                      <Area
+                        type="monotone"
+                        dataKey="licenses"
+                        name="Software Licenses"
+                        stroke="#2563eb"
+                        strokeWidth={3}
+                        fillOpacity={1}
+                        fill="url(#itsmLicensesGrad)"
+                        dot={{ r: 3.5, fill: "#2563eb", strokeWidth: 0 }}
+                        activeDot={{
+                          r: 6,
+                          fill: "#2563eb",
+                          stroke: "#ffffff",
+                          strokeWidth: 2,
+                        }}
+                        isAnimationActive={true}
+                        animationDuration={1100}
+                        animationEasing="ease-out"
+                      />
+                    )}
+                  </AreaChart>
+                ) : (
+                  <BarChart
+                    data={chartData}
+                    margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                    barGap={6}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke={theme === "dark" ? "#1e293b" : "#f1f5f9"}
+                    />
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 600 }}
+                      dy={8}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: "#94a3b8", fontSize: 11, fontWeight: 600 }}
+                    />
+                    <Tooltip
+                      content={<CustomGrowthTooltip />}
+                      cursor={{
+                        fill:
+                          theme === "dark"
+                            ? "rgba(30,41,59,0.5)"
+                            : "rgba(241,245,249,0.7)",
+                      }}
+                    />
+                    {showAssets && (
+                      <Bar
+                        dataKey="assets"
+                        name="Hardware Assets"
+                        fill="#851435"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={32}
+                        isAnimationActive={true}
+                        animationDuration={900}
+                        animationEasing="ease-out"
+                      />
+                    )}
+                    {showLicenses && (
+                      <Bar
+                        dataKey="licenses"
+                        name="Software Licenses"
+                        fill="#2563eb"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={32}
+                        isAnimationActive={true}
+                        animationDuration={900}
+                        animationEasing="ease-out"
+                      />
+                    )}
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+
+            {/* Compact Hairline Financial Valuation Strip */}
+            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Hardware Portfolio Value
+                </p>
+                <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {loading ? "—" : formatCurrency(stats.hardwarePortfolioValue)}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Software &amp; M365 / Mo
+                </p>
+                <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {loading
+                    ? "—"
+                    : formatCurrency(Math.round(stats.monthlySoftwareAndMailOpEx))}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Branch ISP Links / Mo
+                </p>
+                <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {loading ? "—" : formatCurrency(stats.ispMonthlySpend)}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Total IT OpEx / Mo
+                </p>
+                <p className="text-base sm:text-lg font-bold text-[#851435] dark:text-rose-400 mt-0.5 truncate">
+                  {loading
+                    ? "—"
+                    : formatCurrency(Math.round(stats.totalMonthlyOpEx))}
+                </p>
+              </div>
+            </div>
+          </motion.section>
+
+          {/* ROW 4: RECENT TICKETS / ACTIVITY TABLE + PLANNED MAINTENANCE */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Recent Tickets & Asset Activity Table (7/12) */}
+            <motion.section
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.26 }}
+              className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs overflow-hidden"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <ListChecks
+                      size={17}
+                      className="text-[#851435] dark:text-rose-400"
+                    />
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      {recentTab === "tickets"
+                        ? "My Recent Tickets"
+                        : "Recent Asset Activity"}
+                    </h3>
+                  </div>
+
+                  <div className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setRecentTab("tickets")}
+                      className={cn(
+                        "px-2.5 py-1 rounded-md transition-colors cursor-pointer",
+                        recentTab === "tickets"
+                          ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-slate-400"
+                      )}
+                    >
+                      Tickets
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecentTab("activity")}
+                      className={cn(
+                        "px-2.5 py-1 rounded-md transition-colors cursor-pointer",
+                        recentTab === "activity"
+                          ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-slate-400"
+                      )}
+                    >
+                      Activity
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      recentTab === "tickets" ? "/tickets" : "/reporting"
+                    )
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>
+                    {recentTab === "tickets" ? "View All Tickets" : "View Logs"}
+                  </span>
+                  <ArrowRight size={13} />
+                </button>
+              </div>
+
+              {recentTab === "tickets" ? (
+                recentTickets.length > 0 ? (
+                  <div className="overflow-x-auto -mx-5 px-5">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          <th className="py-2 pr-3 whitespace-nowrap">
+                            Ticket #
+                          </th>
+                          <th className="py-2 pr-3">Subject</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">
+                            Category
+                          </th>
+                          <th className="py-2 pr-3 whitespace-nowrap">
+                            Status
+                          </th>
+                          <th className="py-2 text-right whitespace-nowrap">
+                            Updated
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                        {recentTickets.map((t) => {
+                          const dt =
+                            parseAnyDate(t.updatedAt) ||
+                            parseAnyDate(t.createdAt);
+                          return (
+                            <tr
+                              key={t.id}
+                              onClick={() => router.push("/tickets")}
+                              className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                            >
+                              <td className="py-2.5 pr-3 font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                {t.ticketNumber || "IT-TKT"}
+                              </td>
+                              <td className="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white max-w-[200px] truncate">
+                                {t.title || "Support Request"}
+                              </td>
+                              <td className="py-2.5 pr-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {t.category || "General"}
+                              </td>
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1.5 font-bold",
+                                    getTicketStatusStyle(t.status)
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "w-1.5 h-1.5 rounded-full",
+                                      getTicketStatusDot(t.status)
+                                    )}
+                                  />
+                                  {t.status || "Open"}
+                                </span>
+                              </td>
+                              <td className="py-2.5 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+                                {dt ? formatDate(dt) : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+                    <p className="font-semibold">
+                      No IT support tickets recorded yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => router.push("/tickets")}
+                      className="text-[#851435] dark:text-rose-400 font-bold hover:underline cursor-pointer"
+                    >
+                      Create first ticket →
+                    </button>
+                  </div>
+                )
+              ) : activities.length > 0 ? (
+                <div className="overflow-x-auto -mx-5 px-5">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        <th className="py-2 pr-3">Asset</th>
+                        <th className="py-2 pr-3 whitespace-nowrap">Action</th>
+                        <th className="py-2 pr-3 whitespace-nowrap">
+                          Employee
+                        </th>
+                        <th className="py-2 text-right whitespace-nowrap">
+                          Date
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                      {activities.slice(0, 5).map((act) => {
+                        const dt = parseAnyDate(act.timestamp);
+                        return (
+                          <tr
+                            key={act.id}
+                            onClick={() => router.push("/assets")}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                          >
+                            <td className="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white max-w-[180px] truncate">
+                              {act.asset?.name || "Hardware Asset"}
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <span
+                                className={cn(
+                                  "font-bold",
+                                  act.action === "Check-out"
+                                    ? "text-[#851435] dark:text-rose-400"
+                                    : "text-emerald-700 dark:text-emerald-400"
+                                )}
+                              >
+                                {act.action || "Updated"}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
+                              {act.employee?.name || "IT Store"}
+                            </td>
+                            <td className="py-2.5 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+                              {dt ? formatDate(dt) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs text-slate-400 font-semibold">
+                  No asset check-in or check-out logs recorded yet.
+                </div>
+              )}
+            </motion.section>
+
+            {/* Planned Maintenance Card (5/12 — Signature Soft Rose Card from Reference) */}
+            <motion.section
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.3 }}
+              className="lg:col-span-5 bg-[#FDF2F4] dark:bg-rose-950/25 rounded-2xl border border-rose-200/75 dark:border-rose-900/50 p-5 shadow-xs flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3.5">
+                  <div className="flex items-center gap-2">
+                    <Wrench
+                      size={17}
+                      className="text-[#851435] dark:text-rose-400"
+                    />
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      Planned Maintenance
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/maintenance")}
+                    className="text-xs font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Manage →
+                  </button>
+                </div>
+
+                {plannedMaintenance.length > 0 ? (
+                  <div className="space-y-3">
+                    {plannedMaintenance.map((m) => {
+                      const sDate = parseAnyDate(m.scheduledDate);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => router.push("/maintenance")}
+                          className="w-full text-left pb-3 last:pb-0 border-b last:border-b-0 border-rose-200/60 dark:border-rose-900/40 hover:opacity-85 transition-opacity cursor-pointer"
+                        >
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {m.asset?.name || m.title || "Scheduled IT Service"}
+                            {m.maintenanceType ? ` — ${m.maintenanceType}` : ""}
+                          </p>
+                          <div className="mt-1.5 space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            <p className="flex items-center gap-1.5 tabular-nums">
+                              <Calendar
+                                size={12}
+                                className="text-[#851435] dark:text-rose-400 shrink-0"
+                              />
+                              <span>
+                                {sDate
+                                  ? formatDate(sDate)
+                                  : m.scheduledDate || "Date TBD"}
+                              </span>
+                            </p>
+                            <p className="flex items-center gap-1.5">
+                              <Clock
+                                size={12}
+                                className="text-[#851435] dark:text-rose-400 shrink-0"
+                              />
+                              <span>
+                                Status: {m.status || "Scheduled"}
+                                {m.vendor ? ` · ${m.vendor}` : ""}
+                              </span>
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      No Scheduled Downtime Windows
+                    </p>
+                    <p className="flex items-start gap-2 leading-relaxed">
+                      <Info
+                        size={14}
+                        className="text-[#851435] dark:text-rose-400 shrink-0 mt-0.5"
+                      />
+                      <span>
+                        All preventive maintenance windows are clear.{" "}
+                        {stats.repairCount > 0
+                          ? `${stats.repairCount} hardware unit(s) currently in active repair.`
+                          : "Zero devices awaiting repair."}
+                      </span>
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <span>Active Repairs: {stats.repairCount}</span>
+                <button
+                  type="button"
+                  onClick={() => router.push("/maintenance")}
+                  className="font-bold text-[#851435] dark:text-rose-400 hover:underline cursor-pointer"
+                >
+                  Schedule Service
+                </button>
+              </div>
+            </motion.section>
+          </div>
         </div>
+
+        {/* RIGHT RAIL (3 COLS — Announcements/Alerts, Operational Tools, Compliance & Help) */}
+        <aside className="xl:col-span-3 space-y-5 min-w-0">
+          {/* Card 1: Alerts & Notices (Announcements) */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.12 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Megaphone
+                  size={17}
+                  className="text-[#851435] dark:text-rose-400 shrink-0"
+                />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Alerts &amp; Notices
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/reporting")}
+                className="text-[11px] font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                View All →
+              </button>
+            </div>
+
+            {actionAlerts.length === 0 ? (
+              <div className="flex items-start gap-2.5 text-xs text-emerald-700 dark:text-emerald-400 py-2">
+                <ShieldCheck size={16} className="shrink-0 mt-0.5" />
+                <p className="font-medium leading-relaxed">
+                  All systems compliant. No ISP outages, expiring warranties, or
+                  urgent alerts.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {actionAlerts.slice(0, 4).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => router.push(item.href)}
+                    className="w-full py-2.5 first:pt-0 last:pb-0 text-left hover:opacity-80 transition-opacity cursor-pointer block"
+                  >
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      {item.category === "isp" && item.severity === "critical" ? (
+                        <WifiOff size={12} className="text-[#b91c1c] shrink-0" />
+                      ) : (
+                        <span
+                          className={cn(
+                            "w-1.5 h-1.5 rounded-full shrink-0",
+                            item.severity === "critical"
+                              ? "bg-[#b91c1c]"
+                              : "bg-amber-500"
+                          )}
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          "text-[10px] font-bold uppercase tracking-wider",
+                          item.severity === "critical"
+                            ? "text-[#b91c1c] dark:text-rose-400"
+                            : "text-amber-700 dark:text-amber-400"
+                        )}
+                      >
+                        {item.severity === "critical" ? "Important" : "Notice"}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {item.subtitle}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </motion.section>
+
+          {/* Card 2: Operational Tools (Knowledge Base & Workflows) */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.18 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <BookOpen
+                  size={17}
+                  className="text-[#851435] dark:text-rose-400 shrink-0"
+                />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Operational Tools
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/settings")}
+                className="text-[11px] font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Settings →
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {operationalTools.map((tool) => (
+                <button
+                  key={tool.label}
+                  type="button"
+                  onClick={tool.onClick}
+                  className="w-full py-2.5 flex items-center justify-between gap-2.5 text-left group hover:text-[#851435] dark:hover:text-rose-400 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <tool.icon
+                      size={15}
+                      className="text-slate-400 group-hover:text-[#851435] dark:group-hover:text-rose-400 shrink-0 transition-colors"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 group-hover:text-[#851435] dark:group-hover:text-rose-400 truncate">
+                      {tool.label}
+                    </span>
+                  </span>
+                  <ArrowRight
+                    size={13}
+                    className="text-slate-300 dark:text-slate-600 group-hover:text-[#851435] group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </button>
+              ))}
+            </div>
+          </motion.section>
+
+          {/* Card 3: Compliance & IT Help Desk Card */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.24 }}
+            className="rounded-2xl bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] text-white p-5 shadow-md"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold tracking-tight">
+                Compliance &amp; Support
+              </h3>
+              <LifeBuoy size={17} className="text-rose-200" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 py-3 border-y border-white/15 text-xs tabular-nums">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
+                  Audit Verified
+                </p>
+                <p className="text-lg font-bold mt-0.5">{auditCoveragePct}%</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
+                  Signed Slips
+                </p>
+                <p className="text-lg font-bold mt-0.5">
+                  {stats.signedSlipsCount}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-rose-100/85 mt-3 mb-4 leading-relaxed">
+              Need immediate assistance or want to log an IT support session?
+            </p>
+
+            <button
+              type="button"
+              onClick={() => router.push("/support")}
+              className="w-full py-2.5 bg-white hover:bg-rose-50 text-[#851435] rounded-xl font-bold text-xs transition-colors cursor-pointer"
+            >
+              Open Support Center
+            </button>
+          </motion.section>
+
+          {/* Card 4: Knowledge Base & Tutorials Shortcuts / New Upload Notifications */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.28 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <BookOpen
+                  size={17}
+                  className="text-[#851435] dark:text-rose-400 shrink-0"
+                />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Knowledge Base
+                </h3>
+                {recentKnowledgeCount > 0 && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0 tabular-nums">
+                    · {recentKnowledgeCount} New
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/knowledge-base")}
+                className="text-[11px] font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                View All →
+              </button>
+            </div>
+
+            {filteredKnowledge.length === 0 ? (
+              <div className="py-3 space-y-2.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  No PDF or Word tutorials uploaded yet. Add SOP guides to pin quick shortcuts here.
+                </p>
+                {canEdit("knowledge_base") && (
+                  <button
+                    type="button"
+                    onClick={() => router.push("/knowledge-base?upload=1")}
+                    className="w-full py-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-[#851435] dark:text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Upload size={13} />
+                    <span>Upload Tutorial (PDF / DOC)</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredKnowledge.slice(0, 5).map((kb) => {
+                    const dt = parseAnyDate(kb.createdAt);
+                    const isNew =
+                      dt && Date.now() - dt.getTime() <= 7 * 24 * 60 * 60 * 1000;
+                    const ext = (
+                      kb.fileExtension ||
+                      (kb.externalUrl ? "LINK" : "GUIDE")
+                    ).toUpperCase();
+                    return (
+                      <button
+                        key={kb.id}
+                        type="button"
+                        onClick={() => router.push(`/knowledge-base?open=${kb.id}`)}
+                        className="w-full py-2.5 first:pt-0 text-left group cursor-pointer block"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                            <span
+                              className={cn(
+                                ext === "PDF"
+                                  ? "text-[#b91c1c] dark:text-rose-400"
+                                  : ext === "DOC" || ext === "DOCX"
+                                    ? "text-blue-600 dark:text-blue-400"
+                                    : "text-emerald-700 dark:text-emerald-400"
+                              )}
+                            >
+                              {ext}
+                            </span>
+                            <span className="text-slate-400 font-medium normal-case tracking-normal">
+                              · {kb.category}
+                            </span>
+                            {isNew && (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                · New
+                              </span>
+                            )}
+                          </span>
+                          {kb.isPinned && (
+                            <Pin
+                              size={11}
+                              className="text-[#851435] dark:text-rose-400 shrink-0"
+                            />
+                          )}
+                        </div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#851435] dark:group-hover:text-rose-400 transition-colors truncate">
+                          {kb.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                          {kb.fileName || kb.description || "IT Tutorial Guide"}
+                          {dt ? ` · ${formatDate(dt)}` : ""}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {canEdit("knowledge_base") && (
+                  <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => router.push("/knowledge-base?upload=1")}
+                      className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-[#851435] dark:hover:text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Upload size={13} />
+                      <span>Upload New Tutorial</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </motion.section>
+        </aside>
       </div>
     </div>
   );

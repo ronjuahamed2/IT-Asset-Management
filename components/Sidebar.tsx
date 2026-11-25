@@ -30,6 +30,8 @@ import {
   Pencil,
   Wifi,
   Smartphone,
+  Network,
+  BookOpen,
 } from "lucide-react";
 import { cn, formatPortalSubtitle } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -76,6 +78,8 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { icon: Layers, label: "Departments", href: "/departments", module: "departments" },
       { icon: MapPin, label: "Locations", href: "/locations", module: "locations" },
       { icon: Wifi, label: "ISP Information", href: "/internet", module: "internet" },
+      { icon: Network, label: "Network & IPAM", href: "/network", module: "network" },
+      { icon: BookOpen, label: "Knowledge Base", href: "/knowledge-base", module: "knowledge_base" },
     ],
   },
   {

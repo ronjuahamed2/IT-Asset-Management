@@ -703,17 +703,13 @@ function TicketingSystemContent() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Header Banner */}
-      <div className="sticky -top-4 sm:-top-6 lg:-top-8 z-20 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#450719] via-[#70132E] to-[#851435] px-5 sm:px-7 py-4 sm:py-5 rounded-3xl text-white shadow-xl overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 opacity-10 pointer-events-none flex items-center pr-8">
-          <Ticket size={240} />
-        </div>
-        
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 border border-white/20 rounded-full text-xs font-semibold text-rose-100 backdrop-blur-md">
+      <div className="itsm-hero-banner flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="relative z-10 space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-rose-300">
             <Sparkles size={14} /> {brandName} Service Desk
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Support Tickets & Service Desk</h1>
-          <p className="text-rose-100/90 text-xs sm:text-sm max-w-xl font-medium">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Support Tickets &amp; Service Desk</h1>
+          <p className="text-slate-300/90 text-xs sm:text-sm max-w-xl font-medium">
             Manage incident reports, hardware diagnostics, and employee requests. Device owners are automatically detected and verified.
           </p>
         </div>
@@ -721,7 +717,7 @@ function TicketingSystemContent() {
         <div className="relative z-10 flex items-center gap-3">
           <button 
             onClick={handleExportTicketsCSV}
-            className="px-4 py-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-2xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer backdrop-blur-md"
+            className="px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer backdrop-blur-md"
             title="Download CSV report of tickets"
           >
             <Download size={15} />
@@ -732,9 +728,9 @@ function TicketingSystemContent() {
               setAutoPopulatedNotice(null);
               setIsCreateModalOpen(true);
             }}
-            className="px-5 sm:px-6 py-3.5 bg-white hover:bg-rose-50 text-mainetti-900 rounded-2xl font-bold text-xs sm:text-sm transition-all shadow-lg shadow-mainetti-950/25 flex items-center gap-2.5 transform active:scale-95 cursor-pointer"
+            className="px-5 py-2.5 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-lg flex items-center gap-2 active:scale-95 cursor-pointer"
           >
-            <Plus size={18} /> Open Ticket
+            <Plus size={17} /> Open Ticket
           </button>
         </div>
       </div>

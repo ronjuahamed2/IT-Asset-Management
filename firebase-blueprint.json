@@ -471,6 +471,81 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["simId", "mobileNumber", "billingMonth", "billedAmount"]
+    },
+    "NetworkDevice": {
+      "title": "NetworkDevice",
+      "description": "Core network hardware such as routers, managed switches, firewalls, access points, gateways, and servers.",
+      "type": "object",
+      "properties": {
+        "deviceName": { "type": "string", "maxLength": 200 },
+        "deviceType": { "type": "string", "enum": ["Core Router", "Managed Switch", "Firewall", "Access Point", "Patch Panel", "Gateway", "Server"] },
+        "brandModel": { "type": "string", "maxLength": 200 },
+        "sisterConcern": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 200 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "macAddress": { "type": "string", "maxLength": 64 },
+        "vlanId": { "type": "string", "maxLength": 64 },
+        "rackUnit": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Online", "Maintenance", "Offline", "Spare"] },
+        "serialNumber": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceName", "deviceType", "ipAddress", "status"]
+    },
+    "IpSubnet": {
+      "title": "IpSubnet",
+      "description": "IPAM subnet and VLAN allocation record.",
+      "type": "object",
+      "properties": {
+        "subnetName": { "type": "string", "maxLength": 200 },
+        "cidr": { "type": "string", "maxLength": 64 },
+        "vlanId": { "type": "string", "maxLength": 64 },
+        "gatewayIp": { "type": "string", "maxLength": 64 },
+        "sisterConcern": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 200 },
+        "purpose": { "type": "string", "maxLength": 300 },
+        "dhcpRange": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subnetName", "cidr"]
+    },
+    "KnowledgeArticle": {
+      "title": "KnowledgeArticle",
+      "description": "IT tutorial or SOP guide metadata with optional uploaded PDF/DOC file stored in chunks.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["IT Guides", "Network & VPN", "Email & Security", "Hardware & Printers", "ERP & Software", "Policies & SOP", "General"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "contentNotes": { "type": "string", "maxLength": 15000 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "fileType": { "type": "string", "maxLength": 150 },
+        "fileExtension": { "type": "string", "maxLength": 20 },
+        "fileSize": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "sisterConcern": { "type": "string", "maxLength": 200 },
+        "uploadedBy": { "type": "string", "maxLength": 200 },
+        "isPinned": { "type": "boolean" },
+        "viewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category"]
+    },
+    "KnowledgeChunk": {
+      "title": "KnowledgeChunk",
+      "description": "Base64 file data chunk belonging to a KnowledgeArticle attachment.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "data": { "type": "string", "maxLength": 900000 }
+      },
+      "required": ["index", "data"]
     }
   },
   "firestore": {
@@ -489,6 +564,10 @@
     "/isp_downtime_logs/{logId}": { "schema": "IspDowntimeLog", "description": "Downtime and outage history logs for ISP connections." },
     "/sim_cards/{simId}": { "schema": "SimCard", "description": "Corporate SIM registry, employee assignments, and credit limits." },
     "/sim_bills/{billId}": { "schema": "SimBill", "description": "Monthly corporate SIM billing and credit limit overage logs." },
+    "/network_devices/{deviceId}": { "schema": "NetworkDevice", "description": "Collection of network infrastructure devices (routers, switches, firewalls, APs)." },
+    "/network_subnets/{subnetId}": { "schema": "IpSubnet", "description": "Collection of IPAM subnets and VLAN allocations." },
+    "/knowledge_base/{articleId}": { "schema": "KnowledgeArticle", "description": "IT tutorials, PDF/DOC manuals, and SOP guides." },
+    "/knowledge_base/{articleId}/chunks/{chunkId}": { "schema": "KnowledgeChunk", "description": "Chunked binary data for uploaded PDF/DOC tutorial attachments." },
     "/settings/{settingId}": { "schema": "SystemSettings", "description": "Global settings document." },
     "/locations/{locationId}": { "schema": "Location", "description": "Collection of locations." },
     "/departments/{departmentId}": { "schema": "Department", "description": "Collection of departments." },

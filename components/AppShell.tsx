@@ -8,6 +8,7 @@ import Header from "@/components/Header";
 import LoadingBar from "@/components/LoadingBar";
 import LoginScreen from "@/components/LoginScreen";
 import BrandLogo from "@/components/BrandLogo";
+import PortalFooter from "@/components/PortalFooter";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -95,37 +96,42 @@ function AppContent({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 transition-colors">
         <Header onToggleSidebar={() => setIsMobileOpen((prev) => !prev)} />
         <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8 text-slate-900 dark:text-slate-100">
-          {hasRouteRead ? (
-            children
-          ) : (
-            <div className="min-h-[60vh] flex items-center justify-center p-4">
-              <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
-                <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 flex items-center justify-center mx-auto">
-                  <ShieldAlert size={24} />
+          <div className="min-h-full flex flex-col">
+            <div className="flex-1">
+              {hasRouteRead ? (
+                children
+              ) : (
+                <div className="min-h-[60vh] flex items-center justify-center p-4">
+                  <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
+                    <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 flex items-center justify-center mx-auto">
+                      <ShieldAlert size={24} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                        Access Restricted
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Your account does not have <strong className="text-slate-800 dark:text-slate-200">Read</strong> permission for{" "}
+                        <strong className="text-slate-800 dark:text-slate-200">{currentModuleDef?.label || currentModule}</strong>.
+                        Contact an administrator to request Read, View, or Edit access.
+                      </p>
+                    </div>
+                    <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
+                      <button
+                        type="button"
+                        onClick={() => router.push(fallbackHref)}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <ArrowLeft size={14} />
+                        <span>{fallbackModule ? `Go to ${fallbackModule.label}` : "Open Account Security"}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Access Restricted
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Your account does not have <strong className="text-slate-800 dark:text-slate-200">Read</strong> permission for{" "}
-                    <strong className="text-slate-800 dark:text-slate-200">{currentModuleDef?.label || currentModule}</strong>.
-                    Contact an administrator to request Read, View, or Edit access.
-                  </p>
-                </div>
-                <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
-                  <button
-                    type="button"
-                    onClick={() => router.push(fallbackHref)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <ArrowLeft size={14} />
-                    <span>{fallbackModule ? `Go to ${fallbackModule.label}` : "Open Account Security"}</span>
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
-          )}
+            <PortalFooter />
+          </div>
         </main>
       </div>
     </div>

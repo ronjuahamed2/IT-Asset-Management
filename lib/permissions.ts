@@ -22,6 +22,8 @@ export type PermissionModuleId =
   | "departments"
   | "locations"
   | "internet"
+  | "network"
+  | "knowledge_base"
   | "financials"
   | "reporting"
   | "sheets"
@@ -145,6 +147,20 @@ export const PERMISSION_MODULES: PermissionModuleDefinition[] = [
     description: "ISP circuits, public IPs, uptime logs, and SLA monitoring",
   },
   {
+    id: "network",
+    label: "Network & IPAM",
+    group: "Operations & People",
+    href: "/network",
+    description: "Core routers, switches, firewalls, Wi-Fi APs, subnets, and VLAN management",
+  },
+  {
+    id: "knowledge_base",
+    label: "Knowledge Base",
+    group: "Operations & People",
+    href: "/knowledge-base",
+    description: "IT tutorials, PDF/Word SOP guides, troubleshooting manuals, and training docs",
+  },
+  {
     id: "financials",
     label: "Financials",
     group: "Finance & Administration",
@@ -236,6 +252,8 @@ export function getDefaultMatrixForRole(role?: string): PermissionMatrix {
       "maintenance",
       "vendors",
       "internet",
+      "network",
+      "knowledge_base",
     ];
     for (const id of editable) {
       m[id] = { read: true, view: true, edit: true };
@@ -442,6 +460,8 @@ export function getModuleFromPath(pathname: string, tab?: string | null): Permis
   if (clean.startsWith("/departments")) return "departments";
   if (clean.startsWith("/locations")) return "locations";
   if (clean.startsWith("/internet")) return "internet";
+  if (clean.startsWith("/network")) return "network";
+  if (clean.startsWith("/knowledge-base")) return "knowledge_base";
   if (clean.startsWith("/financials")) return "financials";
   if (clean.startsWith("/reporting")) return "reporting";
   if (clean.startsWith("/sheets")) return "sheets";
