@@ -129,7 +129,7 @@ function AssetListContent() {
   const [deleteError, setDeleteError] = useState("");
 
   const defaultCompany =
-    settings.sisterConcerns?.find((sc) => sc.isDefault)?.name ||
+    settings.sisterConcerns?.find((sc: any) => sc.isDefault)?.name ||
     settings.sisterConcerns?.[0]?.name ||
     settings.companyName ||
     "Mainetti Bangladesh Ltd.";

@@ -401,7 +401,7 @@ export default function Reporting() {
   const pEmails = usePagination(filteredEmails, 15);
   const pIsps = usePagination(filteredIsps, 15);
 
-  const activeSCDetails = settings.sisterConcerns?.find(sc => sc.name === selectedCompany);
+  const activeSCDetails = settings.sisterConcerns?.find((sc: any) => sc.name === selectedCompany);
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-12 print:space-y-4">
@@ -483,7 +483,7 @@ export default function Reporting() {
             </span>
           </button>
 
-          {(settings.sisterConcerns || []).map((sc) => {
+          {(settings.sisterConcerns || []).map((sc: any) => {
             const count = assets.filter(a => matchesSisterConcern(a.sisterConcern, sc.name, defaultCompany)).length;
             const isSelected = selectedCompany === sc.name;
             return (
