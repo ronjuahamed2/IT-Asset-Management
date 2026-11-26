@@ -1,3 +1,6 @@
 {
-  "/page": "app/page.js"
+  "/assets/page": "app/assets/page.js",
+  "/software/page": "app/software/page.js",
+  "/tickets/page": "app/tickets/page.js",
+  "/knowledge-base/page": "app/knowledge-base/page.js"
 }

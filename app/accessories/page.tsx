@@ -881,7 +881,7 @@ export default function AccessoriesStockPage() {
                 className="bg-transparent text-xs font-bold text-gray-800 outline-none cursor-pointer max-w-[160px]"
               >
                 <option value="All">All Companies</option>
-                {(settings.sisterConcerns || []).map((sc) => (
+                {(settings.sisterConcerns || []).map((sc: any) => (
                   <option key={sc.id} value={sc.name}>
                     {sc.name}
                   </option>
