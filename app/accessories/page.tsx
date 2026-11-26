@@ -696,44 +696,42 @@ export default function AccessoriesStockPage() {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="sticky-page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
-              Accessories &amp; Consumables Stock
-            </h2>
-            <span className="text-[10px] font-black uppercase tracking-wider bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-300 border border-mainetti-200 dark:border-rose-900/60 px-2.5 py-1 rounded-full">
-              Patch Cords • SFP • Chargers • Peripherals
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-bold mt-1">
-            Quantity-based stock control for non-serialized network cables, SFP transceivers, PoE injectors, mice, and chargers.
+      <div className="sticky-page-header flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Accessories &amp; Consumables Stock
+          </h2>
+          <p className="text-xs sm:text-sm font-medium mt-1">
+            Quantity-based stock control for patch cords, SFP transceivers, PoE injectors, chargers, and peripherals.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start xl:justify-end gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleExportCsv}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl text-xs font-semibold transition-all backdrop-blur-sm whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download size={15} />
+            <Download size={14} />
             <span>Export CSV</span>
           </button>
 
           <button
+            type="button"
             onClick={openBatchIssue}
-            className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-2xl text-xs font-black transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl text-xs font-semibold transition-all backdrop-blur-sm whitespace-nowrap shrink-0 cursor-pointer"
             title="Issue multiple items (Bag, Mouse, Keyboard, etc.) to an employee in one step"
           >
-            <Users size={15} className="text-sky-700" />
-            <span>Issue Kit to Staff</span>
+            <Users size={14} />
+            <span>Issue Kit</span>
           </button>
 
           <button
+            type="button"
             onClick={openAdd}
-            className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-black/20 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus size={16} />
+            <Plus size={15} />
             <span>Add Accessory SKU</span>
           </button>
         </div>
@@ -1131,14 +1129,14 @@ export default function AccessoriesStockPage() {
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => openEdit(item)}
-                          className="p-2 text-gray-500 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl cursor-pointer"
+                          className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl cursor-pointer"
                           title="Edit Item"
                         >
                           <Edit size={15} />
                         </button>
                         <button
                           onClick={() => setDeletingItem(item)}
-                          className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"
+                          className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl cursor-pointer"
                           title="Delete Item"
                         >
                           <Trash2 size={15} />

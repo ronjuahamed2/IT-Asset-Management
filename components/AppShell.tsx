@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Loader2, Lock, ShieldAlert, ArrowLeft } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
+import TopNavBar from "@/components/TopNavBar";
 import LoadingBar from "@/components/LoadingBar";
 import LoginScreen from "@/components/LoginScreen";
 import BrandLogo from "@/components/BrandLogo";
@@ -18,7 +19,7 @@ import { getModuleFromPath, PERMISSION_MODULES } from "@/lib/permissions";
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading, isAuthorized, logout, canRead } = useAuth();
-  const { settings } = useSettings();
+  const { settings, navLayout } = useSettings();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -91,10 +92,12 @@ function AppContent({ children }: { children: React.ReactNode }) {
         onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
+        mobileOnly={navLayout === "top"}
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 transition-colors">
         <Header onToggleSidebar={() => setIsMobileOpen((prev) => !prev)} />
+        {navLayout === "top" && <TopNavBar />}
         <main className="flex-1 overflow-y-auto relative p-4 sm:p-6 lg:p-8 text-slate-900 dark:text-slate-100">
           <div className="min-h-full flex flex-col">
             <div className="flex-1">

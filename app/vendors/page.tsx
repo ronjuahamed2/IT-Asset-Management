@@ -114,23 +114,24 @@ export default function VendorsPage() {
     <div className="space-y-8">
       {/* Header */}
       <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <Building2 className="text-mainetti-800 dark:text-rose-400" size={28} />
-            <span>Vendors & Suppliers Directory</span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <Building2 size={26} />
+            <span>Vendors &amp; Suppliers Directory</span>
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
+          <p className="text-xs sm:text-sm font-medium mt-1">
             Manage your hardware suppliers, authorized service providers, and procurement contacts.
           </p>
         </div>
-        <button 
+        <button
+          type="button"
           onClick={() => {
             setEditingVendor(null);
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold text-xs sm:text-sm hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-black/20 active:scale-95 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
-          <Plus size={18} />
+          <Plus size={15} />
           <span>Add Vendor</span>
         </button>
       </div>

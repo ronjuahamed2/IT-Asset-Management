@@ -69,6 +69,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "Operations & People",
     items: [
+      { icon: BookOpen, label: "Knowledge Base", href: "/knowledge-base", module: "knowledge_base" },
       { icon: Users, label: "Employees", href: "/employees", module: "employees" },
       { icon: Smartphone, label: "SIM & Telecom", href: "/sim-cards", module: "sim_cards" },
       { icon: Ticket, label: "Ticketing System", href: "/tickets", module: "tickets" },
@@ -79,7 +80,6 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { icon: MapPin, label: "Locations", href: "/locations", module: "locations" },
       { icon: Wifi, label: "ISP Information", href: "/internet", module: "internet" },
       { icon: Network, label: "Network & IPAM", href: "/network", module: "network" },
-      { icon: BookOpen, label: "Knowledge Base", href: "/knowledge-base", module: "knowledge_base" },
     ],
   },
   {
@@ -98,6 +98,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  mobileOnly?: boolean;
 }
 
 export default function Sidebar({
@@ -105,6 +106,7 @@ export default function Sidebar({
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
+  mobileOnly = false,
 }: SidebarProps) {
   const pathname = usePathname();
   const { settings } = useSettings();
@@ -144,6 +146,7 @@ export default function Sidebar({
       <aside
         className={cn(
           "flex flex-col p-3.5 h-screen z-40 transition-all duration-300 ease-in-out shrink-0 border-r",
+          mobileOnly && "lg:hidden",
           theme === "slate"
             ? "bg-slate-950 border-slate-800/80 text-slate-200"
             : theme === "burgundy"
@@ -188,15 +191,15 @@ export default function Sidebar({
             <Link
               href="/"
               onClick={onCloseMobile}
-              title={isCollapsed ? settings.companyName || "Mainetti IT" : undefined}
+              title={isCollapsed ? "Mainetti Bangladesh" : undefined}
               className={cn(
-                "flex items-center gap-3 overflow-hidden group outline-none min-w-0",
+                "flex items-center gap-2.5 overflow-hidden group outline-none min-w-0",
                 isCollapsed && "lg:justify-center"
               )}
             >
-              <div className="w-10 h-10 flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-transform bg-transparent">
+              <div className="w-9 h-9 flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-transform bg-transparent">
                 <BrandLogo
-                  size={38}
+                  size={36}
                   tone={isDarkSidebar ? "white" : "auto"}
                   className="w-9 h-9"
                 />
@@ -204,11 +207,11 @@ export default function Sidebar({
               <div className={cn("flex flex-col min-w-0", isCollapsed && "lg:hidden")}>
                 <span
                   className={cn(
-                    "text-base font-bold tracking-tight truncate leading-tight",
+                    "text-[14px] font-extrabold tracking-tight leading-tight whitespace-nowrap",
                     isDarkSidebar ? "text-white" : "text-gray-900 dark:text-white"
                   )}
                 >
-                  {settings.companyName || "Mainetti IT"}
+                  Mainetti Bangladesh
                 </span>
                 <span
                   className={cn(
@@ -351,32 +354,7 @@ export default function Sidebar({
             isDarkSidebar ? "border-white/10" : "border-gray-100"
           )}
         >
-          {!isCollapsed && (
-            <div
-              className={cn(
-                "rounded-xl px-3 py-2 border flex items-center justify-between text-[11px]",
-                isDarkSidebar
-                  ? "bg-white/5 border-white/10 text-white/70"
-                  : "bg-gray-50/80 border-gray-100 text-gray-500"
-              )}
-            >
-              <span className="font-semibold flex items-center gap-1.5">
-                <Database
-                  size={12}
-                  className={isDarkSidebar ? "text-rose-300" : "text-mainetti-800"}
-                />
-                {dbMode === "mssql" ? "Local Database" : "Cloud Sync"}
-              </span>
-              <span
-                className={cn(
-                  "font-bold",
-                  isDarkSidebar ? "text-emerald-300" : "text-emerald-700"
-                )}
-              >
-                {dbMode === "mssql" ? "MS SQL" : "Firestore"}
-              </span>
-            </div>
-          )}
+
 
           <button
             onClick={() => {

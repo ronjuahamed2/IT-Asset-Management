@@ -46,11 +46,16 @@ export interface Settings {
   updatedAt?: string;
 }
 
+export type NavLayoutMode = "top" | "sidebar";
+
 interface SettingsContextType {
   settings: Settings;
   loading: boolean;
   activeSisterConcern: string; // "All" or specific name
   setActiveSisterConcern: (company: string) => void;
+  navLayout: NavLayoutMode;
+  setNavLayout: (mode: NavLayoutMode) => void;
+  toggleNavLayout: () => void;
   updateSettings: (newSettings: Partial<Settings>) => Promise<void>;
   addSisterConcern: (item: Omit<SisterConcernItem, "id">) => Promise<void>;
   updateSisterConcern: (
@@ -116,6 +121,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [activeSisterConcern, setActiveSisterConcernState] = useState<string>("All");
   const activeSisterConcernRef = useRef<string>("All");
+  const [navLayout, setNavLayoutState] = useState<NavLayoutMode>("top");
   const { user } = useAuth();
 
   const applySettingsState = (next: Settings) => {
@@ -131,13 +137,34 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setNavLayout = (mode: NavLayoutMode) => {
+    setNavLayoutState(mode);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("mainetti_nav_layout", mode);
+    }
+  };
+
+  const toggleNavLayout = () => {
+    setNavLayoutState((prev) => {
+      const next: NavLayoutMode = prev === "top" ? "sidebar" : "top";
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mainetti_nav_layout", next);
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
-    // Read saved active sister concern & cached brand name from localStorage
+    // Read saved active sister concern, nav layout & cached brand name from localStorage
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("mainetti_active_sister_concern");
       if (saved) {
         activeSisterConcernRef.current = saved;
         setActiveSisterConcernState(saved);
+      }
+      const savedLayout = localStorage.getItem("mainetti_nav_layout");
+      if (savedLayout === "top" || savedLayout === "sidebar") {
+        setNavLayoutState(savedLayout);
       }
       try {
         const cachedBrand = localStorage.getItem("itam_brand_cache");
@@ -489,6 +516,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         loading, 
         activeSisterConcern,
         setActiveSisterConcern,
+        navLayout,
+        setNavLayout,
+        toggleNavLayout,
         updateSettings,
         addSisterConcern,
         updateSisterConcern,
@@ -509,8 +539,27 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
 export function useSettings() {
   const context = useContext(SettingsContext);
-  if (context === undefined) {
-    throw new Error("useSettings must be used within a SettingsProvider");
+  if (!context) {
+    return {
+      settings: defaultSettings,
+      loading: true,
+      activeSisterConcern: "All",
+      setActiveSisterConcern: () => {},
+      navLayout: "top",
+      setNavLayout: () => {},
+      toggleNavLayout: () => {},
+      updateSettings: async () => {},
+      addSisterConcern: async () => {},
+      updateSisterConcern: async () => null,
+      syncLegacySisterConcernName: async () => ({ success: true, count: 0, namesUpdated: [] }),
+      deleteSisterConcern: async () => {},
+      addCategory: async () => {},
+      updateCategory: async () => {},
+      deleteCategory: async () => {},
+      refreshSettings: async () => {},
+      formatCurrency: (n) => `$${n}`,
+      formatDate: (d) => String(d),
+    } as any;
   }
   return context;
 }

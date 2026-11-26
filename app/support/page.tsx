@@ -391,23 +391,21 @@ export default function HelpDeskPage() {
   return (
     <div className="space-y-8 pb-20">
       {/* Header */}
-      <div className="sticky-page-header flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <span className="p-2.5 bg-mainetti-50 dark:bg-rose-950/60 text-mainetti-800 dark:text-rose-400 rounded-xl border border-mainetti-100 dark:border-rose-900/60">
-              <LifeBuoy size={24} />
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Help Desk</h1>
-          </div>
-          <p className="text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-sm">
+      <div className="sticky-page-header flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <LifeBuoy size={26} />
+            <span>Help Desk</span>
+          </h1>
+          <p className="font-medium text-xs sm:text-sm mt-1">
             Fast resolution of hardware faults, software inquiries, and IT incident logs.
           </p>
         </div>
-        
-        <div className="flex flex-wrap items-center gap-2.5">
+
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start xl:justify-end gap-2 shrink-0">
           {/* Report period trigger */}
           {canViewHelpDesk && (
-            <div className="flex bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+            <div className="inline-flex bg-white/10 p-1 rounded-xl border border-white/15 backdrop-blur-sm shrink-0">
               {(["daily", "weekly", "monthly"] as const).map((p) => (
                 <button
                   key={p}
@@ -415,10 +413,10 @@ export default function HelpDeskPage() {
                   onClick={() => fetchReport(p)}
                   disabled={generatingReport}
                   className={cn(
-                    "px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer",
+                    "px-2.5 py-1 rounded-lg text-xs font-semibold capitalize transition-all whitespace-nowrap cursor-pointer",
                     reportPeriod === p && isReportModalOpen
-                      ? "bg-mainetti-800 text-white shadow-xs"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
+                      ? "bg-[#851435] text-white shadow-xs"
+                      : "text-slate-200 hover:text-white hover:bg-white/10"
                   )}
                 >
                   {p}
@@ -430,21 +428,21 @@ export default function HelpDeskPage() {
           {canViewTickets && (
             <Link
               href="/tickets"
-              className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-xl font-semibold text-xs hover:bg-black dark:hover:bg-slate-700 transition-all shadow-xs"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold text-xs transition-all backdrop-blur-sm whitespace-nowrap shrink-0"
             >
-              <Ticket size={15} />
-              Full Tickets
+              <Ticket size={14} />
+              <span>Full Tickets</span>
             </Link>
           )}
 
           {canEditHelpDesk && (
-            <button 
+            <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-800 text-white rounded-xl font-semibold text-xs hover:bg-mainetti-900 transition-all shadow-sm cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-black/20 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus size={15} />
-              Quick Log
+              <span>Quick Log</span>
             </button>
           )}
         </div>

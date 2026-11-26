@@ -922,42 +922,42 @@ export default function InternetIspPage() {
   return (
     <div className="space-y-6 pb-16">
       {/* Page Header */}
-      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+      <div className="sticky-page-header flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             ISP Information
           </h1>
-          <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">
-            Track branch internet providers, activation history, monthly bills, and outage downtime logs
+          <p className="font-medium text-xs sm:text-sm mt-1">
+            Track branch internet providers, activation history, monthly bills, and outage downtime logs.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-auto">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start xl:justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsWebhookModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-all"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-all backdrop-blur-sm"
             title="Automated MikroTik / UptimeRobot Ping Webhook"
           >
-            <Terminal size={15} className="text-mainetti-800 dark:text-rose-400" />
+            <Terminal size={14} />
             <span>Ping Webhook</span>
           </button>
           <button
             type="button"
             onClick={() => openReportOutageModal()}
             disabled={concernConnections.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-all disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-100 rounded-xl font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-all backdrop-blur-sm disabled:opacity-50"
           >
-            <WifiOff size={15} />
+            <WifiOff size={14} />
             <span>Report Outage</span>
           </button>
           <button
             type="button"
             onClick={openAddConnectionModal}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-bold text-xs whitespace-nowrap shrink-0 shadow-md shadow-mainetti-950/20 cursor-pointer transition-all active:scale-95"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs whitespace-nowrap shrink-0 shadow-md shadow-black/20 cursor-pointer transition-all active:scale-95"
           >
-            <Plus size={16} />
-            <span>Add ISP Connection</span>
+            <Plus size={15} />
+            <span>Add ISP Line</span>
           </button>
         </div>
       </div>
@@ -1409,7 +1409,7 @@ export default function InternetIspPage() {
                               <button
                                 type="button"
                                 onClick={() => openEditConnectionModal(conn)}
-                                className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-lg cursor-pointer"
+                                className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer"
                                 title="Edit ISP Connection"
                               >
                                 <Pencil size={14} />
@@ -1417,7 +1417,7 @@ export default function InternetIspPage() {
                               <button
                                 type="button"
                                 onClick={() => setConnToDelete(conn)}
-                                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                                className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
                                 title="Delete Connection"
                               >
                                 <Trash2 size={14} />

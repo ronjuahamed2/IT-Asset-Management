@@ -182,24 +182,25 @@ export default function SoftwareLicenses() {
     <div className="space-y-8">
       {/* Top Header */}
       <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
-            <FileText size={24} className="text-mainetti-800 dark:text-rose-400" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <FileText size={25} />
             <span>Software &amp; Device Licenses</span>
           </h2>
-          <p className="text-xs text-gray-500 dark:text-slate-400 font-medium mt-1">
-            Track company-wise subscriptions, license keys, seat allocations, and user or hardware device assignments (Firewall, Server, PC).
+          <p className="text-xs sm:text-sm font-medium mt-1">
+            Track company-wise subscriptions, license keys, seat allocations, and user or hardware device assignments.
           </p>
         </div>
 
-        <button 
+        <button
+          type="button"
           onClick={() => {
             setEditingLicense(null);
             setIsAddEditModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-5 py-3 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wider transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-black/20 active:scale-95 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
-          <Plus size={16} />
+          <Plus size={15} />
           <span>Add License</span>
         </button>
       </div>
@@ -499,7 +500,7 @@ export default function SoftwareLicenses() {
                           <button 
                             type="button"
                             onClick={() => handleOpenAssign(license)}
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-xl transition-all cursor-pointer"
                             title="Assign Hardware Device or Employee to License"
                           >
                             {isDeviceLicense ? <Server size={16} /> : <UserPlus size={16} />}
@@ -508,7 +509,7 @@ export default function SoftwareLicenses() {
                           <button 
                             type="button"
                             onClick={() => handleEdit(license)}
-                            className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all cursor-pointer"
                             title="Edit License Information"
                           >
                             <Edit size={16} />
@@ -517,7 +518,7 @@ export default function SoftwareLicenses() {
                           <button 
                             type="button"
                             onClick={() => setDeletingLicense(license)}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                             title="Delete License"
                           >
                             <Trash2 size={16} />

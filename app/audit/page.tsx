@@ -306,25 +306,21 @@ export default function PhysicalAuditPage() {
     <div className="space-y-8 pb-12">
       {/* Header */}
       <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-black text-gray-900 dark:text-white tracking-tight">Physical Asset Audit</h1>
-            <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-full">
-              Live Floor Mode
-            </span>
-          </div>
-          <p className="text-gray-500 dark:text-slate-400 font-medium mt-1">
-            Scan physical QR tags or barcodes to verify assets, record condition, and track missing equipment.
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Physical Asset Audit</h1>
+          <p className="font-medium text-xs sm:text-sm mt-1">
+            Live floor mode — scan physical QR tags or barcodes to verify assets, record condition, and track missing equipment.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-start sm:justify-end gap-2 shrink-0">
           <button
+            type="button"
             onClick={handlePrintAuditReport}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl font-bold transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0 cursor-pointer"
             title="Print physical asset audit variance report"
           >
-            <Printer size={16} className="text-mainetti-800" />
+            <Printer size={14} />
             <span>Audit Variance Report</span>
           </button>
         </div>

@@ -188,7 +188,13 @@ export default function Dashboard() {
   // Interactive Dashboard Controls
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const searchQueryRef = useRef(searchQuery);
+
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
 
   const [counterMode, setCounterMode] = useState<"tickets" | "assets">("tickets");
   const [donutMode, setDonutMode] = useState<"tickets" | "assets">("tickets");
@@ -221,6 +227,9 @@ export default function Dashboard() {
         !searchBoxRef.current.contains(e.target as Node)
       ) {
         setSearchOpen(false);
+        if (!searchQueryRef.current.trim()) {
+          setIsSearchFocused(false);
+        }
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -1384,7 +1393,12 @@ export default function Dashboard() {
           {/* Center-Right Live Search Bar */}
           <div
             ref={searchBoxRef}
-            className="relative w-full lg:w-[440px] xl:w-[490px] shrink-0"
+            className={cn(
+              "relative transition-all duration-300 ease-in-out shrink-0 mx-auto lg:mx-0",
+              isSearchFocused || searchOpen || searchQuery.trim()
+                ? "w-full sm:w-[410px]"
+                : "w-64 sm:w-72 md:w-80 ml-auto lg:ml-0"
+            )}
           >
             <form
               onSubmit={handleSearchSubmit}
@@ -1397,7 +1411,10 @@ export default function Dashboard() {
               <input
                 type="text"
                 value={searchQuery}
-                onFocus={() => setSearchOpen(true)}
+                onFocus={() => {
+                  setIsSearchFocused(true);
+                  setSearchOpen(true);
+                }}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setSearchOpen(true);
@@ -2653,7 +2670,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* RIGHT RAIL (3 COLS — Announcements/Alerts, Operational Tools, Compliance & Help) */}
+        {/* RIGHT RAIL (3 COLS — Alerts, Knowledge Base Shortcuts/Notifications, Tools, Compliance) */}
         <aside className="xl:col-span-3 space-y-5 min-w-0">
           {/* Card 1: Alerts & Notices (Announcements) */}
           <motion.section
@@ -2691,7 +2708,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {actionAlerts.slice(0, 4).map((item) => (
+                {actionAlerts.slice(0, 3).map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -2734,107 +2751,11 @@ export default function Dashboard() {
             )}
           </motion.section>
 
-          {/* Card 2: Operational Tools (Knowledge Base & Workflows) */}
+          {/* Card 2: Knowledge Base & Tutorials Shortcuts / New Upload Notifications */}
           <motion.section
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.18 }}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <BookOpen
-                  size={17}
-                  className="text-[#851435] dark:text-rose-400 shrink-0"
-                />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  Operational Tools
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => router.push("/settings")}
-                className="text-[11px] font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Settings →
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {operationalTools.map((tool) => (
-                <button
-                  key={tool.label}
-                  type="button"
-                  onClick={tool.onClick}
-                  className="w-full py-2.5 flex items-center justify-between gap-2.5 text-left group hover:text-[#851435] dark:hover:text-rose-400 transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <tool.icon
-                      size={15}
-                      className="text-slate-400 group-hover:text-[#851435] dark:group-hover:text-rose-400 shrink-0 transition-colors"
-                    />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 group-hover:text-[#851435] dark:group-hover:text-rose-400 truncate">
-                      {tool.label}
-                    </span>
-                  </span>
-                  <ArrowRight
-                    size={13}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-[#851435] group-hover:translate-x-0.5 transition-all shrink-0"
-                  />
-                </button>
-              ))}
-            </div>
-          </motion.section>
-
-          {/* Card 3: Compliance & IT Help Desk Card */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.24 }}
-            className="rounded-2xl bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] text-white p-5 shadow-md"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold tracking-tight">
-                Compliance &amp; Support
-              </h3>
-              <LifeBuoy size={17} className="text-rose-200" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 py-3 border-y border-white/15 text-xs tabular-nums">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
-                  Audit Verified
-                </p>
-                <p className="text-lg font-bold mt-0.5">{auditCoveragePct}%</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
-                  Signed Slips
-                </p>
-                <p className="text-lg font-bold mt-0.5">
-                  {stats.signedSlipsCount}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-rose-100/85 mt-3 mb-4 leading-relaxed">
-              Need immediate assistance or want to log an IT support session?
-            </p>
-
-            <button
-              type="button"
-              onClick={() => router.push("/support")}
-              className="w-full py-2.5 bg-white hover:bg-rose-50 text-[#851435] rounded-xl font-bold text-xs transition-colors cursor-pointer"
-            >
-              Open Support Center
-            </button>
-          </motion.section>
-
-          {/* Card 4: Knowledge Base & Tutorials Shortcuts / New Upload Notifications */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.28 }}
+            transition={{ duration: 0.35, delay: 0.16 }}
             className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
           >
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -2862,9 +2783,9 @@ export default function Dashboard() {
             </div>
 
             {filteredKnowledge.length === 0 ? (
-              <div className="py-3 space-y-2.5">
+              <div className="py-2 space-y-2.5">
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  No PDF or Word tutorials uploaded yet. Add SOP guides to pin quick shortcuts here.
+                  Upload PDF or Word tutorials &amp; SOP guides to display quick shortcuts and new-upload notifications here.
                 </p>
                 {canEdit("knowledge_base") && (
                   <button
@@ -2950,6 +2871,102 @@ export default function Dashboard() {
                 )}
               </>
             )}
+          </motion.section>
+
+          {/* Card 3: Operational Tools */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.22 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Wrench
+                  size={17}
+                  className="text-[#851435] dark:text-rose-400 shrink-0"
+                />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Operational Tools
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/settings")}
+                className="text-[11px] font-bold text-[#851435] dark:text-rose-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Settings →
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {operationalTools.map((tool) => (
+                <button
+                  key={tool.label}
+                  type="button"
+                  onClick={tool.onClick}
+                  className="w-full py-2.5 flex items-center justify-between gap-2.5 text-left group hover:text-[#851435] dark:hover:text-rose-400 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <tool.icon
+                      size={15}
+                      className="text-slate-400 group-hover:text-[#851435] dark:group-hover:text-rose-400 shrink-0 transition-colors"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 group-hover:text-[#851435] dark:group-hover:text-rose-400 truncate">
+                      {tool.label}
+                    </span>
+                  </span>
+                  <ArrowRight
+                    size={13}
+                    className="text-slate-300 dark:text-slate-600 group-hover:text-[#851435] group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </button>
+              ))}
+            </div>
+          </motion.section>
+
+          {/* Card 4: Compliance & IT Help Desk Card */}
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.28 }}
+            className="rounded-2xl bg-gradient-to-br from-[#851435] via-[#70132E] to-[#450719] text-white p-5 shadow-md"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold tracking-tight">
+                Compliance &amp; Support
+              </h3>
+              <LifeBuoy size={17} className="text-rose-200" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 py-3 border-y border-white/15 text-xs tabular-nums">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
+                  Audit Verified
+                </p>
+                <p className="text-lg font-bold mt-0.5">{auditCoveragePct}%</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/80">
+                  Signed Slips
+                </p>
+                <p className="text-lg font-bold mt-0.5">
+                  {stats.signedSlipsCount}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-rose-100/85 mt-3 mb-4 leading-relaxed">
+              Need immediate assistance or want to log an IT support session?
+            </p>
+
+            <button
+              type="button"
+              onClick={() => router.push("/support")}
+              className="w-full py-2.5 bg-white hover:bg-rose-50 text-[#851435] rounded-xl font-bold text-xs transition-colors cursor-pointer"
+            >
+              Open Support Center
+            </button>
           </motion.section>
         </aside>
       </div>

@@ -1067,38 +1067,38 @@ export default function SimCardsPage() {
   return (
     <div className="space-y-6 pb-12">
       {/* Top Bar */}
-      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <Smartphone className="text-mainetti-800 dark:text-rose-400" size={26} />
+      <div className="sticky-page-header flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <Smartphone size={26} />
             <span>Corporate SIM &amp; Credit Limits</span>
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
+          <p className="text-xs sm:text-sm font-medium mt-1">
             Manage employee mobile numbers, monthly credit limits, over-limit deductions, and export contacts (.vcf) for Android &amp; iPhone.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start xl:justify-end gap-2 shrink-0">
           {unsyncedPhoneEmployees.length > 0 && (
             <button
               type="button"
               onClick={openSyncEmployeesModal}
-              className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 text-sky-900 dark:text-sky-200 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl text-xs font-semibold transition-all backdrop-blur-sm whitespace-nowrap shrink-0 cursor-pointer"
               title="Pull phone numbers already saved in Employee Directory without re-typing"
             >
-              <RefreshCw size={16} className="text-sky-700 dark:text-sky-300" />
-              <span>Sync Employee Numbers ({unsyncedPhoneEmployees.length})</span>
+              <RefreshCw size={14} />
+              <span>Sync Numbers ({unsyncedPhoneEmployees.length})</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setIsExportModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-mainetti-300 text-gray-800 dark:text-slate-100 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl text-xs font-semibold transition-all backdrop-blur-sm whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Contact size={17} className="text-mainetti-800 dark:text-rose-400" />
+            <Contact size={14} />
             <span>
-              Export Contacts (.vcf)
+              Export .vcf
               {selectedSimIds.length > 0 ? ` (${selectedSimIds.length})` : ""}
             </span>
           </button>
@@ -1106,10 +1106,10 @@ export default function SimCardsPage() {
           <button
             type="button"
             onClick={openAddSimModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-mainetti-950/20 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-black/20 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus size={17} />
-            <span>Add Corporate SIM</span>
+            <Plus size={15} />
+            <span>Add SIM</span>
           </button>
         </div>
       </div>
@@ -1680,7 +1680,7 @@ export default function SimCardsPage() {
                             type="button"
                             onClick={() => handleDownloadSingleVcf(sim)}
                             title="Download single contact (.vcf for Android & iPhone)"
-                            className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg transition-colors cursor-pointer"
                           >
                             <Download size={15} />
                           </button>
@@ -1688,7 +1688,7 @@ export default function SimCardsPage() {
                             type="button"
                             onClick={() => openBillModal(sim)}
                             title="Log / Edit Monthly Bill"
-                            className="p-1.5 text-gray-400 hover:text-sky-700 hover:bg-sky-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors cursor-pointer"
                           >
                             <Receipt size={15} />
                           </button>
@@ -1696,7 +1696,7 @@ export default function SimCardsPage() {
                             type="button"
                             onClick={() => openAssignModal(sim)}
                             title="Assign, Reassign, or Return SIM"
-                            className="p-1.5 text-gray-400 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors cursor-pointer"
                           >
                             <ArrowRightLeft size={15} />
                           </button>
@@ -1704,7 +1704,7 @@ export default function SimCardsPage() {
                             type="button"
                             onClick={() => openEditSimModal(sim)}
                             title="Edit SIM & Credit Limit"
-                            className="p-1.5 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
                           >
                             <Pencil size={15} />
                           </button>
@@ -1712,7 +1712,7 @@ export default function SimCardsPage() {
                             type="button"
                             onClick={() => setDeleteTarget({ type: "sim", item: sim })}
                             title="Delete SIM"
-                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 size={15} />
                           </button>

@@ -48,6 +48,7 @@ export interface CustomAppUser {
   status?: string;
   permissions?: string;
   twoFactorEnabled?: boolean;
+  photoUrl?: string;
 }
 
 export interface Pending2FAState {
@@ -135,7 +136,8 @@ interface AuthContextType {
     backupCodes: string[];
   }) => Promise<ActionResult>;
   disableTwoFactor: (verificationCodeOrPassword: string) => Promise<ActionResult>;
-  logout: () => Promise<void>;
+  updateUserPhoto: (photoUrl: string) => Promise<ActionResult>;
+  logout: () => Promise<string | void>;
   getAccessToken: () => Promise<string | null>;
 }
 
@@ -233,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const authorized = admin || data.status === "Active";
             applyResolvedPermissions(data.permissions, data.role, currentUser.email, data.username);
             setIsAuthorized(authorized);
+            setUser({ ...currentUser, photoUrl: data.photoUrl || currentUser.photoURL || "" });
           } else {
             // Check if an admin-created doc already exists for this email
             const byEmailSnap = email
@@ -244,6 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const authorized = admin || data.status === "Active";
               applyResolvedPermissions(data.permissions, data.role, currentUser.email, data.username);
               setIsAuthorized(authorized);
+              setUser({ ...currentUser, photoUrl: data.photoUrl || currentUser.photoURL || "" });
             } else {
               const initialRole = isDefaultAdmin ? "Admin" : "User";
               const initialMatrix = parsePermissionMatrix(null, initialRole, isDefaultAdmin);
@@ -261,6 +265,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               await setDoc(userDocRef, userData);
               applyResolvedPermissions(userData.permissions, initialRole, currentUser.email, userData.username);
               setIsAuthorized(true);
+              setUser({ ...currentUser, photoUrl: currentUser.photoURL || "" });
             }
           }
         } catch (err) {
@@ -426,6 +431,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           status: userData.status || "Active",
           permissions: serializePermissionMatrix(resolvedMatrix),
           twoFactorEnabled: Boolean(userData.twoFactorEnabled),
+          photoUrl: userData.photoUrl || "",
         };
 
         // Check if 2FA is active on this account
@@ -911,6 +917,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const updateUserPhoto = async (photoUrl: string): Promise<ActionResult> => {
+    if (!user) return { ok: false, error: "You must be signed in." };
+    try {
+      const found = await findUserDoc(
+        (user as CustomAppUser).username || undefined,
+        user.uid,
+        user.email
+      );
+      const targetDocId =
+        found?.id || (user.uid === "super_admin_ronju" ? "admin_super" : user.uid);
+
+      await setDoc(
+        doc(db, "users", targetDocId),
+        {
+          photoUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      const updatedUser = { ...user, photoUrl };
+      setUser(updatedUser);
+      if (typeof window !== "undefined") {
+        const stored = localStorage.getItem("mainetti_auth_session");
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            const updatedSession = { ...parsed, photoUrl };
+            localStorage.setItem("mainetti_auth_session", JSON.stringify(updatedSession));
+            setUser(updatedSession);
+          } catch {}
+        }
+      }
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || "Failed to update profile picture." };
+    }
+  };
+
   /**
    * Disable 2FA after confirming valid 6-digit TOTP code or current password
    */
@@ -1147,6 +1192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         getUserSecuritySummary,
         enableTwoFactor,
         disableTwoFactor,
+        updateUserPhoto,
         logout,
         getAccessToken,
       }}
@@ -1158,8 +1204,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
+  if (!context) {
+    return {
+      user: null,
+      loading: true,
+      isAdmin: false,
+      userRole: "Viewer",
+      permissionMatrix: createEmptyMatrix(),
+      hasPermission: () => false,
+      canRead: () => false,
+      canView: () => false,
+      canEdit: () => false,
+      refreshUserPermissions: async () => {},
+      isAuthorized: () => false,
+      accessToken: null,
+      hasSheetsAccess: false,
+      authError: null,
+      clearAuthError: () => {},
+      pending2FA: null,
+      signIn: async () => {},
+      loginWithCredentials: async () => ({ success: false }),
+      verifyLogin2FA: async () => ({ success: false }),
+      cancelPending2FA: () => {},
+      lookupAccountForRecovery: async () => ({ found: false }),
+      changePasswordSelfService: async () => ({ ok: false }),
+      resetPasswordWithVerification: async () => ({ ok: false }),
+      requestAdminPasswordReset: async () => ({ ok: false }),
+      getUserSecuritySummary: async () => ({ docId: null, username: "", email: "", hasLocalPassword: false, twoFactorEnabled: false, twoFactorMethod: "", backupCodesRemaining: 0 }),
+      enableTwoFactor: async () => ({ ok: false }),
+      disableTwoFactor: async () => ({ ok: false }),
+      updateUserPhoto: async () => {},
+      logout: async () => {},
+      getAccessToken: async () => null,
+    } as any;
   }
   return context;
 }

@@ -392,7 +392,7 @@ export function parsePermissionMatrix(
 
   if (parsed && typeof parsed === "object") {
     const sourceMatrix = parsed.matrix && typeof parsed.matrix === "object" ? parsed.matrix : parsed;
-    const base = createEmptyMatrix();
+    const base = getDefaultMatrixForRole(role);
     let hasAnyKey = false;
     for (const mod of PERMISSION_MODULES) {
       if (sourceMatrix[mod.id] && typeof sourceMatrix[mod.id] === "object") {

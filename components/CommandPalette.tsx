@@ -28,6 +28,7 @@ import {
   Laptop,
   Smartphone,
   LifeBuoy,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
@@ -38,7 +39,7 @@ import { cn } from "@/lib/utils";
 
 interface SearchHit {
   id: string;
-  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM";
+  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM" | "Tutorial";
   title: string;
   subtitle: string;
   href: string;
@@ -73,6 +74,7 @@ const KIND_TO_MODULE: Record<SearchHit["kind"], PermissionModuleId> = {
   Accessory: "accessories",
   ISP: "internet",
   SIM: "sim_cards",
+  Tutorial: "knowledge_base",
 };
 
 export default function CommandPalette({ isOpen, onClose, records }: CommandPaletteProps) {
@@ -155,6 +157,19 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
             module: "dashboard",
             onSelect: () => {
               router.push("/");
+              onClose();
+            },
+          },
+          {
+            id: "nav-kb",
+            section: "Navigation",
+            title: "Knowledge Base & Tutorials",
+            subtitle: "Upload & view PDF, DOC, DOCX tutorials and IT SOP guides",
+            badge: "/knowledge-base",
+            icon: BookOpen,
+            module: "knowledge_base",
+            onSelect: () => {
+              router.push("/knowledge-base");
               onClose();
             },
           },
@@ -389,6 +404,8 @@ export default function CommandPalette({ isOpen, onClose, records }: CommandPale
             ? MailCheck
             : r.kind === "Accessory"
             ? Boxes
+            : r.kind === "Tutorial"
+            ? BookOpen
             : Laptop,
         onSelect: () => {
           router.push(r.href);

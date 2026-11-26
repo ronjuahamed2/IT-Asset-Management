@@ -704,7 +704,7 @@ function TicketingSystemContent() {
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Header Banner */}
       <div className="itsm-hero-banner flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative z-10 space-y-1.5">
+        <div className="relative z-10 min-w-0 flex-1 space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-rose-300">
             <Sparkles size={14} /> {brandName} Service Desk
           </div>
@@ -714,23 +714,26 @@ function TicketingSystemContent() {
           </p>
         </div>
 
-        <div className="relative z-10 flex items-center gap-3">
-          <button 
+        <div className="relative z-10 flex flex-wrap sm:flex-nowrap items-center justify-start md:justify-end gap-2 shrink-0">
+          <button
+            type="button"
             onClick={handleExportTicketsCSV}
-            className="px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer backdrop-blur-md"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold text-xs transition-all cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
             title="Download CSV report of tickets"
           >
-            <Download size={15} />
-            <span className="hidden sm:inline">Export CSV</span>
+            <Download size={14} />
+            <span>Export CSV</span>
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => {
               setAutoPopulatedNotice(null);
               setIsCreateModalOpen(true);
             }}
-            className="px-5 py-2.5 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs sm:text-sm transition-all shadow-lg flex items-center gap-2 active:scale-95 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-black/20 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus size={17} /> Open Ticket
+            <Plus size={15} />
+            <span>Open Ticket</span>
           </button>
         </div>
       </div>
@@ -1084,7 +1087,7 @@ function TicketingSystemContent() {
                           <button 
                             type="button"
                             onClick={() => setActiveTicket(ticket)}
-                            className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-xl transition-all cursor-pointer"
                             title="View details & responses"
                           >
                             <ChevronRight size={18} />
@@ -1092,7 +1095,7 @@ function TicketingSystemContent() {
                           <button 
                             type="button"
                             onClick={() => setTicketToDelete(ticket)}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                             title="Delete Ticket"
                           >
                             <Trash2 size={16} />

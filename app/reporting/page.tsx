@@ -31,6 +31,8 @@ import { collection, onSnapshot } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { downloadCsv } from "@/lib/google-sheets";
 import { cn, matchesSisterConcern } from "@/lib/utils";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 export default function Reporting() {
   const { user } = useAuth();
@@ -114,6 +116,72 @@ export default function Reporting() {
   const totalSoftwareCost = companyLicenses.reduce((sum, l) => sum + (Number(l.cost) || 0), 0);
   const totalSimCreditPool = companySims.reduce((sum, s) => sum + (Number(s.creditLimit) || 0), 0);
   const totalIspMonthlySpend = companyIsps.reduce((sum, i) => sum + (Number(i.monthlyCost) || 0), 0);
+
+  const exportActiveTabPDF = () => {
+    setExportMessage(null);
+    try {
+      const doc = new jsPDF("l", "mm", "a4");
+      const brandSlug = brandName.replace(/[^a-zA-Z0-9]/g, "_");
+      const compSlug = selectedCompany === "All" ? "All_Companies" : selectedCompany.replace(/[^a-zA-Z0-9]/g, "_");
+
+      doc.setFontSize(16);
+      doc.setTextColor(133, 20, 53);
+      doc.text(`${brandName} - ${activeReportTab.toUpperCase()} REPORT`, 14, 15);
+      doc.setFontSize(10);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`Scope: ${selectedCompany} | Generated: ${new Date().toLocaleDateString()}`, 14, 22);
+
+      let headers: string[] = [];
+      let data: any[][] = [];
+
+      if (activeReportTab === "hardware") {
+        headers = ["Asset Name", "Serial Number", "Category", "Company", "Status", "Location", "Assigned", "Cost"];
+        data = companyAssets.map(a => [a.name || "", a.serialNumber || "", a.category || "", a.sisterConcern || defaultCompany, a.status || "", a.location || "", a.employee?.name || "Unassigned", a.purchaseCost || 0]);
+      } else if (activeReportTab === "software") {
+        headers = ["Software Name", "License Key", "Company", "Compliance", "Max Seats", "Assigned", "Cost"];
+        data = companyLicenses.map(l => [l.name || "", l.licenseKey || "", l.sisterConcern || defaultCompany, l.complianceStatus || "", l.maxInstallations || 0, l.assignedUsers?.length || l.installations || 0, l.cost || 0]);
+      } else if (activeReportTab === "sims") {
+        headers = ["Mobile Number", "Operator", "Plan Type", "Company", "Employee", "Credit Limit", "Status"];
+        data = companySims.map(s => [s.mobileNumber || "", s.operator || "", s.planType || "", s.sisterConcern || defaultCompany, s.employeeName || "In Stock", s.creditLimit || 0, s.status || ""]);
+      } else if (activeReportTab === "tickets") {
+        headers = ["Ticket No", "Title", "Category", "Priority", "Status", "Requester", "Assigned To"];
+        data = companyTickets.map(t => [t.ticketNumber || "", t.title || "", t.category || "", t.priority || "", t.status || "", t.requesterName || "", t.assignedTo || ""]);
+      } else if (activeReportTab === "maintenance") {
+        headers = ["Asset Name", "Type", "Scheduled Date", "Status", "Vendor", "Cost"];
+        data = companyMaintenance.map(m => [m.asset?.name || "Asset", m.maintenanceType || "", m.scheduledDate || "", m.status || "", m.vendorName || "", m.cost || 0]);
+      } else if (activeReportTab === "audits") {
+        headers = ["Audit ID", "Auditor", "Scanned", "Variance", "Timestamp"];
+        data = companyAudits.map(au => [au.id, au.auditorName || "Admin", au.scannedCount || 0, au.varianceCount || 0, au.createdAt || ""]);
+      } else if (activeReportTab === "handover") {
+        headers = ["Slip Number", "Employee Name", "Department", "Sister Concern", "Date"];
+        data = companySlips.map(sl => [sl.slipNumber || "", sl.employeeName || "", sl.department || "", sl.sisterConcern || defaultCompany, sl.createdAt || ""]);
+      } else if (activeReportTab === "emails") {
+        headers = ["Email", "Account Type", "Employee", "Duo MFA", "Status", "Cost"];
+        data = companyEmails.map(em => [em.email || "", em.accountType || "", em.employeeName || "", em.duoStatus || "", em.accountStatus || "", em.monthlyCost || 0]);
+      } else if (activeReportTab === "isp") {
+        headers = ["Provider", "Location", "Bandwidth", "Public IP", "Cost", "Status"];
+        data = companyIsps.map(i => [i.providerName || "", i.location || "", i.bandwidth || "", i.publicIp || "", i.monthlyCost || 0, i.status || ""]);
+      }
+
+      autoTable(doc, {
+        startY: 28,
+        head: [headers],
+        body: data,
+        theme: "grid",
+        headStyles: { fillColor: [115, 16, 43] },
+        styles: { fontSize: 8 },
+      });
+
+      doc.save(`${brandSlug}_${compSlug}_${activeReportTab}_Report.pdf`);
+      toast.success("PDF Report Downloaded", "File successfully exported.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate PDF report.");
+    }
+  };
+
+  const exportActiveTabExcel = () => {
+    exportActiveTabCSV();
+  };
 
   // Export CSV based on active tab
   const exportActiveTabCSV = () => {
@@ -338,29 +406,31 @@ export default function Reporting() {
   return (
     <div className="space-y-6 sm:space-y-8 pb-12 print:space-y-4">
       {/* Top Header */}
-      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <BarChart3 className="text-mainetti-800 dark:text-rose-400" size={28} />
+      <div className="sticky-page-header flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <BarChart3 size={26} />
             <span>Central Enterprise Reporting System</span>
           </h2>
-          <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">
+          <p className="font-medium text-xs sm:text-sm mt-1">
             Access and export all operational reports, asset inventories, licenses, SIM bills, tickets, and audits from one place.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
-          <button 
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-start lg:justify-end gap-2 shrink-0">
+          <button
+            type="button"
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200 rounded-xl font-bold border border-gray-200 dark:border-slate-800 shadow-2xs hover:bg-gray-50 transition-all text-xs sm:text-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Printer size={16} />
+            <Printer size={14} />
             <span>Print Report</span>
           </button>
-          <button 
+          <button
+            type="button"
             onClick={exportActiveTabCSV}
-            className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 text-xs sm:text-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold transition-all shadow-md shadow-black/20 active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download size={16} />
+            <Download size={14} />
             <span>Export Active CSV</span>
           </button>
         </div>

@@ -307,7 +307,6 @@ export default function SisterConcernManagement() {
         isDefault: sc.id === scItem.id || sc.name === scItem.name,
       }));
       await updateSettings({ 
-        companyName: scItem.name,
         sisterConcerns: updated 
       });
       setActionMessage({ type: "success", text: `'${scItem.name}' is now set as the primary default company!` });

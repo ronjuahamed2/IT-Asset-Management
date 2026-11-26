@@ -497,43 +497,43 @@ export default function NetworkInfrastructurePage() {
   return (
     <div className="space-y-6 pb-16">
       {/* Page Header */}
-      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <Network className="text-mainetti-800 dark:text-rose-400" size={26} />
+      <div className="sticky-page-header flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <Network size={26} />
             <span>Network Infrastructure &amp; IPAM</span>
           </h1>
-          <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">
-            Manage core routers, managed switches, firewalls, Wi-Fi access points, VLANs, and IP subnets
+          <p className="font-medium text-xs sm:text-sm mt-1">
+            Manage core routers, managed switches, firewalls, Wi-Fi access points, VLANs, and IP subnets.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-start lg:justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 hover:bg-gray-50 text-gray-800 dark:text-slate-200 rounded-xl font-bold text-xs shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold text-xs backdrop-blur-sm whitespace-nowrap shrink-0 cursor-pointer transition-all"
           >
-            <Download size={15} />
+            <Download size={14} />
             <span>Export CSV</span>
           </button>
           {activeTab === "devices" ? (
             <button
               type="button"
               onClick={openAddDeviceModal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-bold text-xs shadow-md shadow-mainetti-950/20 cursor-pointer active:scale-95"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs shadow-md shadow-black/20 whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-all"
             >
-              <Plus size={16} />
+              <Plus size={15} />
               <span>Add Network Device</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={openAddSubnetModal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl font-bold text-xs shadow-md shadow-mainetti-950/20 cursor-pointer active:scale-95"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold text-xs shadow-md shadow-black/20 whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-all"
             >
-              <Plus size={16} />
-              <span>Add IP Subnet / VLAN</span>
+              <Plus size={15} />
+              <span>Add IP Subnet</span>
             </button>
           )}
         </div>
@@ -804,7 +804,7 @@ export default function NetworkInfrastructurePage() {
                             <button
                               type="button"
                               onClick={() => openEditDeviceModal(d)}
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                              className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer"
                               title="Edit Device"
                             >
                               <Pencil size={14} />
@@ -812,7 +812,7 @@ export default function NetworkInfrastructurePage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: "device", item: d })}
-                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                              className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
                               title="Delete Device"
                             >
                               <Trash2 size={14} />
@@ -911,7 +911,7 @@ export default function NetworkInfrastructurePage() {
                             <button
                               type="button"
                               onClick={() => openEditSubnetModal(s)}
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                              className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer"
                               title="Edit Subnet"
                             >
                               <Pencil size={14} />
@@ -919,7 +919,7 @@ export default function NetworkInfrastructurePage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: "subnet", item: s })}
-                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                              className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
                               title="Delete Subnet"
                             >
                               <Trash2 size={14} />

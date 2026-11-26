@@ -15,7 +15,7 @@ export default function PortalFooter() {
       <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
         <BrandLogo size={22} tone="white" className="w-5 h-5 shrink-0" />
         <span className="font-bold text-white">
-          {settings.companyName || "Mainetti Bangladesh Pvt. Ltd."}
+          Mainetti Bangladesh
         </span>
         <span className="text-slate-600" aria-hidden="true">
           |
@@ -39,26 +39,6 @@ export default function PortalFooter() {
         >
           <Headphones size={14} className="text-rose-400" />
           <span>IT Helpdesk</span>
-        </button>
-        <span className="text-slate-600" aria-hidden="true">
-          |
-        </span>
-        <button
-          type="button"
-          onClick={() => router.push("/support")}
-          className="hover:text-white transition-colors font-semibold cursor-pointer whitespace-nowrap"
-        >
-          Support
-        </button>
-        <span className="text-slate-600" aria-hidden="true">
-          |
-        </span>
-        <button
-          type="button"
-          onClick={() => router.push("/reporting")}
-          className="hover:text-white transition-colors font-semibold cursor-pointer whitespace-nowrap"
-        >
-          Reports
         </button>
       </div>
     </footer>

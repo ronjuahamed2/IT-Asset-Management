@@ -160,23 +160,24 @@ export default function MaintenancePage() {
     <div className="space-y-8">
       {/* Header */}
       <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <Wrench className="text-mainetti-800 dark:text-rose-400" size={28} />
-            <span>Hardware Maintenance & Servicing</span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <Wrench size={26} />
+            <span>Hardware Maintenance &amp; Servicing</span>
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 font-medium mt-1">
+          <p className="text-xs sm:text-sm font-medium mt-1">
             Track equipment repairs, scheduled servicing, parts replacement, and maintenance costs by company.
           </p>
         </div>
-        <button 
+        <button
+          type="button"
           onClick={() => {
             setEditingMaintenance(null);
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-6 py-3 bg-mainetti-800 text-white rounded-2xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold transition-all shadow-md shadow-black/20 active:scale-95 cursor-pointer text-xs whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
-          <Plus size={18} />
+          <Plus size={15} />
           <span>Schedule Service</span>
         </button>
       </div>
@@ -416,14 +417,14 @@ export default function MaintenancePage() {
                               setIsModalOpen(true);
                             }}
                             title="Edit Service Record"
-                            className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all cursor-pointer"
                           >
                             <Edit size={16} />
                           </button>
                           <button 
                             onClick={() => setRecordToDelete(record)}
                             title="Delete Record"
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                            className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                           >
                             <Trash2 size={16} />
                           </button>

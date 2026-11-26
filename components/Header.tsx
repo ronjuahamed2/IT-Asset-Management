@@ -1,13 +1,15 @@
 "use client";
 
-import { Search, Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, Laptop, Users, FileText, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal, Smartphone, Check, CheckCheck, RotateCcw } from "lucide-react";
+import { Bell, Menu, User, Settings, LogOut, LogIn, X, CheckCircle2, AlertTriangle, ShieldCheck, Building2, Ticket, Wrench, MailCheck, Boxes, Palette, Wifi, Sun, Moon, Terminal, Smartphone, Check, CheckCheck, RotateCcw, BookOpen, PanelLeft, PanelTop, ChevronDown, Camera } from "lucide-react";
+import Link from "next/link";
 import { useState, useEffect, useMemo, useRef } from "react";
+import EmployeeAvatar, { compressAvatarImage } from "@/components/EmployeeAvatar";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
-import { cn, matchesSisterConcern } from "@/lib/utils";
+import { cn, formatPortalSubtitle, matchesSisterConcern } from "@/lib/utils";
 import { collection, onSnapshot } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import BrandLogo from "@/components/BrandLogo";
@@ -19,7 +21,7 @@ interface HeaderProps {
 
 interface AlertItem {
   id: string;
-  type: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp" | "sim";
+  type: "warranty" | "license" | "maintenance" | "ticket" | "email" | "accessory" | "isp" | "sim" | "knowledge";
   title: string;
   description: string;
   link: string;
@@ -28,7 +30,7 @@ interface AlertItem {
 
 interface SearchHit {
   id: string;
-  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM";
+  kind: "Asset" | "Employee" | "License" | "Ticket" | "Email" | "Accessory" | "ISP" | "SIM" | "Tutorial";
   title: string;
   subtitle: string;
   href: string;
@@ -41,9 +43,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
 
-  // Live Quick Search state
-  const [searchTerm, setSearchTerm] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  // Live Command Palette data state
   const [searchAssets, setSearchAssets] = useState<any[]>([]);
   const [searchEmployees, setSearchEmployees] = useState<any[]>([]);
   const [searchLicenses, setSearchLicenses] = useState<any[]>([]);
@@ -52,15 +52,39 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const [searchAccessories, setSearchAccessories] = useState<any[]>([]);
   const [searchIsps, setSearchIsps] = useState<any[]>([]);
   const [searchSims, setSearchSims] = useState<any[]>([]);
+  const [searchKnowledge, setSearchKnowledge] = useState<any[]>([]);
 
   const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const profilePhotoInputRef = useRef<HTMLInputElement>(null);
 
-  const { user, signIn, logout, isAdmin, userRole, canRead, authError, clearAuthError } = useAuth();
-  const { settings, activeSisterConcern, setActiveSisterConcern, updateSettings } = useSettings();
+  const { user, signIn, logout, isAdmin, userRole, canRead, authError, clearAuthError, updateUserPhoto } = useAuth();
+  const { settings, activeSisterConcern, setActiveSisterConcern, navLayout, toggleNavLayout, updateSettings } = useSettings();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const router = useRouter();
-  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressAvatarImage(file, 200);
+      const res = await updateUserPhoto(compressed);
+      if (res.ok) {
+        toast.info("Profile picture updated successfully!");
+      } else {
+        toast.error(res.error || "Failed to update profile picture.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to process image.");
+    }
+    if (e.target) e.target.value = "";
+  };
+
+  const handleToggleNavLayout = () => {
+    const nextLabel = navLayout === "top" ? "Left Sidebar" : "Top Navigation Bar";
+    toggleNavLayout();
+    toast.info(`Switched to ${nextLabel}`);
+  };
 
   const cycleSidebarTheme = async () => {
     const order: Array<"slate" | "light" | "burgundy"> = ["slate", "light", "burgundy"];
@@ -79,7 +103,6 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         setIsCommandOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         setIsCommandOpen(false);
-        setIsSearchOpen(false);
         setIsNotificationsOpen(false);
         setIsProfileOpen(false);
       }
@@ -154,6 +177,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         case "accessory": return canRead("accessories");
         case "isp": return canRead("internet");
         case "sim": return canRead("sim_cards");
+        case "knowledge": return canRead("knowledge_base");
         default: return true;
       }
     };
@@ -173,6 +197,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         case "accessory": return canRead("accessories");
         case "isp": return canRead("internet");
         case "sim": return canRead("sim_cards");
+        case "knowledge": return canRead("knowledge_base");
         default: return true;
       }
     };
@@ -191,6 +216,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       setSearchAccessories([]);
       setSearchIsps([]);
       setSearchSims([]);
+      setSearchKnowledge([]);
       return;
     }
 
@@ -516,6 +542,43 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       ]);
     });
 
+    // 11. Knowledge Base newly uploaded tutorials (last 7 days) + search cache
+    const unsubKnowledge = onSnapshot(collection(db, "knowledge_base"), (snapshot) => {
+      const kbDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+      setSearchKnowledge(kbDocs);
+
+      const kbAlerts: AlertItem[] = [];
+      kbDocs.forEach((data) => {
+        if (!matchesSisterConcern(data.sisterConcern, activeSisterConcern, defaultCompany)) return;
+        const rawDate = data.createdAt;
+        let createdDate: Date | null = null;
+        if (rawDate && typeof rawDate?.toDate === "function") {
+          createdDate = rawDate.toDate();
+        } else if (rawDate && typeof rawDate?.seconds === "number") {
+          createdDate = new Date(rawDate.seconds * 1000);
+        } else if (rawDate) {
+          const parsed = new Date(rawDate);
+          if (!isNaN(parsed.getTime())) createdDate = parsed;
+        }
+        if (createdDate && now.getTime() - createdDate.getTime() <= 7 * 24 * 60 * 60 * 1000) {
+          const ext = (data.fileExtension || (data.externalUrl ? "LINK" : "GUIDE")).toUpperCase();
+          kbAlerts.push({
+            id: `kb-new-${data.id}`,
+            type: "knowledge",
+            title: `New ${ext} Tutorial`,
+            description: `${data.title || "IT Guide"} (${data.category || "General"})`,
+            link: `/knowledge-base?open=${data.id}`,
+            urgency: "medium",
+          });
+        }
+      });
+
+      setAlerts(prev => [
+        ...prev.filter(a => a.type !== "knowledge"),
+        ...kbAlerts.slice(0, 10)
+      ]);
+    });
+
     return () => {
       unsubAssets();
       unsubLicenses();
@@ -527,182 +590,9 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
       unsubIsps();
       unsubSims();
       unsubSimBills();
+      unsubKnowledge();
     };
   }, [user, activeSisterConcern, defaultCompany, currencyCode]);
-
-  // Global search results (respecting Read permissions)
-  const searchResults: SearchHit[] = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return [];
-
-    const hits: SearchHit[] = [];
-
-    if (canRead("assets")) {
-      searchAssets
-        .filter(a =>
-          a.name?.toLowerCase().includes(q) ||
-          a.serialNumber?.toLowerCase().includes(q) ||
-          a.hostName?.toLowerCase().includes(q) ||
-          a.category?.toLowerCase().includes(q) ||
-          a.ipAddress?.toLowerCase().includes(q) ||
-          a.macAddress?.toLowerCase().includes(q) ||
-          a.rackPort?.toLowerCase().includes(q) ||
-          a.location?.toLowerCase().includes(q)
-        )
-        .slice(0, 5)
-        .forEach(a => {
-          const netParts = [
-            a.hostName ? `Host: ${a.hostName}` : "",
-            a.ipAddress ? `IP: ${a.ipAddress}` : "",
-            a.macAddress ? `MAC: ${a.macAddress}` : "",
-            a.rackPort ? a.rackPort : "",
-          ].filter(Boolean);
-          hits.push({
-            id: `asset-${a.id}`,
-            kind: "Asset",
-            title: a.name,
-            subtitle: `SN: ${a.serialNumber} · ${a.status}${netParts.length ? ` · ${netParts.join(" · ")}` : ""}`,
-            href: `/assets?search=${encodeURIComponent(a.hostName || a.serialNumber || a.name)}`
-          });
-        });
-    }
-
-    if (canRead("employees")) {
-      searchEmployees
-        .filter(e =>
-          e.name?.toLowerCase().includes(q) ||
-          e.email?.toLowerCase().includes(q) ||
-          e.phone?.toLowerCase().includes(q) ||
-          e.employeeId?.toLowerCase().includes(q) ||
-          e.lineManagerName?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(e => hits.push({
-          id: `emp-${e.id}`,
-          kind: "Employee",
-          title: e.name,
-          subtitle: `${e.department || "Staff"}${e.phone ? ` · ${e.phone}` : ""} · ${e.email}`,
-          href: "/employees"
-        }));
-    }
-
-    if (canRead("software")) {
-      searchLicenses
-        .filter(l =>
-          l.name?.toLowerCase().includes(q) ||
-          l.licenseKey?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(l => hits.push({
-          id: `lic-${l.id}`,
-          kind: "License",
-          title: l.name,
-          subtitle: `Expires: ${l.expiryDate || "N/A"}`,
-          href: "/software"
-        }));
-    }
-
-    if (canRead("tickets")) {
-      searchTickets
-        .filter(t =>
-          t.title?.toLowerCase().includes(q) ||
-          t.ticketNumber?.toLowerCase().includes(q) ||
-          t.requesterName?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(t => hits.push({
-          id: `tkt-${t.id}`,
-          kind: "Ticket",
-          title: t.title,
-          subtitle: `${t.ticketNumber || "Ticket"} • ${t.status}`,
-          href: "/tickets"
-        }));
-    }
-
-    if (canRead("emails")) {
-      searchEmails
-        .filter(em =>
-          em.email?.toLowerCase().includes(q) ||
-          em.displayName?.toLowerCase().includes(q) ||
-          em.duoDevice?.toLowerCase().includes(q) ||
-          em.hardwareTokenSerial?.toLowerCase().includes(q) ||
-          em.vpnProfile?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(em => hits.push({
-          id: `eml-${em.id}`,
-          kind: "Email",
-          title: em.email,
-          subtitle: `Duo: ${em.duoStatus} • Cynet: ${em.cynetStatus ?? em.signetStatus ?? "Unprotected"} • VPN: ${em.vpnStatus || "Not Enrolled"}`,
-          href: "/emails"
-        }));
-    }
-
-    if (canRead("accessories")) {
-      searchAccessories
-        .filter(acc =>
-          acc.name?.toLowerCase().includes(q) ||
-          acc.sku?.toLowerCase().includes(q) ||
-          acc.category?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(acc => {
-          const available = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
-          hits.push({
-            id: `acc-${acc.id}`,
-            kind: "Accessory",
-            title: acc.name,
-            subtitle: `${acc.category} • ${available} available`,
-            href: "/accessories"
-          });
-        });
-    }
-
-    if (canRead("internet")) {
-      searchIsps
-        .filter(isp =>
-          isp.providerName?.toLowerCase().includes(q) ||
-          isp.connectionLabel?.toLowerCase().includes(q) ||
-          isp.location?.toLowerCase().includes(q) ||
-          isp.publicIp?.toLowerCase().includes(q) ||
-          isp.circuitId?.toLowerCase().includes(q) ||
-          isp.routerMac?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(isp => {
-          hits.push({
-            id: `isp-${isp.id}`,
-            kind: "ISP",
-            title: `${isp.providerName}${isp.connectionLabel ? ` (${isp.connectionLabel})` : ""}`,
-            subtitle: `${isp.location} · ${isp.bandwidth || isp.connectionType}${isp.publicIp ? ` · ${isp.publicIp}` : ""} · ${isp.status}`,
-            href: "/internet"
-          });
-        });
-    }
-
-    if (canRead("sim_cards")) {
-      searchSims
-        .filter(sim =>
-          sim.mobileNumber?.toLowerCase().includes(q) ||
-          sim.employeeName?.toLowerCase().includes(q) ||
-          sim.operator?.toLowerCase().includes(q) ||
-          sim.department?.toLowerCase().includes(q) ||
-          sim.sisterConcern?.toLowerCase().includes(q)
-        )
-        .slice(0, 3)
-        .forEach(sim => {
-          hits.push({
-            id: `sim-${sim.id}`,
-            kind: "SIM",
-            title: `${sim.mobileNumber}${sim.employeeName ? ` — ${sim.employeeName}` : ""}`,
-            subtitle: `${sim.operator || "SIM"} · Limit: ${settings.currency || "BDT"} ${(Number(sim.creditLimit) || 0).toLocaleString()} · ${sim.status}`,
-            href: "/sim-cards",
-          });
-        });
-    }
-
-    return hits;
-  }, [searchTerm, searchAssets, searchEmployees, searchLicenses, searchTickets, searchEmails, searchAccessories, searchIsps, searchSims, settings.currency, canRead]);
 
   const allPaletteRecords: SearchHit[] = useMemo(() => {
     const hits: SearchHit[] = [];
@@ -750,6 +640,40 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         })
       );
     }
+    if (canRead("software")) {
+      searchLicenses.forEach((l) =>
+        hits.push({
+          id: `lic-${l.id}`,
+          kind: "License",
+          title: l.name,
+          subtitle: `Expires: ${l.expiryDate || "N/A"}`,
+          href: "/software",
+        })
+      );
+    }
+    if (canRead("emails")) {
+      searchEmails.forEach((em) =>
+        hits.push({
+          id: `eml-${em.id}`,
+          kind: "Email",
+          title: em.email,
+          subtitle: `Duo: ${em.duoStatus || "N/A"} · VPN: ${em.vpnStatus || "Not Enrolled"}`,
+          href: "/emails",
+        })
+      );
+    }
+    if (canRead("accessories")) {
+      searchAccessories.forEach((acc) => {
+        const available = Math.max(0, (Number(acc.totalQty) || 0) - (Number(acc.issuedQty) || 0));
+        hits.push({
+          id: `acc-${acc.id}`,
+          kind: "Accessory",
+          title: acc.name,
+          subtitle: `${acc.category || "Accessory"} · ${available} available`,
+          href: "/accessories",
+        });
+      });
+    }
     if (canRead("tickets")) {
       searchTickets.forEach((t) =>
         hits.push({
@@ -761,8 +685,19 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
         })
       );
     }
+    if (canRead("knowledge_base")) {
+      searchKnowledge.forEach((kb) =>
+        hits.push({
+          id: `kb-${kb.id}`,
+          kind: "Tutorial",
+          title: kb.title || "IT Tutorial",
+          subtitle: `${(kb.fileExtension || "GUIDE").toUpperCase()} · ${kb.category || "General"}`,
+          href: `/knowledge-base?open=${kb.id}`,
+        })
+      );
+    }
     return hits;
-  }, [searchAssets, searchEmployees, searchTickets, searchIsps, searchSims, canRead]);
+  }, [searchAssets, searchEmployees, searchLicenses, searchEmails, searchAccessories, searchTickets, searchIsps, searchSims, searchKnowledge, canRead]);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -788,7 +723,6 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
   const navigateTo = (path: string) => {
     setIsProfileOpen(false);
     setIsNotificationsOpen(false);
-    setIsSearchOpen(false);
     router.push(path);
   };
 
@@ -798,119 +732,74 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
   return (
     <>
-    <header className="h-16 sm:h-20 bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-30 transition-colors">
-      {/* Left Area: Mobile Hamburger Button & Quick Search */}
-      <div className="flex items-center gap-3">
+    <header className="h-16 sm:h-[74px] bg-white dark:bg-slate-900 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-40 shrink-0 transition-colors">
+      {/* Left Area: Mobile Hamburger Button & Top-Mode Brand Lockup */}
+      <div className="flex items-center gap-3 xl:gap-5 min-w-0">
         <button 
           onClick={onToggleSidebar}
           aria-label="Open Navigation Menu"
-          className="p-2.5 text-gray-600 dark:text-slate-300 hover:text-mainetti-800 hover:bg-mainetti-50 dark:hover:bg-slate-800 active:bg-mainetti-100 rounded-xl transition-all lg:hidden active:scale-95 cursor-pointer"
+          className="p-2.5 text-gray-600 dark:text-slate-300 hover:text-mainetti-800 hover:bg-mainetti-50 dark:hover:bg-slate-800 active:bg-mainetti-100 rounded-xl transition-all lg:hidden active:scale-95 cursor-pointer shrink-0"
         >
           <Menu size={22} />
         </button>
 
+        {/* Mobile Brand Lockup */}
         <div className="flex items-center gap-2.5 lg:hidden min-w-0">
           <div className="w-8 h-8 flex items-center justify-center overflow-hidden shrink-0 bg-transparent">
             <BrandLogo size={30} tone="auto" />
           </div>
-          <span className="text-sm font-bold text-gray-900 dark:text-white tracking-tight truncate max-w-[150px] sm:max-w-[220px]">
-            {settings.companyName || "Mainetti IT"}
+          <span className="text-sm font-bold text-gray-900 dark:text-white tracking-tight truncate max-w-[160px] sm:max-w-[220px]">
+            Mainetti Bangladesh
           </span>
         </div>
 
-        <div className="relative hidden md:block w-72 lg:w-96">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-          <input 
-            ref={searchInputRef}
-            type="text"
-            value={searchTerm}
-            onFocus={() => setIsSearchOpen(true)}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setIsSearchOpen(true);
-            }}
-            placeholder="Search assets, IP, MAC, ISP, staff..."
-            className="w-full pl-10 pr-20 py-2 bg-gray-50 dark:bg-slate-950 border border-gray-200/80 dark:border-slate-800 rounded-xl text-xs sm:text-sm font-medium text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-mainetti-300 focus:ring-2 focus:ring-mainetti-50 dark:focus:ring-mainetti-900/30 outline-none transition-all"
-          />
-          {searchTerm ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm("");
-                setIsSearchOpen(false);
-              }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 dark:hover:text-slate-200 cursor-pointer"
+        {/* Desktop Two-Tier Brand Lockup (visible when Top Navigation Bar is active) */}
+        {navLayout === "top" && (
+          <div className="hidden lg:flex items-center gap-3.5 shrink-0">
+            <Link
+              href="/"
+              prefetch={false}
+              className="flex items-center gap-2.5 group outline-none shrink-0"
             >
-              <X size={14} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsCommandOpen(true)}
-              title="Open Command Palette (Ctrl + K)"
-              className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-semibold text-gray-500 dark:text-slate-300 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-md absolute right-2.5 top-1/2 -translate-y-1/2 hover:border-mainetti-300 cursor-pointer"
-            >
-              <Terminal size={10} />
-              <span>Ctrl K</span>
-            </button>
-          )}
-
-          {isSearchOpen && searchTerm.trim().length > 0 && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setIsSearchOpen(false)} />
-              <div className="absolute top-full left-0 mt-2 w-96 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-2xl shadow-2xl p-3 z-50 space-y-1.5 max-h-[360px] overflow-y-auto">
-                {searchResults.length === 0 ? (
-                  <p className="text-xs text-gray-400 font-medium text-center py-6">
-                    No results found for &quot;{searchTerm}&quot;
-                  </p>
-                ) : (
-                  searchResults.map(hit => (
-                    <button
-                      key={hit.id}
-                      type="button"
-                      onClick={() => {
-                        setSearchTerm("");
-                        navigateTo(hit.href);
-                      }}
-                      className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-mainetti-50/70 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-slate-800 text-mainetti-800 dark:text-rose-400 flex items-center justify-center shrink-0">
-                        {hit.kind === "Asset" && <Laptop size={15} />}
-                        {hit.kind === "Employee" && <Users size={15} />}
-                        {hit.kind === "License" && <FileText size={15} />}
-                        {hit.kind === "Ticket" && <Ticket size={15} />}
-                        {hit.kind === "Email" && <MailCheck size={15} />}
-                        {hit.kind === "Accessory" && <Boxes size={15} />}
-                        {hit.kind === "ISP" && <Wifi size={15} />}
-                        {hit.kind === "SIM" && <Smartphone size={15} />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{hit.title}</p>
-                        <p className="text-[11px] text-gray-500 dark:text-slate-400 truncate">{hit.subtitle}</p>
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 rounded-md shrink-0">
-                        {hit.kind}
-                      </span>
-                    </button>
-                  ))
-                )}
+              <div className="w-10 h-10 flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-transform">
+                <BrandLogo size={38} tone="auto" className="w-9 h-9" />
               </div>
-            </>
-          )}
-        </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-[15px] font-black tracking-tight text-slate-900 dark:text-white leading-tight whitespace-nowrap">
+                  Mainetti Bangladesh
+                </span>
+                <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                  IT Operations &amp; Assets
+                </span>
+              </div>
+            </Link>
+
+            <div className="w-[2px] h-8 bg-[#851435]/80 dark:bg-rose-500/75 rounded-full shrink-0" />
+
+            <div className="flex flex-col min-w-0">
+              <span className="text-[16px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight whitespace-nowrap">
+                {formatPortalSubtitle(settings.portalSubtitle)}
+              </span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight truncate max-w-[180px] xl:max-w-[240px]">
+                {settings.divisionName || "IT Service Management"}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Center/Right Area: Sister Concern Switcher, Notifications & User Profile */}
-      <div className="flex items-center gap-2.5 sm:gap-4">
+      {/* Center/Right Area: Sister Concern Switcher, Layout Toggle, Theme, Notifications & User Profile */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+
         {/* Sister Concern Switcher Dropdown */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 dark:bg-slate-950 hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-800 rounded-xl transition-all shadow-2xs">
+        <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-gray-50 dark:bg-slate-950 hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-800 rounded-xl transition-all shadow-2xs">
           <Building2 size={15} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
           <div className="flex flex-col text-left">
-            <span className="text-[9px] font-bold uppercase text-gray-400 tracking-wider hidden sm:block">Sister Concern</span>
+            <span className="text-[9px] font-bold uppercase text-gray-400 tracking-wider hidden sm:block leading-none mb-0.5">Sister Concern</span>
             <select
               value={activeSisterConcern}
               onChange={(e) => setActiveSisterConcern(e.target.value)}
-              className="bg-transparent text-xs font-bold text-gray-800 dark:text-slate-100 outline-none cursor-pointer pr-1 truncate max-w-[140px] sm:max-w-[200px]"
+              className="bg-transparent text-xs font-bold text-gray-800 dark:text-slate-100 outline-none cursor-pointer pr-1 truncate max-w-[120px] sm:max-w-[165px]"
               title="Filter by Company / Sister Concern"
             >
               <option value="All">All Sister Concerns</option>
@@ -923,6 +812,27 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           </div>
         </div>
 
+        {/* 1-Click Navigation Layout Switcher (Top Navigation Bar <-> Left Sidebar) */}
+        <button
+          type="button"
+          onClick={handleToggleNavLayout}
+          title={navLayout === "top" ? "Switch to Left Sidebar Menu" : "Switch to Top Navigation Bar"}
+          aria-label={navLayout === "top" ? "Switch to Left Sidebar Menu" : "Switch to Top Navigation Bar"}
+          className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 hover:border-mainetti-200 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:text-mainetti-800 dark:hover:text-rose-300 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          {navLayout === "top" ? (
+            <>
+              <PanelLeft size={15} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
+              <span>Sidebar</span>
+            </>
+          ) : (
+            <>
+              <PanelTop size={15} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
+              <span>Top Menu</span>
+            </>
+          )}
+        </button>
+
         {/* Dark / Light Workspace Theme Toggle */}
         <button
           type="button"
@@ -932,7 +842,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           }}
           title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
           aria-label="Toggle Dark Mode"
-          className="p-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 text-gray-700 dark:text-amber-300 transition-all cursor-pointer"
+          className="p-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 text-gray-700 dark:text-amber-300 transition-all cursor-pointer shrink-0"
         >
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
         </button>
@@ -943,21 +853,23 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           onClick={() => setIsCommandOpen(true)}
           title="Command Palette (Ctrl + K)"
           aria-label="Open Command Palette"
-          className="p-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-300 transition-all cursor-pointer md:hidden"
+          className="p-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-300 transition-all cursor-pointer md:hidden shrink-0"
         >
           <Terminal size={16} />
         </button>
 
-        {/* 1-Click Sidebar Theme Switcher */}
-        <button
-          type="button"
-          onClick={cycleSidebarTheme}
-          title={`Switch Sidebar Theme (Current: ${settings.sidebarTheme || "slate"})`}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 hover:border-mainetti-200 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:text-mainetti-800 transition-all cursor-pointer"
-        >
-          <Palette size={15} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
-          <span className="capitalize hidden xl:inline">{settings.sidebarTheme || "slate"}</span>
-        </button>
+        {/* 1-Click Sidebar Theme Switcher (only shown when Left Sidebar is active) */}
+        {navLayout === "sidebar" && (
+          <button
+            type="button"
+            onClick={cycleSidebarTheme}
+            title={`Switch Sidebar Theme (Current: ${settings.sidebarTheme || "slate"})`}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 hover:bg-mainetti-50 dark:hover:bg-slate-800 hover:border-mainetti-200 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:text-mainetti-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Palette size={15} className="text-mainetti-800 dark:text-rose-400 shrink-0" />
+            <span className="capitalize hidden xl:inline">{settings.sidebarTheme || "slate"}</span>
+          </button>
+        )}
 
         {/* Notifications Dropdown */}
         <div className="relative">
@@ -1056,6 +968,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                              alert.type === "accessory" ? <Boxes size={13} className="shrink-0" /> :
                              alert.type === "isp" ? <Wifi size={13} className="shrink-0" /> :
                              alert.type === "sim" ? <Smartphone size={13} className="shrink-0" /> :
+                             alert.type === "knowledge" ? <BookOpen size={13} className="shrink-0" /> :
                              <AlertTriangle size={13} className="shrink-0" />}
                             <span className="truncate">{alert.title}</span>
                           </p>
@@ -1131,19 +1044,20 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                 }}
                 aria-label="Open profile menu"
                 className={cn(
-                  "flex items-center gap-3 p-1.5 rounded-xl transition-all cursor-pointer active:scale-95",
-                  isProfileOpen ? "bg-gray-100 dark:bg-slate-800" : "hover:bg-gray-50 dark:hover:bg-slate-800"
+                  "flex items-center gap-2.5 p-1.5 pr-2.5 rounded-xl border border-transparent transition-all cursor-pointer active:scale-95",
+                  isProfileOpen
+                    ? "bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700"
+                    : "hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-200/80 dark:hover:border-slate-700"
                 )}
               >
-                <div className="w-9 h-9 rounded-xl bg-mainetti-800 text-white flex items-center justify-center font-bold text-sm shadow-md shadow-mainetti-950/25">
-                  {userInitials}
-                </div>
-                <div className="hidden lg:block text-left pr-1">
-                  <p className="text-sm font-bold text-gray-900 dark:text-slate-100 leading-tight">{userDisplayName}</p>
+                <EmployeeAvatar name={userDisplayName} photoUrl={(user as any)?.photoUrl} size="sm" />
+                <div className="hidden lg:block text-left">
+                  <p className="text-sm font-bold text-gray-900 dark:text-slate-100 leading-tight whitespace-nowrap">{userDisplayName}</p>
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">
                     {isAdmin ? "Administrator" : userRole || "User"}
                   </p>
                 </div>
+                <ChevronDown size={14} className={cn("hidden lg:block text-gray-400 transition-transform", isProfileOpen && "rotate-180")} />
               </button>
 
               {isProfileOpen && (
@@ -1152,21 +1066,74 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                     className="fixed inset-0 z-40" 
                     onClick={() => setIsProfileOpen(false)}
                   />
-                  <div className="absolute top-full right-0 mt-3 w-64 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="p-3.5 border-b border-gray-100 dark:border-slate-800 mb-1">
-                      <p className="text-sm font-bold text-gray-900 dark:text-slate-100 truncate">{userDisplayName}</p>
-                      <p className="text-xs text-gray-400 truncate">{userEmail}</p>
-                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <span className="inline-block text-[10px] font-bold text-mainetti-800 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md uppercase tracking-wider">
-                          {isAdmin ? "Admin Role" : `${userRole || "User"} Role`}
-                        </span>
-                        {(user as any)?.twoFactorEnabled && (
-                          <span className="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 px-2 py-0.5 rounded-md uppercase tracking-wider">
-                            2FA Active
+                  <div className="absolute top-full right-0 mt-3 w-72 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="p-3.5 border-b border-gray-100 dark:border-slate-800 mb-1 flex items-center gap-3">
+                      <div className="relative group shrink-0">
+                        <EmployeeAvatar name={userDisplayName} photoUrl={(user as any)?.photoUrl} size="lg" />
+                        <button
+                          type="button"
+                          onClick={() => profilePhotoInputRef.current?.click()}
+                          title="Upload Profile Picture"
+                          className="absolute inset-0 bg-slate-950/50 rounded-2xl flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        >
+                          <Camera size={16} />
+                        </button>
+                        <input
+                          ref={profilePhotoInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handlePhotoUpload}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-gray-900 dark:text-slate-100 truncate">{userDisplayName}</p>
+                        <p className="text-xs text-gray-400 truncate">{userEmail}</p>
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <span className="inline-block text-[10px] font-bold text-mainetti-800 dark:text-rose-300 bg-mainetti-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                            {isAdmin ? "Admin Role" : `${userRole || "User"} Role`}
                           </span>
-                        )}
+                          {(user as any)?.twoFactorEnabled && (
+                            <span className="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                              2FA Active
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        profilePhotoInputRef.current?.click();
+                      }}
+                      className="flex items-center gap-3 w-full px-3.5 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white rounded-xl transition-all cursor-pointer active:scale-98"
+                    >
+                      <Camera size={16} className="text-mainetti-800 dark:text-rose-400" />
+                      <span>Upload Profile Picture</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        handleToggleNavLayout();
+                      }}
+                      className="hidden lg:flex items-center gap-3 w-full px-3.5 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white rounded-xl transition-all cursor-pointer active:scale-98"
+                    >
+                      {navLayout === "top" ? (
+                        <>
+                          <PanelLeft size={16} className="text-mainetti-800 dark:text-rose-400" />
+                          <span>Switch to Left Sidebar</span>
+                        </>
+                      ) : (
+                        <>
+                          <PanelTop size={16} className="text-mainetti-800 dark:text-rose-400" />
+                          <span>Switch to Top Menu Bar</span>
+                        </>
+                      )}
+                    </button>
 
                     <button 
                       onClick={() => navigateTo("/settings?tab=security")}

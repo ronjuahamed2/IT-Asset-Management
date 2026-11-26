@@ -679,10 +679,7 @@ function SettingsContent() {
             <p className="text-[10px] text-slate-300 font-semibold uppercase tracking-wider">Active Role</p>
             <p className="font-bold text-white">{userRole || (isAdmin ? "Admin" : "User")}</p>
           </div>
-          <div className="px-3.5 py-2 bg-white/10 backdrop-blur-md border border-white/15 rounded-xl text-xs space-y-0.5">
-            <p className="text-[10px] text-slate-300 font-semibold uppercase tracking-wider">Database Engine</p>
-            <p className="font-mono font-bold text-emerald-300">{dbHealth?.mode === "mssql" ? "MS SQL" : "Firestore Cloud"}</p>
-          </div>
+
           {canViewSettingsData && (
             <a
               href="/api/database/export"
@@ -1828,9 +1825,7 @@ function SettingsContent() {
                         <h4 className="text-sm font-semibold">System Health &amp; Backups</h4>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                        {dbHealth?.mode === "mssql"
-                          ? "Local MS SQL Server engine active and synced."
-                          : "Cloud Firestore real-time synchronization active."}
+                        Real-time enterprise data persistence and secure backup active.
                       </p>
                     </div>
                     {canViewSettingsData && (

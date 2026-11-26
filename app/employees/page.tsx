@@ -430,48 +430,51 @@ export default function EmployeeList() {
   return (
     <div className="space-y-8">
       {/* Header Section */}
-      <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Employees Directory</h2>
-          <p className="text-gray-500 dark:text-slate-400 text-xs sm:text-sm">Manage company-wise staff, departments, and assigned IT resources.</p>
+      <div className="sticky-page-header flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Employees Directory</h2>
+          <p className="text-xs sm:text-sm font-medium mt-1">Manage company-wise staff, departments, and assigned IT resources.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start xl:justify-end gap-2 shrink-0">
           {canViewEmployees && (
             <button
+              type="button"
               onClick={() => setIsExportContactsOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 rounded-xl font-bold hover:border-mainetti-300 hover:bg-mainetti-50/50 dark:hover:bg-slate-800 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0 cursor-pointer"
               title="Export staff & corporate SIM contacts as .vcf for Android & iPhone"
             >
-              <Contact size={17} className="text-mainetti-800 dark:text-rose-400" />
+              <Contact size={14} />
               <span>Export .vcf</span>
             </button>
           )}
           {canEditEmployees && (
             <>
               <button
+                type="button"
                 onClick={() => setIsBulkImportOpen(true)}
-                className="flex items-center gap-2 px-4 py-2.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 rounded-xl font-bold hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-all shadow-xs text-xs sm:text-sm cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0 cursor-pointer"
                 title="Bulk import employees from Excel or CSV spreadsheet"
               >
-                <Upload size={18} className="text-purple-700 dark:text-purple-300" />
+                <Upload size={14} />
                 <span>Bulk Import</span>
               </button>
               <Link
                 href="/sheets"
-                className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-all shadow-xs text-xs sm:text-sm"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0"
                 title="Export or sync staff list with Google Sheets"
               >
-                <FileSpreadsheet size={18} />
+                <FileSpreadsheet size={14} />
                 <span>Google Sheets</span>
               </Link>
-              <button 
+              <button
+                type="button"
                 onClick={() => {
                   setEditingEmployee(null);
                   setIsModalOpen(true);
                 }}
-                className="flex items-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs sm:text-sm"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold transition-all shadow-md shadow-black/20 active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Plus size={18} />
+                <Plus size={15} />
                 <span>Add Employee</span>
               </button>
             </>
@@ -1068,8 +1071,8 @@ export default function EmployeeList() {
                                 className={cn(
                                   "p-2 rounded-xl transition-all cursor-pointer",
                                   employee.status === "Inactive"
-                                    ? "text-emerald-600 hover:bg-emerald-50"
-                                    : "text-gray-400 hover:text-rose-700 hover:bg-rose-50"
+                                    ? "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                    : "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40"
                                 )}
                               >
                                 {employee.status === "Inactive" ? <UserCheck size={16} /> : <UserX size={16} />}
@@ -1077,14 +1080,14 @@ export default function EmployeeList() {
                               <button 
                                 onClick={() => handleEdit(employee)}
                                 title="Edit Employee"
-                                className="p-2 text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all cursor-pointer"
+                                className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all cursor-pointer"
                               >
                                 <Edit size={16} />
                               </button>
                               <button 
                                 onClick={() => setEmployeeToDelete(employee)}
                                 title="Delete Employee"
-                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
+                                className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                               >
                                 <Trash2 size={16} />
                               </button>

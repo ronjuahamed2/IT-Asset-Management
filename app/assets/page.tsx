@@ -531,17 +531,17 @@ function AssetListContent() {
     <div className="space-y-6">
       {/* Header Section */}
       <div className="sticky-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">Assets Inventory</h1>
-          <p className="text-gray-500 dark:text-slate-400 font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise</p>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Assets Inventory</h1>
+          <p className="font-medium text-xs sm:text-sm mt-1">Manage, sync, and track your hardware resources company-wise.</p>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-start sm:justify-end gap-2 shrink-0">
           <Link
             href="/assets/scan"
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 rounded-xl font-bold hover:bg-gray-50 dark:hover:bg-slate-800 transition-all shadow-2xs text-xs whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl font-semibold transition-all backdrop-blur-sm text-xs whitespace-nowrap shrink-0"
             title="Scan QR tag on physical asset using camera or lookup"
           >
-            <Camera size={16} className="text-mainetti-800 dark:text-rose-400" />
+            <Camera size={14} />
             <span>Scan Tag</span>
           </Link>
           <button
@@ -551,9 +551,9 @@ function AssetListContent() {
               setSelectedAsset(null);
               setIsModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-mainetti-800 text-white rounded-xl font-bold hover:bg-mainetti-900 transition-all shadow-md shadow-mainetti-950/20 active:scale-95 cursor-pointer text-xs whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#851435] hover:bg-[#6d102b] text-white rounded-xl font-bold transition-all shadow-md shadow-black/20 active:scale-95 cursor-pointer text-xs whitespace-nowrap shrink-0"
           >
-            <Plus size={17} />
+            <Plus size={15} />
             <span>Add Asset</span>
           </button>
         </div>
@@ -1096,16 +1096,16 @@ function AssetListContent() {
                       <Eye size={14} /> View Details
                     </button>
                     <div className="flex items-center gap-1">
-                      <button onClick={() => setQrAsset(asset)} className="p-2 text-gray-500 hover:text-mainetti-800 rounded-lg cursor-pointer" title="QR Sticker">
+                      <button onClick={() => setQrAsset(asset)} className="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg cursor-pointer" title="QR Sticker">
                         <QrCode size={16} />
                       </button>
-                      <button onClick={() => { setSelectedAsset(asset); setModalType("assign"); setIsModalOpen(true); }} className="p-2 text-gray-500 hover:text-mainetti-800 rounded-lg cursor-pointer" title="Assign">
+                      <button onClick={() => { setSelectedAsset(asset); setModalType("assign"); setIsModalOpen(true); }} className="p-2 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg cursor-pointer" title="Assign">
                         <UserPlus size={16} />
                       </button>
-                      <button onClick={() => openQuickStatusModal(asset)} className="p-2 text-gray-500 hover:text-rose-700 rounded-lg cursor-pointer" title="Update Status">
+                      <button onClick={() => openQuickStatusModal(asset)} className="p-2 text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg cursor-pointer" title="Update Status">
                         <ArchiveRestore size={16} />
                       </button>
-                      <button onClick={() => { setSelectedAsset(asset); setModalType("edit"); setIsModalOpen(true); }} className="p-2 text-gray-500 hover:text-green-600 rounded-lg cursor-pointer" title="Edit">
+                      <button onClick={() => { setSelectedAsset(asset); setModalType("edit"); setIsModalOpen(true); }} className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg cursor-pointer" title="Edit">
                         <Pencil size={16} />
                       </button>
                     </div>
@@ -1277,14 +1277,14 @@ function AssetListContent() {
                             <button
                               onClick={() => setDetailAsset(asset)}
                               title="Quick View Asset Details"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <Eye size={16} />
                             </button>
                             <button 
                               onClick={() => setQrAsset(asset)}
                               title="Generate QR Code & Print Sticker Tag"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <QrCode size={16} />
                             </button>
@@ -1295,14 +1295,14 @@ function AssetListContent() {
                                 setIsModalOpen(true);
                               }}
                               title="Assign to Employee"
-                              className="p-1.5 text-gray-400 hover:text-mainetti-800 dark:hover:text-rose-400 hover:bg-mainetti-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <UserPlus size={16} />
                             </button>
                             <button 
                               onClick={() => openQuickStatusModal(asset)}
                               title="Move to Damaged Store / Update Status"
-                              className="p-1.5 text-gray-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <ArchiveRestore size={16} />
                             </button>
@@ -1313,14 +1313,14 @@ function AssetListContent() {
                                 setIsModalOpen(true);
                               }}
                               title="Edit Asset"
-                              className="p-1.5 text-gray-400 hover:text-green-600 dark:hover:text-emerald-400 hover:bg-green-50 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <Pencil size={16} />
                             </button>
                             <button 
                               onClick={() => setAssetToDelete(asset)}
                               title="Delete Asset"
-                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
+                              className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
                             >
                               <Trash2 size={16} />
                             </button>

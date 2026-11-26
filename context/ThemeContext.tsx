@@ -76,7 +76,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
-    throw new Error("useTheme must be used within a ThemeProvider");
+    return {
+      theme: "light",
+      toggleTheme: () => {},
+      setTheme: () => {},
+      tableDensity: "comfortable",
+      toggleTableDensity: () => {},
+      setTableDensity: () => {},
+    } as any;
   }
   return ctx;
 }
