@@ -732,7 +732,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
   return (
     <>
-    <header className="relative overflow-hidden h-16 sm:h-[74px] bg-white dark:bg-slate-900 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-40 shrink-0 transition-colors shadow-xs">
+    <header className="relative h-16 sm:h-[74px] bg-white dark:bg-slate-900 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-40 shrink-0 transition-colors shadow-xs">
       {/* Background Mainetti Building Watermark Image */}
       <div 
         className="absolute inset-0 bg-center bg-cover opacity-15 dark:opacity-10 pointer-events-none"
