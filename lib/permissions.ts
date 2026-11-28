@@ -27,6 +27,7 @@ export type PermissionModuleId =
   | "financials"
   | "reporting"
   | "sheets"
+  | "ai_insights"
   | "users"
   | "settings";
 
@@ -180,6 +181,13 @@ export const PERMISSION_MODULES: PermissionModuleDefinition[] = [
     group: "Finance & Administration",
     href: "/sheets",
     description: "Workbook synchronization with Google Sheets",
+  },
+  {
+    id: "ai_insights",
+    label: "AI & Forecasts",
+    group: "Finance & Administration",
+    href: "/ai-insights",
+    description: "Predictive maintenance, anomaly detection, natural language chat, and budget forecasting",
   },
   {
     id: "users",

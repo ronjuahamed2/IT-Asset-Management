@@ -111,3 +111,16 @@ export function isValidIpv4(value: string): boolean {
     return num >= 0 && num <= 255;
   });
 }
+
+export function formatCurrency(amount: number, currency: string = "BDT"): string {
+  if (isNaN(amount)) return "৳0";
+  try {
+    return new Intl.NumberFormat("en-BD", {
+      style: "currency",
+      currency: currency,
+      maximumFractionDigits: 0,
+    }).format(amount).replace("BDT", "৳").replace("BGN", "৳");
+  } catch {
+    return `৳${amount.toLocaleString()}`;
+  }
+}

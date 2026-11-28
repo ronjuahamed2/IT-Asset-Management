@@ -380,7 +380,7 @@ export default function UserManagement() {
   return (
     <div className="space-y-6">
       {/* Header Toolbar */}
-      <div className="sticky top-[4.5rem] sm:top-[5rem] z-20 flex flex-col md:flex-row md:items-center justify-between gap-3 py-2.5 -mx-1 px-1 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800/70">
+      <div className="sticky top-[4.5rem] sm:top-[5rem] z-20 flex flex-col md:flex-row md:items-center justify-between gap-3 py-3 px-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-2xs">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
           <input

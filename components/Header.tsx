@@ -732,7 +732,15 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
 
   return (
     <>
-    <header className="h-16 sm:h-[74px] bg-white dark:bg-slate-900 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-40 shrink-0 transition-colors">
+    <header className="relative overflow-hidden h-16 sm:h-[74px] bg-white dark:bg-slate-900 border-b border-gray-200/80 dark:border-slate-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-40 shrink-0 transition-colors shadow-xs">
+      {/* Background Mainetti Building Watermark Image */}
+      <div 
+        className="absolute inset-0 bg-center bg-cover opacity-15 dark:opacity-10 pointer-events-none"
+        style={{ backgroundImage: `url('/assets/aistudio/8a9603b4-124f-4884-b08d-d43ae10ee989_3c78c7f1.webp')` }}
+      />
+      
+      {/* Header Content Wrapper (100% Opaque, High Contrast) */}
+      <div className="relative z-10 flex items-center justify-between w-full h-full gap-3">
       {/* Left Area: Mobile Hamburger Button & Top-Mode Brand Lockup */}
       <div className="flex items-center gap-3 xl:gap-5 min-w-0">
         <button 
@@ -1219,6 +1227,7 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
           </div>
         </div>
       )}
+      </div>
     </header>
     <CommandPalette
       isOpen={isCommandOpen}

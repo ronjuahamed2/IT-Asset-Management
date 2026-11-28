@@ -32,6 +32,7 @@ import {
   Smartphone,
   Network,
   BookOpen,
+  Sparkles,
 } from "lucide-react";
 import { cn, formatPortalSubtitle } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
@@ -87,6 +88,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { icon: CreditCard, label: "Financials", href: "/financials", module: "financials" },
       { icon: BarChart3, label: "Reporting", href: "/reporting", module: "reporting" },
+      { icon: Sparkles, label: "AI & Forecasts", href: "/ai-insights", module: "ai_insights" },
       { icon: FileSpreadsheet, label: "Google Sheets", href: "/sheets", module: "sheets" },
       { icon: Settings, label: "Settings", href: "/settings", module: "settings", alwaysVisible: true },
     ],
