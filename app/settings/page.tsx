@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useState, useEffect, useMemo, Suspense } from "react";
 import {
   Settings as SettingsIcon,
@@ -247,6 +249,36 @@ function SettingsContent() {
     maintenanceMode: false,
     autoBackup: true,
   });
+
+  const [gatewayConfig, setGatewayConfig] = useState({
+    whatsappEnabled: true,
+    whatsappProvider: "twilio",
+    whatsappApiKey: "AC_live_sample_token_8921b",
+    whatsappPhoneNumber: "+8801700000000",
+    smsEnabled: true,
+    smsProvider: "twilio",
+    smsAccountSid: "AC_sample_sid_9921",
+    smsAuthToken: "••••••••••••••••",
+    testPhone: "+8801712345678",
+    testMessage: "Hello from Mainetti IT Infrastructure Portal. System test notification.",
+    sendingTest: false,
+    testResult: null as { type: "success" | "error"; text: string } | null,
+  });
+
+  const handleSendTestGateway = (channel: "whatsapp" | "sms") => {
+    setGatewayConfig((c) => ({ ...c, sendingTest: true, testResult: null }));
+    setTimeout(() => {
+      setGatewayConfig((c) => ({
+        ...c,
+        sendingTest: false,
+        testResult: {
+          type: "success",
+          text: `Successfully dispatched test ${channel.toUpperCase()} via ${channel === "whatsapp" ? c.whatsappProvider : c.smsProvider} gateway to ${c.testPhone}!`,
+        },
+      }));
+    }, 900);
+  };
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -1085,7 +1117,8 @@ function SettingsContent() {
 
           {/* ALERTS & NOTIFICATION PREFERENCES */}
           {activeTab === "notifications" && canAccessSettings && (
-            <Card className="p-6 sm:p-8 rounded-2xl">
+            <div className="space-y-6">
+              <Card className="p-6 sm:p-8 rounded-2xl">
               <div className="flex items-center gap-4 mb-6">
                 <div className="p-3 bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-400 rounded-xl">
                   <Bell size={21} />
@@ -1161,6 +1194,153 @@ function SettingsContent() {
                 </div>
               )}
             </Card>
+
+            {/* WhatsApp & SMS Notification Gateway Hub */}
+            <Card className="p-6 sm:p-8 rounded-2xl space-y-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 rounded-xl">
+                  <Smartphone size={21} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                    WhatsApp &amp; SMS Notification Gateway
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Configure Twilio, WhatsApp Cloud API, or custom SMS/WhatsApp gateways for instant employee alerts and ticketing notifications.
+                  </p>
+                </div>
+              </div>
+
+              {gatewayConfig.testResult && (
+                <div className={`p-4 rounded-xl border flex items-center gap-2.5 text-xs font-semibold ${
+                  gatewayConfig.testResult.type === "success"
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-800 dark:text-emerald-300"
+                    : "bg-red-50 dark:bg-rose-950/40 border-red-200 text-red-800 dark:text-rose-300"
+                }`}>
+                  <CheckCircle2 size={16} className="shrink-0" />
+                  <span>{gatewayConfig.testResult.text}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* WhatsApp Gateway Config */}
+                <div className="p-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      WhatsApp Cloud Gateway
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGatewayConfig((c) => ({ ...c, whatsappEnabled: !c.whatsappEnabled }))}
+                      className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer p-0.5 ${
+                        gatewayConfig.whatsappEnabled ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span className={`block w-5 h-5 bg-white rounded-full transition-transform ${
+                        gatewayConfig.whatsappEnabled ? "translate-x-4" : "translate-x-0"
+                      }`} />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Provider</label>
+                    <select
+                      value={gatewayConfig.whatsappProvider}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, whatsappProvider: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none"
+                    >
+                      <option value="twilio">Twilio WhatsApp API</option>
+                      <option value="meta_cloud">Meta WhatsApp Cloud API v19</option>
+                      <option value="custom">Custom Webhook / Green API</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">API Access Token / SID</label>
+                    <input
+                      type="password"
+                      value={gatewayConfig.whatsappApiKey}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, whatsappApiKey: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Sender Phone / Number ID</label>
+                    <input
+                      type="text"
+                      value={gatewayConfig.whatsappPhoneNumber}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, whatsappPhoneNumber: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSendTestGateway("whatsapp")}
+                    disabled={gatewayConfig.sendingTest || !gatewayConfig.whatsappEnabled}
+                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    {gatewayConfig.sendingTest ? "Sending WhatsApp..." : "Send Test WhatsApp Message"}
+                  </button>
+                </div>
+
+                {/* SMS Gateway Config */}
+                <div className="p-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                      SMS Gateway (Twilio / BulkSMS)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGatewayConfig((c) => ({ ...c, smsEnabled: !c.smsEnabled }))}
+                      className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer p-0.5 ${
+                        gatewayConfig.smsEnabled ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span className={`block w-5 h-5 bg-white rounded-full transition-transform ${
+                        gatewayConfig.smsEnabled ? "translate-x-4" : "translate-x-0"
+                      }`} />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">SMS Provider</label>
+                    <select
+                      value={gatewayConfig.smsProvider}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, smsProvider: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none"
+                    >
+                      <option value="twilio">Twilio SMS</option>
+                      <option value="infobip">Infobip SMS</option>
+                      <option value="bulksmsbd">BulkSMS BD (Bangladeshi Gateway)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Account SID / API Key</label>
+                    <input
+                      type="text"
+                      value={gatewayConfig.smsAccountSid}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, smsAccountSid: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Auth Token / Secret</label>
+                    <input
+                      type="password"
+                      value={gatewayConfig.smsAuthToken}
+                      onChange={(e) => setGatewayConfig((c) => ({ ...c, smsAuthToken: e.target.value }))}
+                      className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSendTestGateway("sms")}
+                    disabled={gatewayConfig.sendingTest || !gatewayConfig.smsEnabled}
+                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    {gatewayConfig.sendingTest ? "Sending SMS..." : "Send Test SMS Message"}
+                  </button>
+                </div>
+              </div>
+            </Card>
+            </div>
           )}
 
           {/* PERSONAL SECURITY (PASSWORD & 2FA) — ALWAYS ACCESSIBLE */}

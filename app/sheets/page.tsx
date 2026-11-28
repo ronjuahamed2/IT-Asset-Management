@@ -1332,7 +1332,7 @@ export default function GoogleSheetsSyncPage() {
                   <Upload size={20} />
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-gray-900">Import Google Sheet into Firebase</h2>
+                  <h2 className="text-lg font-black text-gray-900 dark:text-white">Import Google Sheet into Firebase</h2>
                   <p className="text-xs text-gray-500 font-medium">
                     Paste any Google Spreadsheet URL to preview rows and import directly into Firestore.
                   </p>

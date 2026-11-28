@@ -73,6 +73,15 @@ interface IspConnection {
   status: "Active" | "Down" | "Suspended" | "Disconnected";
   activeOutageId?: string;
   notes?: string;
+  planHistory?: Array<{
+    oldBandwidth: string;
+    newBandwidth: string;
+    oldCost: number;
+    newCost: number;
+    changedAt: string;
+    changedBy: string;
+    notes?: string;
+  }>;
   createdAt?: any;
   updatedAt?: any;
 }
@@ -178,6 +187,7 @@ export default function InternetIspPage() {
 
   // Detail Drawer & Webhook Info Modal
   const [drawerConnection, setDrawerConnection] = useState<IspConnection | null>(null);
+  const [historyConn, setHistoryConn] = useState<IspConnection | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [isWebhookModalOpen, setIsWebhookModalOpen] = useState(false);
 
@@ -589,6 +599,25 @@ export default function InternetIspPage() {
     }
     setSavingConn(true);
     try {
+      const costNum = Number(connForm.monthlyCost) || 0;
+      const bwNew = connForm.bandwidth.trim();
+      const existingHistory = editingConn?.planHistory || [];
+      const planChanged = editingConn && (bwNew !== editingConn.bandwidth || costNum !== editingConn.monthlyCost);
+      const updatedHistory = planChanged
+        ? [
+            ...existingHistory,
+            {
+              oldBandwidth: editingConn.bandwidth,
+              newBandwidth: bwNew,
+              oldCost: editingConn.monthlyCost,
+              newCost: costNum,
+              changedAt: new Date().toISOString(),
+              changedBy: user?.email || "Admin",
+              notes: `Plan changed from ${editingConn.bandwidth} @ ${formatCurrency(editingConn.monthlyCost)} to ${bwNew} @ ${formatCurrency(costNum)}`,
+            },
+          ]
+        : existingHistory;
+
       const payload = {
         providerName: connForm.providerName.trim(),
         connectionLabel: connForm.connectionLabel.trim(),
@@ -596,14 +625,15 @@ export default function InternetIspPage() {
         location: connForm.location.trim(),
         role: connForm.role,
         connectionType: connForm.connectionType,
-        bandwidth: connForm.bandwidth.trim(),
+        bandwidth: bwNew,
         publicIp: connForm.publicIp.trim(),
         gatewayIp: connForm.gatewayIp.trim(),
         circuitId: connForm.circuitId.trim(),
         routerMac: connForm.routerMac.trim(),
         startDate: connForm.startDate,
         contractExpiry: connForm.contractExpiry,
-        monthlyCost: Number(connForm.monthlyCost) || 0,
+        monthlyCost: costNum,
+        planHistory: updatedHistory,
         slaTargetPercent: Number(connForm.slaTargetPercent) || 99.5,
         nocPhone: connForm.nocPhone.trim(),
         nocEmail: connForm.nocEmail.trim(),
@@ -1406,6 +1436,14 @@ export default function InternetIspPage() {
                                   Log Down
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => setHistoryConn(conn)}
+                                title="View Bandwidth & Cost History Timeline"
+                                className="p-1.5 text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg cursor-pointer"
+                              >
+                                <History size={14} />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => openEditConnectionModal(conn)}
@@ -2347,6 +2385,63 @@ export default function InternetIspPage() {
           </form>
         )}
       </Modal>
+
+      {/* ISP Plan & Cost History Modal */}
+      {historyConn && (
+        <Modal
+          isOpen={true}
+          onClose={() => setHistoryConn(null)}
+          title={`Bandwidth & Cost History — ${historyConn.providerName} (${historyConn.location})`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
+              <p className="font-bold text-slate-900 dark:text-white text-sm">
+                {historyConn.providerName} {historyConn.connectionLabel ? `(${historyConn.connectionLabel})` : ""}
+              </p>
+              <p className="text-gray-500 dark:text-slate-400">
+                Current Bandwidth: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{historyConn.bandwidth || "N/A"}</strong> | Current Monthly Cost: <strong className="text-mainetti-800 dark:text-rose-400 font-mono text-sm">{formatCurrency(historyConn.monthlyCost)}</strong>
+              </p>
+            </div>
+
+            <div>
+              <h4 className="font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wide text-[11px] mb-2">
+                Bandwidth &amp; Monthly Bill Change History
+              </h4>
+              {(!historyConn.planHistory || historyConn.planHistory.length === 0) ? (
+                <p className="text-gray-400 italic p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl text-center">
+                  No previous bandwidth or cost changes recorded. Current plan is initial or unmodified.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {historyConn.planHistory.map((h, i) => (
+                    <div key={i} className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white">
+                          Bandwidth: <span className="text-amber-600 dark:text-amber-400">{h.oldBandwidth || "N/A"}</span> &rarr; <span className="text-emerald-600 dark:text-emerald-400">{h.newBandwidth || "N/A"}</span>
+                        </p>
+                        <p className="font-medium text-gray-600 dark:text-slate-300 mt-0.5">
+                          Monthly Cost: <span className="text-rose-600 dark:text-rose-400 font-mono">{formatCurrency(h.oldCost)}</span> &rarr; <span className="text-emerald-600 dark:text-emerald-400 font-mono">{formatCurrency(h.newCost)}</span>
+                        </p>
+                        <p className="text-[10px] text-gray-400 mt-1">By {h.changedBy || "Admin"} on {new Date(h.changedAt).toLocaleString()}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setHistoryConn(null)}
+                className="px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close History
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* DELETE CONFIRMATION MODAL */}
       <Modal

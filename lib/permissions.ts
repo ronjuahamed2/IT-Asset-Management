@@ -275,6 +275,7 @@ export function getDefaultMatrixForRole(role?: string): PermissionMatrix {
   const m = createUniformMatrix({ read: true, view: true, edit: false });
   m.tickets = { read: true, view: true, edit: true };
   m.help_desk = { read: true, view: true, edit: true };
+  m.knowledge_base = { read: true, view: true, edit: false };
   m.financials = { read: false, view: false, edit: false };
   m.users = { read: false, view: false, edit: false };
   m.settings = { read: false, view: false, edit: false };

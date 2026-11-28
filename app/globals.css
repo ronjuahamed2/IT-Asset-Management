@@ -185,3 +185,86 @@ html.dark table tbody tr:hover {
     color: #000000 !important;
   }
 }
+
+/* Comprehensive Global Dark Mode Overrides for Tables, Cards, Inputs, and Text */
+html.dark .bg-white,
+html.dark div[class*="bg-white"],
+html.dark card,
+html.dark .card {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #1e293b !important;
+}
+
+html.dark table {
+  color: #f1f5f9 !important;
+}
+
+html.dark th {
+  color: #94a3b8 !important;
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+html.dark td {
+  border-color: #1e293b !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark tr:hover td {
+  background-color: rgba(30, 41, 59, 0.6) !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark .text-gray-950,
+html.dark .text-gray-900,
+html.dark .text-gray-800,
+html.dark .text-gray-700,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-gray-600,
+html.dark .text-gray-500,
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .bg-gray-50,
+html.dark .bg-gray-100,
+html.dark .bg-slate-50 {
+  background-color: #111827 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-slate-100,
+html.dark .border-slate-200 {
+  border-color: #1f2937 !important;
+}
+
+html.dark [role="dialog"],
+html.dark .bg-white.rounded-2xl,
+html.dark .bg-white.rounded-3xl,
+html.dark div[class*="shadow-xl"] > div[class*="bg-white"] {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #1e293b !important;
+}
+
+

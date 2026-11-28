@@ -19,7 +19,8 @@ import {
   ClipboardCheck,
   FileSignature,
   MailCheck,
-  Wifi
+  Wifi,
+  Calendar
 } from "lucide-react";
 import Card from "@/components/Card";
 import TablePagination, { usePagination } from "@/components/TablePagination";
@@ -33,6 +34,24 @@ import { downloadCsv } from "@/lib/google-sheets";
 import { cn, matchesSisterConcern } from "@/lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+
+const matchesDateRange = (dateVal?: any, dateRangeFilter: string = "all") => {
+  if (dateRangeFilter === "all" || !dateVal) return true;
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return true;
+  const now = new Date();
+  if (dateRangeFilter === "this_month") {
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  }
+  if (dateRangeFilter === "last_30d") {
+    const diffDays = (now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+    return diffDays <= 30;
+  }
+  if (dateRangeFilter === "this_year") {
+    return d.getFullYear() === now.getFullYear();
+  }
+  return true;
+};
 
 export default function Reporting() {
   const { user } = useAuth();
@@ -58,6 +77,7 @@ export default function Reporting() {
     "hardware" | "software" | "sims" | "tickets" | "maintenance" | "audits" | "handover" | "emails" | "isp"
   >("hardware");
   const [tableSearch, setTableSearch] = useState("");
+  const [dateRangeFilter, setDateRangeFilter] = useState<"all" | "this_month" | "last_30d" | "this_year">("all");
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const brandName = settings.companyName || "Mainetti IT";
@@ -98,18 +118,18 @@ export default function Reporting() {
     setActiveSisterConcern(comp);
   };
 
-  // Filtered collections by selected company
-  const companyAssets = useMemo(() => assets.filter(a => matchesSisterConcern(a.sisterConcern, selectedCompany, defaultCompany)), [assets, selectedCompany, defaultCompany]);
-  const companyEmployees = useMemo(() => employees.filter(e => matchesSisterConcern(e.sisterConcern, selectedCompany, defaultCompany)), [employees, selectedCompany, defaultCompany]);
-  const companyLicenses = useMemo(() => licenses.filter(l => matchesSisterConcern(l.sisterConcern || defaultCompany, selectedCompany, defaultCompany) || l.sisterConcern === "Enterprise Shared"), [licenses, selectedCompany, defaultCompany]);
-  const companySims = useMemo(() => simCards.filter(s => matchesSisterConcern(s.sisterConcern, selectedCompany, defaultCompany)), [simCards, selectedCompany, defaultCompany]);
-  const companyBills = useMemo(() => simBills.filter(b => matchesSisterConcern(b.sisterConcern, selectedCompany, defaultCompany)), [simBills, selectedCompany, defaultCompany]);
-  const companyTickets = useMemo(() => tickets.filter(t => matchesSisterConcern(t.sisterConcern, selectedCompany, defaultCompany)), [tickets, selectedCompany, defaultCompany]);
-  const companyMaintenance = useMemo(() => maintenance.filter(m => matchesSisterConcern(m.sisterConcern, selectedCompany, defaultCompany)), [maintenance, selectedCompany, defaultCompany]);
-  const companyAudits = useMemo(() => audits.filter(au => matchesSisterConcern(au.sisterConcern, selectedCompany, defaultCompany)), [audits, selectedCompany, defaultCompany]);
-  const companySlips = useMemo(() => slips.filter(sl => matchesSisterConcern(sl.sisterConcern, selectedCompany, defaultCompany)), [slips, selectedCompany, defaultCompany]);
-  const companyEmails = useMemo(() => emails.filter(em => matchesSisterConcern(em.sisterConcern, selectedCompany, defaultCompany)), [emails, selectedCompany, defaultCompany]);
-  const companyIsps = useMemo(() => isps.filter(i => matchesSisterConcern(i.sisterConcern, selectedCompany, defaultCompany)), [isps, selectedCompany, defaultCompany]);
+  // Filtered collections by selected company & date range
+  const companyAssets = useMemo(() => assets.filter(a => matchesSisterConcern(a.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(a.createdAt || a.purchaseDate, dateRangeFilter)), [assets, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companyEmployees = useMemo(() => employees.filter(e => matchesSisterConcern(e.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns)), [employees, selectedCompany, defaultCompany, settings.sisterConcerns]);
+  const companyLicenses = useMemo(() => licenses.filter(l => (matchesSisterConcern(l.sisterConcern || defaultCompany, selectedCompany, defaultCompany, settings.sisterConcerns) || l.sisterConcern === "Enterprise Shared") && matchesDateRange(l.createdAt || l.purchaseDate, dateRangeFilter)), [licenses, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companySims = useMemo(() => simCards.filter(s => matchesSisterConcern(s.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(s.createdAt || s.issuedDate, dateRangeFilter)), [simCards, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companyBills = useMemo(() => simBills.filter(b => matchesSisterConcern(b.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns)), [simBills, selectedCompany, defaultCompany, settings.sisterConcerns]);
+  const companyTickets = useMemo(() => tickets.filter(t => matchesSisterConcern(t.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(t.createdAt, dateRangeFilter)), [tickets, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companyMaintenance = useMemo(() => maintenance.filter(m => matchesSisterConcern(m.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(m.scheduledDate || m.createdAt, dateRangeFilter)), [maintenance, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companyAudits = useMemo(() => audits.filter(au => matchesSisterConcern(au.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(au.createdAt, dateRangeFilter)), [audits, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companySlips = useMemo(() => slips.filter(sl => matchesSisterConcern(sl.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns) && matchesDateRange(sl.createdAt, dateRangeFilter)), [slips, selectedCompany, defaultCompany, settings.sisterConcerns, dateRangeFilter]);
+  const companyEmails = useMemo(() => emails.filter(em => matchesSisterConcern(em.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns)), [emails, selectedCompany, defaultCompany, settings.sisterConcerns]);
+  const companyIsps = useMemo(() => isps.filter(i => matchesSisterConcern(i.sisterConcern, selectedCompany, defaultCompany, settings.sisterConcerns)), [isps, selectedCompany, defaultCompany, settings.sisterConcerns]);
 
   // Overall Financial & Operations KPIs
   const totalHardwareValuation = companyAssets.reduce((sum, a) => sum + (Number(a.purchaseCost) || 0), 0);
@@ -507,6 +527,36 @@ export default function Reporting() {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Date Range Filter Bar */}
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-gray-100 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2">
+          <Calendar size={15} className="text-mainetti-800 dark:text-rose-400" />
+          <span className="text-xs font-bold text-gray-700 dark:text-slate-200">Date Range Filter:</span>
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: "all", label: "All Time (Cumulative)" },
+            { id: "this_month", label: "This Month" },
+            { id: "last_30d", label: "Last 30 Days" },
+            { id: "this_year", label: "This Year" },
+          ].map((range) => (
+            <button
+              key={range.id}
+              type="button"
+              onClick={() => setDateRangeFilter(range.id as any)}
+              className={cn(
+                "px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                dateRangeFilter === range.id
+                  ? "bg-mainetti-800 text-white shadow-xs"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              )}
+            >
+              {range.label}
+            </button>
+          ))}
         </div>
       </div>
 

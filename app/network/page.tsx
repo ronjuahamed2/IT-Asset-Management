@@ -105,7 +105,7 @@ export default function NetworkInfrastructurePage() {
   const [subnets, setSubnets] = useState<IpSubnetRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeTab, setActiveTab] = useState<"devices" | "subnets">("devices");
+  const [activeTab, setActiveTab] = useState<"devices" | "subnets" | "topology">("devices");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
@@ -675,6 +675,19 @@ export default function NetworkInfrastructurePage() {
           <Globe size={14} />
           <span>IPAM Subnets &amp; VLANs ({filteredSubnets.length})</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("topology")}
+          className={cn(
+            "inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
+            activeTab === "topology"
+              ? "bg-mainetti-800 text-white shadow-xs"
+              : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
+          )}
+        >
+          <Network size={14} />
+          <span>Topology Map</span>
+        </button>
       </div>
 
       {/* TAB 1: NETWORK DEVICES */}
@@ -942,6 +955,92 @@ export default function NetworkInfrastructurePage() {
             itemLabel="IP subnets"
           />
         </div>
+      )}
+
+      {/* TAB 3: INTERACTIVE NETWORK TOPOLOGY MAP */}
+      {activeTab === "topology" && (
+        <Card className="p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <Network size={20} className="text-mainetti-800 dark:text-rose-400" />
+                <span>Interactive Network Topology Map</span>
+              </h3>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                Visualizing core gateway, managed switches, firewalls, and Wi-Fi access points across {activeSisterConcern === "All" ? "all sister concerns" : activeSisterConcern}.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Online ({companyDevices.filter(d => d.status === "Online").length})
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-amber-500" /> Maintenance ({companyDevices.filter(d => d.status === "Maintenance").length})
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-red-50 text-red-700 dark:bg-rose-950/40 dark:text-rose-300 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-red-500" /> Offline ({companyDevices.filter(d => d.status === "Offline").length})
+              </span>
+            </div>
+          </div>
+
+          {companyDevices.length === 0 ? (
+            <div className="p-12 text-center space-y-3 bg-gray-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-gray-200 dark:border-slate-800">
+              <p className="text-sm font-bold text-gray-700 dark:text-slate-300">No Network Devices Available for Topology</p>
+              <p className="text-xs text-gray-400">Add network devices in the Devices tab to generate the live topology diagram.</p>
+            </div>
+          ) : (
+            <div className="relative p-6 sm:p-10 bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 rounded-3xl border border-slate-800 text-white space-y-8 overflow-x-auto min-h-[480px] flex flex-col items-center justify-center">
+              {/* Core Router / Gateway Root Node */}
+              <div className="flex flex-col items-center space-y-2 relative z-10">
+                <div className="px-6 py-4 bg-mainetti-900/90 border-2 border-rose-500/60 rounded-2xl shadow-xl shadow-rose-950/50 text-center min-w-[220px]">
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <Router size={20} className="text-rose-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-rose-300">Core Gateway &amp; Router</span>
+                  </div>
+                  <p className="text-sm font-bold text-white">
+                    {companyDevices.find(d => d.deviceType.includes("Router"))?.deviceName || "HQ-Core-Router-01"}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-300 mt-0.5">
+                    IP: {companyDevices.find(d => d.deviceType.includes("Router"))?.ipAddress || "192.168.1.1"}
+                  </p>
+                </div>
+                {/* Connecting Vertical Line */}
+                <div className="w-0.5 h-10 bg-gradient-to-b from-rose-500 to-emerald-500" />
+              </div>
+
+              {/* Secondary Layer: Firewalls & Switches */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 w-full max-w-4xl relative z-10">
+                {companyDevices.slice(0, 6).map((dev) => (
+                  <div
+                    key={dev.id}
+                    onClick={() => openEditDeviceModal(dev)}
+                    className="p-4 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-emerald-500/60 rounded-2xl shadow-lg cursor-pointer transition-all transform hover:-translate-y-1 space-y-2 relative group"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="px-2 py-0.5 bg-slate-900 text-slate-300 text-[10px] font-bold uppercase rounded">
+                        {dev.deviceType}
+                      </span>
+                      <span className={cn(
+                        "w-2.5 h-2.5 rounded-full",
+                        dev.status === "Online" ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" : dev.status === "Maintenance" ? "bg-amber-400" : "bg-red-400"
+                      )} title={dev.status} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-white truncate">{dev.deviceName}</p>
+                      <p className="text-[11px] font-mono text-emerald-400 mt-0.5">{dev.ipAddress || "No IP"}</p>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-700/60">
+                      <span>{dev.location || "HQ"}</span>
+                      <span className="text-rose-300 group-hover:underline">Configure →</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:24px_24px] opacity-25 pointer-events-none" />
+            </div>
+          )}
+        </Card>
       )}
 
       {/* ADD / EDIT DEVICE MODAL */}

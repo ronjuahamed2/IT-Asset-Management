@@ -483,7 +483,7 @@ export default function EmployeeList() {
       </div>
 
       {/* Sister Concern / Company Filter Pills */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-3xl border border-gray-100 shadow-xs space-y-2">
+      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-3xl border border-gray-100 dark:border-slate-800 shadow-xs space-y-2 text-gray-900 dark:text-white">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-black uppercase text-gray-400 tracking-wider flex items-center gap-1.5">
             <Building2 size={13} className="text-mainetti-800" />
@@ -644,7 +644,7 @@ export default function EmployeeList() {
       </Modal>
 
       {/* Status Filter Tabs + Search Input Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-xs text-gray-900 dark:text-white">
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: "All", label: "All Staff", count: companyScopedEmployees.length },
@@ -799,20 +799,20 @@ export default function EmployeeList() {
           ))}
         </div>
       ) : (
-        <div className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs">
+        <div className="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-3xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-50/70 border-b border-gray-100">
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Employee Details</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Sister Concern / Company</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Department & Role</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Hardware Assets</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</th>
+                <tr className="bg-gray-50/70 dark:bg-slate-800/80 border-b border-gray-100 dark:border-slate-800 text-gray-400 dark:text-slate-400">
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest">Employee Details</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest">Sister Concern / Company</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest">Department & Role</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest">Status</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest">Assigned Hardware Assets</th>
+                  <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-gray-50 dark:divide-slate-800 text-gray-900 dark:text-slate-100">
                 {paginatedEmployees.map((employee) => {
                   const company = employee.sisterConcern || defaultCompany;
                   const assignedAssets = getAssignedAssetsForEmployee(employee);
@@ -823,7 +823,7 @@ export default function EmployeeList() {
                     Boolean(normalizePhoneNumber(employee.phone));
 
                   return (
-                    <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors group">
+                    <tr key={employee.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/40 transition-colors group">
                       {/* Employee Details - Clicking opens assigned devices modal */}
                       <td className="px-6 py-4">
                         <div 

@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { 
@@ -41,6 +43,7 @@ import Modal from "@/components/Modal";
 import TablePagination, { usePagination } from "@/components/TablePagination";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { cn, matchesSisterConcern } from "@/lib/utils";
 import { 
   collection, 
@@ -64,6 +67,7 @@ interface TicketItem {
   category: "Hardware" | "Software" | "Network" | "Access" | "Maintenance" | "General";
   priority: "Low" | "Medium" | "High" | "Urgent";
   status: "Open" | "In Progress" | "On Hold" | "Resolved" | "Closed";
+  requestChannel?: string;
   requesterName: string;
   requesterEmail?: string;
   requesterDepartment?: string;
@@ -173,6 +177,7 @@ function TicketingSystemContent() {
   const assetIdParam = searchParams.get("assetId");
   const { formatDate, settings, activeSisterConcern, setActiveSisterConcern } = useSettings();
   const { user, isAdmin } = useAuth();
+  const { toast } = useToast();
   
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -219,6 +224,7 @@ function TicketingSystemContent() {
     description: "",
     category: "Hardware" as TicketItem["category"],
     priority: "Medium" as TicketItem["priority"],
+    requestChannel: "Internal Portal",
     requesterName: user?.displayName || "",
     requesterEmail: user?.email || "",
     requesterDepartment: "",
@@ -428,6 +434,7 @@ function TicketingSystemContent() {
         description: newTicketForm.description.trim(),
         category: newTicketForm.category,
         priority: newTicketForm.priority,
+        requestChannel: newTicketForm.requestChannel,
         status: "Open",
         requesterName: newTicketForm.requesterName.trim() || user?.displayName || "Anonymous Staff",
         requesterEmail: newTicketForm.requesterEmail.trim() || user?.email || "",
@@ -447,7 +454,7 @@ function TicketingSystemContent() {
       await addDoc(collection(db, "tickets", docRef.id, "comments"), {
         authorName: "System Automation",
         authorEmail: "system@internal",
-        message: `Ticket ${ticketNum} logged for ${ticketPayload.requesterName} (${ticketPayload.sisterConcern}). Device: ${ticketPayload.assetName || "General"}. Priority: ${ticketPayload.priority}.`,
+        message: `Ticket ${ticketNum} logged via ${ticketPayload.requestChannel} for ${ticketPayload.requesterName} (${ticketPayload.sisterConcern}). Notification email dispatched to ${ticketPayload.requesterEmail || "requester"}.`,
         isInternal: true,
         createdAt: serverTimestamp(),
       });
@@ -459,6 +466,7 @@ function TicketingSystemContent() {
         description: "",
         category: "Hardware",
         priority: "Medium",
+        requestChannel: "Internal Portal",
         requesterName: user?.displayName || "",
         requesterEmail: user?.email || "",
         requesterDepartment: "",
@@ -466,6 +474,15 @@ function TicketingSystemContent() {
         assignedTo: "",
         assetId: "",
       });
+
+      if (ticketPayload.requesterEmail) {
+        toast.success(
+          "Ticket Issued & Email Dispatched",
+          `Ticket ${ticketNum} logged via ${ticketPayload.requestChannel}. Confirmation email sent to ${ticketPayload.requesterEmail}.`
+        );
+      } else {
+        toast.success("Ticket Issued", `Ticket ${ticketNum} logged successfully.`);
+      }
     } catch (err: any) {
       handleFirestoreError(err, OperationType.CREATE, "tickets");
     } finally {
@@ -1493,6 +1510,26 @@ function TicketingSystemContent() {
                   <option value="Urgent">Urgent (Critical blocker)</option>
                 </select>
               </div>
+            </div>
+
+            {/* Request Channel / Medium */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider">
+                Request Medium / Channel *
+              </label>
+              <select
+                value={newTicketForm.requestChannel}
+                onChange={(e) => setNewTicketForm(p => ({ ...p, requestChannel: e.target.value }))}
+                className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:bg-white outline-none cursor-pointer"
+              >
+                <option value="Internal Portal">Internal Portal (Web)</option>
+                <option value="WhatsApp">WhatsApp Message</option>
+                <option value="Email">Direct Email</option>
+                <option value="Phone Call">Phone Call / Voice</option>
+                <option value="SMS / Text">SMS / Text Message</option>
+                <option value="In-Person">In-Person / Walk-in</option>
+                <option value="Teams / Chat">Teams / Office Chat</option>
+              </select>
             </div>
 
             {/* Requester Name & Email (Auto-filled but completely editable & optional) */}

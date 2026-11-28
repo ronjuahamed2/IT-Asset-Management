@@ -24,6 +24,7 @@ import {
   Filter,
   RefreshCw,
   PhoneCall,
+  History,
 } from "lucide-react";
 import Modal from "@/components/Modal";
 import ExportContactsModal from "@/components/ExportContactsModal";
@@ -71,6 +72,7 @@ interface SimCard {
   issuedDate?: string;
   returnedDate?: string;
   notes?: string;
+  limitHistory?: Array<{ oldLimit: number; newLimit: number; changedAt: string; changedBy: string; notes?: string }>;
   createdAt?: any;
   updatedAt?: any;
 }
@@ -209,6 +211,7 @@ export default function SimCardsPage() {
 
   // Contact .vcf Export Modal
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [historySim, setHistorySim] = useState<SimCard | null>(null);
 
   // One-click Import from Existing Employee Phone Numbers Modal
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
@@ -623,6 +626,21 @@ export default function SimCardsPage() {
 
     setSavingSim(true);
     try {
+      const existingHistory = editingSim?.limitHistory || [];
+      const limitChanged = editingSim && creditNum !== editingSim.creditLimit;
+      const updatedHistory = limitChanged
+        ? [
+            ...existingHistory,
+            {
+              oldLimit: editingSim.creditLimit,
+              newLimit: creditNum,
+              changedAt: new Date().toISOString(),
+              changedBy: user?.email || "Admin",
+              notes: `Credit limit updated from ${editingSim.creditLimit} to ${creditNum} BDT`,
+            },
+          ]
+        : existingHistory;
+
       const payload = {
         mobileNumber: simForm.mobileNumber.trim(),
         operator: simForm.operator,
@@ -630,6 +648,7 @@ export default function SimCardsPage() {
         planType: simForm.planType,
         packageName: simForm.packageName.trim(),
         creditLimit: creditNum,
+        limitHistory: updatedHistory,
         status: resolvedStatus,
         sisterConcern: chosenEmp?.sisterConcern || simForm.sisterConcern || defaultCompany,
         employeeId: chosenEmp ? chosenEmp.id : null,
@@ -1702,6 +1721,14 @@ export default function SimCardsPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => setHistorySim(sim)}
+                            title="View Limit Change History & Billing Timeline"
+                            className="p-1.5 text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <History size={15} />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openEditSimModal(sim)}
                             title="Edit SIM & Credit Limit"
                             className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
@@ -2690,6 +2717,85 @@ export default function SimCardsPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Limit History & Billing Audit Timeline Modal */}
+      {historySim && (
+        <Modal
+          isOpen={true}
+          onClose={() => setHistorySim(null)}
+          title={`SIM Limit & Billing History — ${historySim.mobileNumber}`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
+              <p className="font-bold text-slate-900 dark:text-white text-sm">
+                {historySim.employeeName ? `Assigned to: ${historySim.employeeName} (${historySim.department || "General"})` : "Status: In Stock / Unassigned"}
+              </p>
+              <p className="text-gray-500 dark:text-slate-400">
+                Current Credit Limit: <strong className="text-mainetti-800 dark:text-rose-400 font-mono text-sm">{formatCurrency(historySim.creditLimit)}</strong> | Operator: {historySim.operator}
+              </p>
+            </div>
+
+            <div>
+              <h4 className="font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wide text-[11px] mb-2">
+                Credit Limit Change History
+              </h4>
+              {(!historySim.limitHistory || historySim.limitHistory.length === 0) ? (
+                <p className="text-gray-400 italic p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl text-center">
+                  No previous credit limit changes recorded. Current limit is initial or unmodified.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {historySim.limitHistory.map((h, i) => (
+                    <div key={i} className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white">
+                          Changed: <span className="text-rose-600 dark:text-rose-400 font-mono">{formatCurrency(h.oldLimit)}</span> &rarr; <span className="text-emerald-600 dark:text-emerald-400 font-mono">{formatCurrency(h.newLimit)}</span>
+                        </p>
+                        <p className="text-[10px] text-gray-400">By {h.changedBy || "Admin"} on {new Date(h.changedAt).toLocaleString()}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h4 className="font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wide text-[11px] mb-2">
+                Monthly Billing &amp; Limit Snapshots
+              </h4>
+              {simBills.filter(b => b.simId === historySim.id).length === 0 ? (
+                <p className="text-gray-400 italic p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl text-center">
+                  No monthly bills logged for this SIM yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {simBills.filter(b => b.simId === historySim.id).map((b) => (
+                    <div key={b.id} className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white">Month: {b.billingMonth}</p>
+                        <p className="text-[10px] text-gray-500">Active Limit: {formatCurrency(b.creditLimit)} | Billed: {formatCurrency(b.billedAmount)}</p>
+                      </div>
+                      <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-bold", b.excessAmount > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")}>
+                        {b.excessAmount > 0 ? `Excess: ${formatCurrency(b.excessAmount)}` : "Within Limit"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setHistorySim(null)}
+                className="px-4 py-2 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close Timeline
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Export Contacts (.vcf for Android & iPhone) Modal */}
       <ExportContactsModal

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Building2, User, Mail, Phone, Globe, MapPin, Loader2, AlertCircle, Check } from "lucide-react";
+import { Building2, User, Mail, Phone, Globe, MapPin, Loader2, AlertCircle, Check, FileText, Receipt, ShieldCheck } from "lucide-react";
 import { collection, addDoc, updateDoc, doc, serverTimestamp } from "@/lib/data-client";
 import { db } from "@/lib/firebase";
 import { handleFirestoreError, OperationType } from "@/lib/firestore-errors";
@@ -19,6 +19,9 @@ export default function VendorForm({ initialData, onSuccess, onCancel }: VendorF
     email: initialData?.email || "",
     phone: initialData?.phone || "",
     website: initialData?.website || "",
+    tinNumber: initialData?.tinNumber || "",
+    binNumber: initialData?.binNumber || "",
+    tradeLicense: initialData?.tradeLicense || "",
     address: initialData?.address || "",
   });
   const [loading, setLoading] = useState(false);
@@ -46,6 +49,9 @@ export default function VendorForm({ initialData, onSuccess, onCancel }: VendorF
         email: formData.email.trim(),
         phone: formData.phone.trim(),
         website: formData.website.trim(),
+        tinNumber: formData.tinNumber.trim(),
+        binNumber: formData.binNumber.trim(),
+        tradeLicense: formData.tradeLicense.trim(),
         address: formData.address.trim(),
         updatedAt: serverTimestamp(),
       };
@@ -191,6 +197,54 @@ export default function VendorForm({ initialData, onSuccess, onCancel }: VendorF
               onChange={(e) => setFormData({ ...formData, website: e.target.value })}
               className={inputBase}
               placeholder="https://vendor.com"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            TIN Number
+          </label>
+          <div className="relative">
+            <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input
+              type="text"
+              value={formData.tinNumber}
+              onChange={(e) => setFormData({ ...formData, tinNumber: e.target.value })}
+              className={`${inputBase} font-mono`}
+              placeholder="e.g. 123456789012"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            BIN Number
+          </label>
+          <div className="relative">
+            <Receipt className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input
+              type="text"
+              value={formData.binNumber}
+              onChange={(e) => setFormData({ ...formData, binNumber: e.target.value })}
+              className={`${inputBase} font-mono`}
+              placeholder="e.g. 000123456-0101"
+            />
+          </div>
+        </div>
+
+        <div className="md:col-span-2 space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Trade License Number
+          </label>
+          <div className="relative">
+            <ShieldCheck className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input
+              type="text"
+              value={formData.tradeLicense}
+              onChange={(e) => setFormData({ ...formData, tradeLicense: e.target.value })}
+              className={`${inputBase} font-mono`}
+              placeholder="e.g. TRAD/DNCC/123456/2026"
             />
           </div>
         </div>

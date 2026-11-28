@@ -34,6 +34,9 @@ interface Vendor {
   phone: string | null;
   website: string | null;
   address: string | null;
+  tinNumber?: string | null;
+  binNumber?: string | null;
+  tradeLicense?: string | null;
   _count?: { assets: number };
 }
 
@@ -137,14 +140,14 @@ export default function VendorsPage() {
       </div>
 
       {/* Search Input Bar */}
-      <div className="flex items-center gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+      <div className="flex items-center gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-xs text-gray-900 dark:text-white">
         <Search className="text-gray-400" size={20} />
         <input 
           type="text"
           placeholder="Search by vendor name, contact person, email, or address..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none"
+          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-medium outline-none text-gray-900 dark:text-white placeholder:text-gray-400"
         />
         {search && (
           <button 
@@ -201,9 +204,9 @@ export default function VendorsPage() {
           ))}
         </div>
       ) : filteredVendors.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-3xl border border-gray-100 space-y-2">
-          <Building2 size={40} className="mx-auto text-gray-300" />
-          <p className="text-sm font-bold text-gray-600">No vendors found</p>
+        <div className="py-20 text-center bg-white dark:bg-slate-900 rounded-3xl border border-gray-100 dark:border-slate-800 space-y-2">
+          <Building2 size={40} className="mx-auto text-gray-300 dark:text-slate-600" />
+          <p className="text-sm font-bold text-gray-600 dark:text-slate-300">No vendors found</p>
           <p className="text-xs text-gray-400">Click &apos;Add Vendor&apos; to register hardware and IT equipment suppliers.</p>
         </div>
       ) : (
@@ -214,18 +217,18 @@ export default function VendorsPage() {
             return (
               <Card 
                 key={vendor.id} 
-                className="p-6 border border-gray-100 shadow-xs bg-white rounded-3xl hover:shadow-md transition-all group flex flex-col justify-between"
+                className="p-6 border border-gray-100 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900 rounded-3xl hover:shadow-md transition-all group flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-mainetti-50 text-mainetti-800 flex items-center justify-center font-bold text-lg group-hover:bg-mainetti-100 transition-colors shrink-0 border border-mainetti-100/60">
+                      <div className="w-12 h-12 rounded-2xl bg-mainetti-50 dark:bg-slate-800 text-mainetti-800 dark:text-rose-400 flex items-center justify-center font-bold text-lg group-hover:bg-mainetti-100 dark:group-hover:bg-slate-700 transition-colors shrink-0 border border-mainetti-100/60 dark:border-slate-700">
                         {vendor.name.charAt(0)}
                       </div>
                       <div>
-                        <h3 className="text-base font-black text-gray-900 leading-tight">{vendor.name}</h3>
+                        <h3 className="text-base font-black text-gray-900 dark:text-white leading-tight">{vendor.name}</h3>
                         {vendor.contactName && (
-                          <p className="text-xs text-gray-500 font-semibold flex items-center gap-1 mt-0.5">
+                          <p className="text-xs text-gray-500 dark:text-slate-400 font-semibold flex items-center gap-1 mt-0.5">
                             <User size={12} className="text-gray-400" />
                             <span>{vendor.contactName}</span>
                           </p>
@@ -254,7 +257,7 @@ export default function VendorsPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-2 py-3 border-y border-gray-100 text-xs text-gray-600">
+                  <div className="space-y-2 py-3 border-y border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
                     {vendor.email && (
                       <div className="flex items-center gap-2">
                         <Mail size={13} className="text-gray-400 shrink-0" />
@@ -289,11 +292,29 @@ export default function VendorsPage() {
                         <span className="font-medium truncate">{vendor.address}</span>
                       </div>
                     )}
+                    {vendor.tinNumber && (
+                      <div className="flex items-center gap-2 font-mono text-[11px] pt-1 border-t border-gray-50">
+                        <span className="text-gray-400 font-sans font-semibold">TIN:</span>
+                        <span className="text-gray-700 dark:text-slate-300">{vendor.tinNumber}</span>
+                      </div>
+                    )}
+                    {vendor.binNumber && (
+                      <div className="flex items-center gap-2 font-mono text-[11px]">
+                        <span className="text-gray-400 font-sans font-semibold">BIN:</span>
+                        <span className="text-gray-700 dark:text-slate-300">{vendor.binNumber}</span>
+                      </div>
+                    )}
+                    {vendor.tradeLicense && (
+                      <div className="flex items-center gap-2 font-mono text-[11px]">
+                        <span className="text-gray-400 font-sans font-semibold">Trade Lic:</span>
+                        <span className="text-gray-700 dark:text-slate-300 truncate">{vendor.tradeLicense}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="pt-4 flex items-center justify-between text-xs mt-2">
-                  <div className="flex items-center gap-1.5 font-bold text-gray-700 bg-gray-50 px-2.5 py-1 rounded-xl">
+                  <div className="flex items-center gap-1.5 font-bold text-gray-700 dark:text-slate-300 bg-gray-50 dark:bg-slate-800 px-2.5 py-1 rounded-xl">
                     <Package size={13} className="text-mainetti-800" />
                     <span>{assetCount} Sourced Assets</span>
                   </div>
