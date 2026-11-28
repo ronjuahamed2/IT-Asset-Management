@@ -1113,7 +1113,6 @@ export default function Header({ onToggleSidebar }: HeaderProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        setIsProfileOpen(false);
                         profilePhotoInputRef.current?.click();
                       }}
                       className="flex items-center gap-3 w-full px-3.5 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white rounded-xl transition-all cursor-pointer active:scale-98"

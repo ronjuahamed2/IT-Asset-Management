@@ -927,10 +927,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
       const targetDocId =
         found?.id || (user.uid === "super_admin_ronju" ? "admin_super" : user.uid);
+      const displayName = (user as any).displayName || (user as any).name || found?.data?.name || "Portal User";
+      const userEmail = (user as any).email || found?.data?.email || `${targetDocId}@mainetti.local`;
+      const userName = (user as CustomAppUser).username || found?.data?.username || targetDocId;
 
       await setDoc(
         doc(db, "users", targetDocId),
         {
+          name: displayName,
+          email: userEmail,
+          username: userName,
           photoUrl,
           updatedAt: serverTimestamp(),
         },
