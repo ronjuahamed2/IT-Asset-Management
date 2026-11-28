@@ -27,6 +27,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   ChevronDown,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { cn, matchesSisterConcern } from "@/lib/utils";
@@ -249,6 +250,14 @@ const TOP_NAV_ITEMS: TopNavEntry[] = [
         alwaysVisible: true,
       },
     ],
+  },
+  {
+    id: "ai-insights",
+    label: "AI & Forecasts",
+    icon: Sparkles,
+    href: "/ai-insights",
+    module: "ai_insights",
+    alignRight: true,
   },
 ];
 
