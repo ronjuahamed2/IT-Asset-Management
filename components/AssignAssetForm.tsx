@@ -189,15 +189,38 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
       const currentAssetCompany = assetData.sisterConcern || defaultCompany;
       const crossCompany = targetEmpCompany !== currentAssetCompany;
 
+      let previousCustodianName = "";
+      let usageDurationText = "";
       // If previously assigned to another employee, remove asset from old employee
       if (assetData.employeeId && assetData.employeeId !== selectedEmployeeId) {
         try {
           const oldEmpRef = doc(db, "employees", assetData.employeeId);
+          const oldEmpSnap = await getDoc(oldEmpRef);
+          if (oldEmpSnap.exists()) {
+            previousCustodianName = oldEmpSnap.data().name || "";
+          }
           await updateDoc(oldEmpRef, {
             assets: arrayRemove(assetId),
             updatedAt: serverTimestamp()
           });
         } catch {}
+
+        if (assetData.assignedAt) {
+          const prevDate = new Date(assetData.assignedAt.toDate ? assetData.assignedAt.toDate() : assetData.assignedAt);
+          if (!isNaN(prevDate.getTime())) {
+            const diffDays = Math.max(1, Math.round((Date.now() - prevDate.getTime()) / (1000 * 60 * 60 * 24)));
+            const years = Math.floor(diffDays / 365);
+            const months = Math.floor((diffDays % 365) / 30);
+            const remDays = diffDays % 30;
+            if (years > 0) {
+              usageDurationText = ` after being used for ${years} year${years > 1 ? "s" : ""}${months > 0 ? ` ${months} month${months > 1 ? "s" : ""}` : ""} (${diffDays} days)`;
+            } else if (months > 0) {
+              usageDurationText = ` after being used for ${months} month${months > 1 ? "s" : ""}${remDays > 0 ? ` ${remDays} day${remDays > 1 ? "s" : ""}` : ""} (${diffDays} days)`;
+            } else {
+              usageDurationText = ` after being used for ${diffDays} day${diffDays > 1 ? "s" : ""}`;
+            }
+          }
+        }
       }
 
       // Update asset record (supports cross-company allocation cleanly)
@@ -228,6 +251,12 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
         updatedAt: serverTimestamp()
       });
 
+      const actionText = previousCustodianName
+        ? `Transferred from ${previousCustodianName}${usageDurationText} to ${employeeData.name}`
+        : crossCompany
+        ? `Cross-company checked out (${currentAssetCompany}) to ${employeeData.name} (${targetEmpCompany})`
+        : `Checked out to ${employeeData.name} (${targetEmpCompany})`;
+
       // Log assignment history (non-blocking if audit insert hits secondary constraint)
       try {
         await addDoc(collection(db, "asset_history"), {
@@ -246,10 +275,10 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
             sisterConcern: targetEmpCompany
           },
           performedBy: user?.displayName || user?.email || "Admin",
-          action: crossCompany
-            ? `Cross-company checked out (${currentAssetCompany}) to ${employeeData.name} (${targetEmpCompany})`
-            : `Checked out to ${employeeData.name} (${targetEmpCompany})`,
-          notes: crossCompany
+          action: actionText,
+          notes: previousCustodianName
+            ? `Reassigned from ${previousCustodianName} to ${employeeData.name}${usageDurationText}`
+            : crossCompany
             ? `Asset owned by ${currentAssetCompany} assigned to ${employeeData.name} (${targetEmpCompany})${transferAssetCompany ? " — Company ownership transferred" : ""}`
             : `Checked out to ${employeeData.name} (${employeeData.department || "Staff"})`,
           timestamp: serverTimestamp()
@@ -290,6 +319,24 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
           if (employeeSnap.exists()) {
             const employeeData = employeeSnap.data();
             
+            let usageDurationText = "";
+            if (assetData.assignedAt) {
+              const prevDate = new Date(assetData.assignedAt.toDate ? assetData.assignedAt.toDate() : assetData.assignedAt);
+              if (!isNaN(prevDate.getTime())) {
+                const diffDays = Math.max(1, Math.round((Date.now() - prevDate.getTime()) / (1000 * 60 * 60 * 24)));
+                const years = Math.floor(diffDays / 365);
+                const months = Math.floor((diffDays % 365) / 30);
+                const remDays = diffDays % 30;
+                if (years > 0) {
+                  usageDurationText = ` (Used for ${years} year${years > 1 ? "s" : ""}${months > 0 ? ` ${months} month${months > 1 ? "s" : ""}` : ""} / ${diffDays} days)`;
+                } else if (months > 0) {
+                  usageDurationText = ` (Used for ${months} month${months > 1 ? "s" : ""}${remDays > 0 ? ` ${remDays} day${remDays > 1 ? "s" : ""}` : ""} / ${diffDays} days)`;
+                } else {
+                  usageDurationText = ` (Used for ${diffDays} day${diffDays > 1 ? "s" : ""})`;
+                }
+              }
+            }
+
             try {
               await addDoc(collection(db, "asset_history"), {
                 assetId,
@@ -305,7 +352,7 @@ export default function AssignAssetForm({ assetId, onSuccess, onCancel }: Assign
                   name: employeeData.name
                 },
                 performedBy: user?.displayName || user?.email || "Admin",
-                action: `Returned to stock from ${employeeData.name}`,
+                action: `Returned to stock from ${employeeData.name}${usageDurationText}`,
                 timestamp: serverTimestamp()
               });
             } catch {}

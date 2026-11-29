@@ -26,6 +26,7 @@ import {
   Smartphone,
   PhoneCall,
   Boxes,
+  Printer,
 } from "lucide-react";
 import Link from "next/link";
 import Modal from "@/components/Modal";
@@ -128,6 +129,7 @@ export default function EmployeeList() {
   const [modalInitialTab, setModalInitialTab] = useState<"hardware" | "accessories" | "software" | "sim">("hardware");
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isExportContactsOpen, setIsExportContactsOpen] = useState(false);
+  const [printEmployeeReport, setPrintEmployeeReport] = useState<Employee | null>(null);
 
   const selectedEmployeeForDevices = selectedEmployeeIdForDevices
     ? employees.find((e) => e.id === selectedEmployeeIdForDevices) || null
@@ -1054,14 +1056,24 @@ export default function EmployeeList() {
                             </button>
                           )}
                           {canViewEmployees && (
-                            <button 
-                              type="button"
-                              onClick={() => openEmployeeDeviceModal(employee, canEditEmployees)}
-                              title={canEditEmployees ? "Assign Hardware Asset / Manage Devices" : "View Assigned Devices"}
-                              className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
-                            >
-                              <Laptop size={16} />
-                            </button>
+                            <>
+                              <button 
+                                type="button"
+                                onClick={() => openEmployeeDeviceModal(employee, canEditEmployees)}
+                                title={canEditEmployees ? "Assign Hardware Asset / Manage Devices" : "View Assigned Devices"}
+                                className="p-2 text-gray-400 hover:text-mainetti-800 hover:bg-mainetti-50 rounded-xl transition-all cursor-pointer"
+                              >
+                                <Laptop size={16} />
+                              </button>
+                              <button 
+                                type="button"
+                                onClick={() => setPrintEmployeeReport(employee)}
+                                title="Print Asset & Custody Assignment Statement"
+                                className="p-2 text-purple-600 hover:text-purple-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-xl transition-all cursor-pointer"
+                              >
+                                <Printer size={16} />
+                              </button>
+                            </>
                           )}
                           {canEditEmployees && (
                             <>
@@ -1166,6 +1178,194 @@ export default function EmployeeList() {
         employees={employees}
         defaultSource="employees"
       />
+
+      {/* Print Employee Asset & Custody Assignment Statement Modal */}
+      {printEmployeeReport && (
+        <Modal
+          isOpen={true}
+          onClose={() => setPrintEmployeeReport(null)}
+          title={`Asset & Custody Assignment Statement — ${printEmployeeReport.name}`}
+        >
+          <div className="space-y-6 text-xs print:p-6 print:text-black">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">{defaultCompany}</h2>
+                <p className="text-xs text-gray-500">Employee Asset Custody &amp; Assignment Statement</p>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-xs text-gray-500">Generated: {new Date().toLocaleDateString()}</p>
+                <p className="text-[11px] font-bold text-mainetti-800 dark:text-rose-400">Information Technology</p>
+              </div>
+            </div>
+
+            {/* Employee Profile Box */}
+            <div className="p-4 bg-gray-50 dark:bg-slate-800/70 rounded-xl border border-gray-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Employee Name</span>
+                <p className="font-bold text-gray-900 dark:text-white text-sm mt-0.5">{printEmployeeReport.name}</p>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Employee / Badge ID</span>
+                <p className="font-mono font-bold text-gray-900 dark:text-white text-sm mt-0.5">{printEmployeeReport.employeeId || "—"}</p>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Designation &amp; Dept</span>
+                <p className="font-semibold text-gray-800 dark:text-slate-200 mt-0.5">{printEmployeeReport.designation || "Staff"} · {printEmployeeReport.department || "General"}</p>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Sister Concern</span>
+                <p className="font-semibold text-gray-800 dark:text-slate-200 mt-0.5">{printEmployeeReport.sisterConcern || defaultCompany}</p>
+              </div>
+              <div className="sm:col-span-2 md:col-span-1">
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Email Address</span>
+                <p className="font-medium text-gray-800 dark:text-slate-200 mt-0.5 break-all">{printEmployeeReport.email || "—"}</p>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Phone Number</span>
+                <p className="font-medium font-mono text-gray-800 dark:text-slate-200 mt-0.5">{printEmployeeReport.phone || "—"}</p>
+              </div>
+            </div>
+
+            {/* Assigned Hardware Assets */}
+            <div className="space-y-2">
+              <h3 className="font-bold text-gray-900 dark:text-white uppercase tracking-wide text-[11px] flex items-center justify-between">
+                <span>Assigned Hardware Assets ({assets.filter(a => Array.isArray(printEmployeeReport.assets) && printEmployeeReport.assets.includes(a.id)).length})</span>
+              </h3>
+              {assets.filter(a => Array.isArray(printEmployeeReport.assets) && printEmployeeReport.assets.includes(a.id)).length === 0 ? (
+                <p className="text-gray-400 italic p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl text-center">No hardware assets currently assigned.</p>
+              ) : (
+                <div className="border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-2xs">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-100 dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 text-[10px] font-bold uppercase text-gray-600 dark:text-slate-300">
+                        <th className="p-2.5">Category</th>
+                        <th className="p-2.5">Asset Name &amp; Model</th>
+                        <th className="p-2.5">Serial Number</th>
+                        <th className="p-2.5">Assigned Date</th>
+                        <th className="p-2.5">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
+                      {assets.filter(a => Array.isArray(printEmployeeReport.assets) && printEmployeeReport.assets.includes(a.id)).map(a => {
+                        const rawDate = a.assignedAt || a.purchaseDate || a.createdAt;
+                        let formattedDate = "—";
+                        if (rawDate) {
+                          try {
+                            const d = typeof rawDate === "string" ? new Date(rawDate) : rawDate?.seconds ? new Date(rawDate.seconds * 1000) : new Date(rawDate);
+                            if (!isNaN(d.getTime())) {
+                              formattedDate = d.toLocaleDateString();
+                            }
+                          } catch {}
+                        }
+                        if (formattedDate === "—" && a.purchaseDate) {
+                          try {
+                            const pd = new Date(a.purchaseDate);
+                            if (!isNaN(pd.getTime())) formattedDate = pd.toLocaleDateString();
+                          } catch {}
+                        }
+                        if (formattedDate === "—") {
+                          formattedDate = new Date().toLocaleDateString();
+                        }
+                        return (
+                          <tr key={a.id}>
+                            <td className="p-2.5 font-semibold">{a.category}</td>
+                            <td className="p-2.5 font-bold text-gray-900 dark:text-white">{a.name}</td>
+                            <td className="p-2.5 font-mono">{a.serialNumber || "—"}</td>
+                            <td className="p-2.5 font-mono text-mainetti-800 dark:text-rose-400 font-bold">{formattedDate}</td>
+                            <td className="p-2.5">{a.status}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Assigned SIM Cards */}
+            <div className="space-y-2">
+              <h3 className="font-bold text-gray-900 dark:text-white uppercase tracking-wide text-[11px]">
+                Assigned Corporate SIM Cards ({simCards.filter(s => s.employeeId === printEmployeeReport.id && s.status === "Active").length})
+              </h3>
+              {simCards.filter(s => s.employeeId === printEmployeeReport.id && s.status === "Active").length === 0 ? (
+                <p className="text-gray-400 italic p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl text-center">No corporate SIM cards assigned.</p>
+              ) : (
+                <div className="border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-2xs">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-100 dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 text-[10px] font-bold uppercase text-gray-600 dark:text-slate-300">
+                        <th className="p-2.5">Mobile Number</th>
+                        <th className="p-2.5">Operator</th>
+                        <th className="p-2.5">Assigned Date</th>
+                        <th className="p-2.5">Credit Limit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
+                      {simCards.filter(s => s.employeeId === printEmployeeReport.id && s.status === "Active").map(s => {
+                        const rawDate = s.createdAt || s.updatedAt;
+                        let formattedDate = "—";
+                        if (rawDate) {
+                          try {
+                            const d = typeof rawDate === "string" ? new Date(rawDate) : rawDate?.seconds ? new Date(rawDate.seconds * 1000) : new Date(rawDate);
+                            if (!isNaN(d.getTime())) {
+                              formattedDate = d.toLocaleDateString();
+                            }
+                          } catch {}
+                        }
+                        if (formattedDate === "—") {
+                          formattedDate = new Date().toLocaleDateString();
+                        }
+                        return (
+                          <tr key={s.id}>
+                            <td className="p-2.5 font-mono font-bold">{s.mobileNumber}</td>
+                            <td className="p-2.5">{s.operator || "—"}</td>
+                            <td className="p-2.5 font-mono text-mainetti-800 dark:text-rose-400 font-bold">{formattedDate}</td>
+                            <td className="p-2.5 font-mono">{settings.currency || "BDT"} {(Number(s.creditLimit) || 1000).toLocaleString()}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Sign-off Footer for Print */}
+            <div className="hidden print:grid grid-cols-2 gap-8 pt-12 mt-8 border-t border-gray-300">
+              <div className="text-center">
+                <div className="border-b border-gray-400 pb-8 mb-2"></div>
+                <p className="font-bold text-gray-800">Employee Signature</p>
+                <p className="text-[10px] text-gray-500">I acknowledge receipt of the above items in good working condition.</p>
+              </div>
+              <div className="text-center">
+                <div className="border-b border-gray-400 pb-8 mb-2"></div>
+                <p className="font-bold text-gray-800">IT Authorized Signatory</p>
+                <p className="text-[10px] text-gray-500">Mainetti Information Technology Department</p>
+              </div>
+            </div>
+
+            {/* Print & Close Actions */}
+            <div className="flex items-center justify-between pt-4 border-t border-gray-200 dark:border-slate-800 print:hidden">
+              <button
+                type="button"
+                onClick={() => setPrintEmployeeReport(null)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 bg-mainetti-800 hover:bg-mainetti-900 text-white rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer shadow-md"
+              >
+                <Printer size={15} />
+                <span>Print Statement</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

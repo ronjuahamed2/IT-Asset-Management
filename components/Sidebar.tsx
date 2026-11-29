@@ -4,96 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  Package,
-  Users,
-  FileText,
-  CreditCard,
-  BarChart3,
-  Settings,
-  Building2,
-  LifeBuoy,
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Monitor,
-  Ticket,
+  ChevronDown,
   X,
-  MapPin,
-  Layers,
-  FileSpreadsheet,
-  Database,
-  QrCode,
-  CheckCircle2,
-  MailCheck,
-  Boxes,
   Pencil,
-  Wifi,
-  Smartphone,
-  Network,
-  BookOpen,
-  Sparkles,
 } from "lucide-react";
 import { cn, formatPortalSubtitle } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { useAuth } from "@/context/AuthContext";
 import { getActiveDbMode, DbMode } from "@/lib/data-client";
-import { PermissionModuleId } from "@/lib/permissions";
 import BrandLogo from "@/components/BrandLogo";
-
-interface NavItem {
-  icon: any;
-  label: string;
-  href: string;
-  module: PermissionModuleId;
-  alwaysVisible?: boolean;
-}
-
-const navGroups: { title: string; items: NavItem[] }[] = [
-  {
-    title: "Overview & Inventory",
-    items: [
-      { icon: LayoutDashboard, label: "Dashboard", href: "/", module: "dashboard" },
-      { icon: Package, label: "Asset List", href: "/assets", module: "assets" },
-      { icon: Boxes, label: "Accessories & Stock", href: "/accessories", module: "accessories" },
-      { icon: QrCode, label: "Scan QR Tag", href: "/assets/scan", module: "assets" },
-      { icon: CheckCircle2, label: "Physical Audit", href: "/audit", module: "audit" },
-    ],
-  },
-  {
-    title: "Security & Software",
-    items: [
-      { icon: FileText, label: "Software", href: "/software", module: "software" },
-      { icon: MailCheck, label: "Email & Security", href: "/emails", module: "emails" },
-    ],
-  },
-  {
-    title: "Operations & People",
-    items: [
-      { icon: BookOpen, label: "Knowledge Base", href: "/knowledge-base", module: "knowledge_base" },
-      { icon: Users, label: "Employees", href: "/employees", module: "employees" },
-      { icon: Smartphone, label: "SIM & Telecom", href: "/sim-cards", module: "sim_cards" },
-      { icon: Ticket, label: "Ticketing System", href: "/tickets", module: "tickets" },
-      { icon: LifeBuoy, label: "Help Desk", href: "/support", module: "help_desk" },
-      { icon: Monitor, label: "Maintenance", href: "/maintenance", module: "maintenance" },
-      { icon: Building2, label: "Vendors", href: "/vendors", module: "vendors" },
-      { icon: Layers, label: "Departments", href: "/departments", module: "departments" },
-      { icon: MapPin, label: "Locations", href: "/locations", module: "locations" },
-      { icon: Wifi, label: "ISP Information", href: "/internet", module: "internet" },
-      { icon: Network, label: "Network & IPAM", href: "/network", module: "network" },
-    ],
-  },
-  {
-    title: "Finance & System",
-    items: [
-      { icon: CreditCard, label: "Financials", href: "/financials", module: "financials" },
-      { icon: BarChart3, label: "Reporting", href: "/reporting", module: "reporting" },
-      { icon: Sparkles, label: "AI & Forecasts", href: "/ai-insights", module: "ai_insights" },
-      { icon: FileSpreadsheet, label: "Google Sheets", href: "/sheets", module: "sheets" },
-      { icon: Settings, label: "Settings", href: "/settings", module: "settings", alwaysVisible: true },
-    ],
-  },
-];
+import { NAVIGATION_GROUPS, NavGroup } from "@/lib/navigation";
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -116,6 +39,17 @@ export default function Sidebar({
   const router = useRouter();
   const [dbMode, setDbMode] = useState<DbMode>("firestore");
 
+  // Collapsible category groups state, persisted in localStorage
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const saved = localStorage.getItem("mainetti_sidebar_collapsed_groups");
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
   useEffect(() => {
     getActiveDbMode().then(setDbMode).catch(() => {});
   }, []);
@@ -130,6 +64,24 @@ export default function Sidebar({
     } catch (error) {
       console.error("Error logging out:", error);
     }
+  };
+
+  const isGroupActive = (group: NavGroup) => {
+    return group.items.some((item) => {
+      if (item.href === "/") return pathname === "/";
+      return pathname === item.href || pathname.startsWith(`${item.href}/`);
+    });
+  };
+
+  const toggleGroupCollapse = (groupTitle: string, groupActive: boolean) => {
+    if (groupActive) return; // Prevent collapsing active group if desired, or allow toggling
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [groupTitle]: !prev[groupTitle] };
+      try {
+        localStorage.setItem("mainetti_sidebar_collapsed_groups", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
   return (
@@ -258,106 +210,133 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Grouped Navigation Items List */}
+        {/* Grouped Navigation Items List with Collapse/Expand */}
         <nav
           aria-label="Sidebar Navigation"
           className="flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1 no-scrollbar"
         >
-          {navGroups
+          {NAVIGATION_GROUPS
             .map((group) => ({
               ...group,
               items: group.items.filter((item) => item.alwaysVisible || canRead(item.module)),
             }))
             .filter((group) => group.items.length > 0)
-            .map((group, groupIndex) => (
-            <div
-              key={group.title}
-              className={cn(
-                "space-y-1",
-                groupIndex > 0 &&
-                  (isDarkSidebar
-                    ? "pt-3 border-t border-white/10"
-                    : "pt-3 border-t border-gray-100 dark:border-slate-800")
-              )}
-            >
-              {!isCollapsed && (
-                <p
+            .map((group, groupIndex) => {
+              const groupActive = isGroupActive(group);
+              const isGroupCollapsed = !groupActive && Boolean(collapsedGroups[group.title]);
+
+              return (
+                <div
+                  key={group.title}
                   className={cn(
-                    "px-3 text-[10px] font-extrabold uppercase tracking-widest mb-1.5",
-                    isDarkSidebar ? "text-rose-200/60" : "text-gray-400"
+                    "space-y-1",
+                    groupIndex > 0 &&
+                      (isDarkSidebar
+                        ? "pt-3 border-t border-white/10"
+                        : "pt-3 border-t border-gray-100 dark:border-slate-800")
                   )}
                 >
-                  {group.title}
-                </p>
-              )}
-
-              {group.items.map((item) => {
-                const isActive = pathname === item.href;
-                return (
-                  <div key={item.href} className="relative group">
-                    <Link
-                      href={item.href}
-                      prefetch={false}
-                      onClick={onCloseMobile}
+                  {!isCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupCollapse(group.title, groupActive)}
                       className={cn(
-                        "flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-mainetti-500",
-                        isActive
-                          ? isDarkSidebar
-                            ? "bg-white text-mainetti-900 shadow-md font-bold"
-                            : "bg-mainetti-800 text-white shadow-sm shadow-mainetti-900/20 font-bold"
-                          : isDarkSidebar
-                          ? "text-white/75 hover:bg-white/10 hover:text-white font-medium"
-                          : "text-gray-600 dark:text-slate-300 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white font-semibold",
-                        isCollapsed && "lg:justify-center lg:px-2"
+                        "w-full flex items-center justify-between px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-widest mb-1 transition-colors cursor-pointer group",
+                        isDarkSidebar
+                          ? "text-rose-200/60 hover:text-white hover:bg-white/5"
+                          : "text-gray-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800/50"
                       )}
+                      title={groupActive ? "Active group (always expanded)" : "Click to collapse/expand group"}
                     >
-                      <item.icon
-                        size={18}
+                      <span className="truncate">{group.title}</span>
+                      <ChevronDown
+                        size={12}
                         className={cn(
-                          "transition-colors shrink-0",
-                          isActive
-                            ? isDarkSidebar
-                              ? "text-mainetti-800"
-                              : "text-white"
-                            : isDarkSidebar
-                            ? "text-white/55 group-hover:text-white"
-                            : "text-gray-400 group-hover:text-mainetti-800"
+                          "transition-transform duration-200 opacity-70 group-hover:opacity-100",
+                          isGroupCollapsed ? "-rotate-90" : "rotate-0"
                         )}
                       />
+                    </button>
+                  )}
 
-                      <span
-                        className={cn(
-                          "text-[13px] tracking-tight whitespace-nowrap",
-                          isCollapsed ? "lg:hidden" : "block"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                    </Link>
-
-                    {/* Floating Tooltip when collapsed on desktop */}
-                    {isCollapsed && (
-                      <div className="hidden lg:block absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-gray-900 text-white text-xs font-bold rounded-xl shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-150 z-50">
-                        {item.label}
-                        <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
-                      </div>
+                  <div
+                    className={cn(
+                      "grid transition-all duration-300 ease-in-out",
+                      !isCollapsed && isGroupCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
                     )}
+                  >
+                    <div className="overflow-hidden space-y-1">
+                      {group.items.map((item) => {
+                        const isActive =
+                          item.href === "/"
+                            ? pathname === "/"
+                            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                        return (
+                          <div key={item.href} className="relative group">
+                            <Link
+                              href={item.href}
+                              prefetch={false}
+                              onClick={onCloseMobile}
+                              className={cn(
+                                "flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-mainetti-500",
+                                isActive
+                                  ? isDarkSidebar
+                                    ? "bg-white text-mainetti-900 shadow-md font-bold"
+                                    : "bg-mainetti-800 text-white shadow-sm shadow-mainetti-900/20 font-bold"
+                                  : isDarkSidebar
+                                  ? "text-white/75 hover:bg-white/10 hover:text-white font-medium"
+                                  : "text-gray-600 dark:text-slate-300 hover:bg-mainetti-50/70 dark:hover:bg-slate-800 hover:text-mainetti-950 dark:hover:text-white font-semibold",
+                                isCollapsed && "lg:justify-center lg:px-2"
+                              )}
+                            >
+                              <item.icon
+                                size={18}
+                                className={cn(
+                                  "transition-colors shrink-0",
+                                  isActive
+                                    ? isDarkSidebar
+                                      ? "text-mainetti-800"
+                                      : "text-white"
+                                    : isDarkSidebar
+                                    ? "text-white/55 group-hover:text-white"
+                                    : "text-gray-400 group-hover:text-mainetti-800"
+                                )}
+                              />
+
+                              <span
+                                className={cn(
+                                  "text-[13px] tracking-tight whitespace-nowrap",
+                                  isCollapsed ? "lg:hidden" : "block"
+                                )}
+                              >
+                                {item.label}
+                              </span>
+                            </Link>
+
+                            {/* Floating Tooltip when collapsed on desktop */}
+                            {isCollapsed && (
+                              <div className="hidden lg:block absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-gray-900 text-white text-xs font-bold rounded-xl shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-150 z-50">
+                                {item.label}
+                                <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          ))}
+                </div>
+              );
+            })}
         </nav>
 
-        {/* Footer Area: Storage & Logout */}
+        {/* Footer Area: Logout */}
         <div
           className={cn(
             "mt-auto pt-3 border-t space-y-2",
             isDarkSidebar ? "border-white/10" : "border-gray-100"
           )}
         >
-
-
           <button
             onClick={() => {
               onCloseMobile();

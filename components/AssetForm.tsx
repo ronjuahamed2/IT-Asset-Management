@@ -160,6 +160,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
   );
   const [purchaseDate, setPurchaseDate] = useState<string>(toDateInput(initialData?.purchaseDate, true));
   const [warrantyExpiry, setWarrantyExpiry] = useState<string>(toDateInput(initialData?.warrantyExpiry, false));
+  const [assignedAt, setAssignedAt] = useState<string>(toDateInput(initialData?.assignedAt, false));
   const [vendor, setVendor] = useState<string>(initialData?.vendor || "Mainetti IT Approved");
   const [depreciationLife, setDepreciationLife] = useState<string>(String(initialData?.depreciationLife ?? "5"));
 
@@ -333,6 +334,7 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
         purchaseCost: parseFloat(purchaseCost) || 0,
         purchaseDate: purchaseDate || new Date().toISOString().split("T")[0],
         warrantyExpiry: warrantyExpiry || new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().split("T")[0],
+        assignedAt: assignedAt ? assignedAt : (status === "Deployed" ? (initialData?.assignedAt || new Date().toISOString().split("T")[0]) : null),
         vendor: vendor.trim() || "Mainetti IT Sourcing",
         depreciationLife: parseInt(depreciationLife, 10) || 5,
         hostName: hostName.trim(),
@@ -744,6 +746,25 @@ export default function AssetForm({ onSuccess, onCancel, initialData, assetId }:
                 type="date"
                 value={warrantyExpiry}
                 onChange={(e) => setWarrantyExpiry(e.target.value)}
+                className={`${inputBase} tabular-nums`}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Assigned / Deployment Date
+              </label>
+              <span className="text-xs text-slate-400">Optional</span>
+            </div>
+            <div className="relative">
+              <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                name="assignedAt"
+                type="date"
+                value={assignedAt}
+                onChange={(e) => setAssignedAt(e.target.value)}
                 className={`${inputBase} tabular-nums`}
               />
             </div>
