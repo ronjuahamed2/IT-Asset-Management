@@ -2033,15 +2033,15 @@ export default function InternetIspPage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10.5px] font-black text-gray-500 uppercase tracking-wider flex items-center gap-1">
-                <Calendar size={11} /> Start Date (Taken Since) *
+              <label className="text-[10.5px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between">
+                <span className="flex items-center gap-1"><Calendar size={11} /> Start Date (Taken Since) *</span>
+                <span className="text-[10px] text-amber-600 font-semibold">(Locked / Read-only)</span>
               </label>
               <input
                 type="date"
-                required
+                disabled
                 value={connForm.startDate}
-                onChange={(e) => setConnForm({ ...connForm, startDate: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none"
+                className="w-full px-3.5 py-2.5 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-bold outline-none cursor-not-allowed opacity-80 text-gray-600 dark:text-slate-300"
               />
             </div>
 
