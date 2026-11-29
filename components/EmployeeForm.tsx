@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   User,
   Mail,
@@ -85,6 +85,7 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
   const [fullName, setFullName] = useState<string>(initialData?.name || "");
   const [photoUrl, setPhotoUrl] = useState<string>(initialData?.photoUrl || "");
   const [uploadingPhoto, setUploadingPhoto] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState<string>(initialData?.email || "");
   const [phoneValue, setPhoneValue] = useState<string>(initialData?.phone || "");
   const [designation, setDesignation] = useState<string>(initialData?.designation || "");
@@ -339,8 +340,8 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-4 py-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="relative group shrink-0">
-            <label
-              htmlFor="employee-photo-upload"
+            <div
+              onClick={() => fileInputRef.current?.click()}
               title="Upload or change employee profile picture"
               className="block relative cursor-pointer"
             >
@@ -357,9 +358,9 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
                   <Camera size={10} />
                 )}
               </span>
-            </label>
+            </div>
             <input
-              id="employee-photo-upload"
+              ref={fileInputRef}
               type="file"
               accept="image/*"
               onChange={handlePhotoUpload}
@@ -388,13 +389,14 @@ export default function EmployeeForm({ onSuccess, onCancel, initialData, employe
               <span className="truncate">{selectedConcern}</span>
             </div>
             <div className="flex items-center gap-2 mt-1.5">
-              <label
-                htmlFor="employee-photo-upload"
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-mainetti-800 dark:text-rose-400 hover:underline cursor-pointer"
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-mainetti-800 dark:text-rose-400 hover:underline cursor-pointer bg-transparent border-none p-0"
               >
                 <Camera size={11} />
                 <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
-              </label>
+              </button>
               {photoUrl && (
                 <>
                   <span className="text-slate-300 dark:text-slate-600 text-[10px]">·</span>
