@@ -577,7 +577,7 @@ export default function InternetIspPage() {
       gatewayIp: conn.gatewayIp || "",
       circuitId: conn.circuitId || "",
       routerMac: conn.routerMac || "",
-      startDate: conn.startDate || "",
+      startDate: conn.startDate && conn.startDate.length >= 10 ? conn.startDate.slice(0, 10) : new Date().toISOString().split("T")[0],
       contractExpiry: conn.contractExpiry || "",
       monthlyCost: String(conn.monthlyCost || ""),
       slaTargetPercent: String(conn.slaTargetPercent || "99.5"),
